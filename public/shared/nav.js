@@ -173,6 +173,7 @@ html.page-loading body>:not(#site-nav){opacity:0}\
       '<a href="/all/"' + (here === '/all/' ? ' aria-current="page"' : '') + '>All</a>' +
       '<a href="/#libraries">Libraries</a>' +
       '<a href="/start/"' + (here === '/start/' ? ' aria-current="page"' : '') + '>Start</a>' +
+      '<a href="/subscribe/"' + (here === '/subscribe/' ? ' aria-current="page"' : '') + '>Weekly email</a>' +
       '<a href="/about/"' + (here === '/about/' ? ' aria-current="page"' : '') + '>About</a>' +
       '<a href="/feed.xml" type="application/rss+xml" title="RSS feed of all pages">' + rssIcon + 'RSS</a>' +
       '</div>';
@@ -183,6 +184,8 @@ html.page-loading body>:not(#site-nav){opacity:0}\
       '<a href="/#libraries">Libraries</a>' +
       '<a href="/start/">Start here</a>' +
       '<a href="/use-it/">Use it</a>' +
+      '<a href="/subscribe/"' + (here === '/subscribe/' ? ' aria-current="page"' : '') + '>Weekly email</a>' +
+      '<a href="/subscribe/#ideas">Send an idea</a>' +
       '<a href="/about/">About</a>' +
       '<a href="/feed.xml" type="application/rss+xml">' + rssIcon + 'RSS feed</a>' +
       '</div>';
@@ -289,6 +292,8 @@ html.page-loading body>:not(#site-nav){opacity:0}\
       if (footerHost === document.body) footer.className = 'outside';
       footer.innerHTML =
         '<a href="/all/">All demos (newest first)</a>' +
+        '<a href="/subscribe/">Weekly email</a>' +
+        '<a href="/subscribe/#ideas">Send an idea</a>' +
         '<a href="/feed.xml" type="application/rss+xml">' + rssIcon + 'RSS feed (all pages)</a>' +
         '<a href="/elsewhere/feed.xml" type="application/rss+xml">Other people\'s demos RSS</a>' +
         '<a href="/about/">About</a>' +

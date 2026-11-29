@@ -22,12 +22,15 @@
 //
 //   node tools/feed/site-build.mjs            write the feed and print its size
 //   node tools/feed/site-build.mjs /fold/     print the item for one page
+import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readPages, repoRoot } from '../site/pages.mjs';
 import { SITE, describe, plainText, imageFileFor } from '../social/meta.mjs';
 import { clean, esc, pageSections, findingsFor, markdown } from './content.mjs';
+
+const shortHash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
 const publicDir = path.join(repoRoot, 'public');
 const findingsDir = path.join(repoRoot, 'findings');
@@ -64,8 +67,33 @@ async function item(page, { files, known }) {
   }
   parts.push(`<p><a href="${esc(d.url)}">Open ${esc(d.title)}</a>. The page draws live HTML in a canvas and runs its checks in your browser, so it needs a Chrome that has the HTML-in-canvas API.</p>`);
   const tags = [...new Set((page.tags ?? []).map(plainText))];
+  const summary = {
+    href: page.href,
+    title: d.title,
+    group: page.group || '',
+    added: page.added || '',
+    menu: page.menu !== false,
+    question: page.question ? plainText(page.question) : '',
+    result: page.result ? plainText(page.result) : '',
+    blurb: page.blurb ? plainText(page.blurb) : plainText(lede || d.description),
+    tags,
+    api: [...new Set((page.api ?? []).map(plainText))].slice(0, 6),
+    hasOwnImage: hasImage,
+    image: d.image,
+    url: d.url,
+    contentHash: shortHash({
+      title: d.title,
+      added: page.added || '',
+      question: page.question || '',
+      result: page.result || '',
+      blurb: page.blurb || '',
+      lede,
+      findingsCount: findingsFor(page.href, files, known).length,
+      hasImage,
+    }),
+  };
   return {
-    page, url: d.url,
+    page, url: d.url, summary,
     xml: [
       '<item>',
       `<title>${esc(d.title)}</title>`,
@@ -171,13 +199,41 @@ export async function build(site) {
   await writeFile(path.join(publicDir, FEED.path.slice(1)), xml);
   const note = undated.length ? `; ${undated.length} with no "added" date in page.json, listed last with no date: ${undated.join(' ')}` : '';
   let second = '';
+  let elsewhereEntries = [];
   const source = path.join(publicDir, ELSEWHERE.source);
   if (await exists(source)) {
     const out = elsewhere(JSON.parse(await readFile(source, 'utf8')));
     await writeFile(path.join(publicDir, ELSEWHERE.path.slice(1)), out.xml);
     second = `; public${ELSEWHERE.path}: ${out.items.length} items${out.skipped ? `, ${out.skipped} entries skipped (each needs id, title and an http url)` : ''}`;
+    elsewhereEntries = out.items.slice(0, 80).map(({ entry }) => ({
+      id: String(entry.id),
+      kind: String(entry.kind || ''),
+      title: plainText(entry.title),
+      by: entry.by ? plainText(entry.by) : '',
+      url: String(entry.url),
+      added: /^\d{4}-\d{2}-\d{2}$/.test(entry.added ?? '') ? entry.added : '',
+      what: entry.what ? plainText(entry.what) : '',
+      note: entry.note ? plainText(entry.note) : '',
+      here: Array.isArray(entry.here) ? entry.here.filter((h) => typeof h === 'string' && h.startsWith('/')) : [],
+      contentHash: shortHash({
+        title: entry.title,
+        url: entry.url,
+        what: entry.what || '',
+        note: entry.note || '',
+        added: entry.added || '',
+      }),
+    }));
   }
-  return `public/feed.xml: ${items.length} items, ${Math.round(Buffer.byteLength(xml) / 1024)} KB${note}${second}`;
+  const groupMap = Object.fromEntries(site.groups ?? []);
+  const digest = {
+    generatedAt: items.map((i) => i.summary.added).filter(Boolean).sort().at(-1) || new Date().toISOString().slice(0, 10),
+    pages: items
+      .map((i) => ({ ...i.summary, groupTitle: groupMap[i.summary.group] || i.summary.group }))
+      .filter((p) => p.menu && p.href !== '/subscribe/' && p.href !== '/all/' && p.href !== '/rss/' && p.href !== '/elsewhere/'),
+    elsewhere: elsewhereEntries,
+  };
+  await writeFile(path.join(publicDir, 'shared/digest.json'), JSON.stringify(digest));
+  return `public/feed.xml: ${items.length} items, ${Math.round(Buffer.byteLength(xml) / 1024)} KB${note}${second}; public/shared/digest.json: ${digest.pages.length} demos`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

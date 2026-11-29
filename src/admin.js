@@ -1,0 +1,896 @@
+// Protected /admin/ dashboard and /api/admin/* endpoints.
+// Every request is verified via Cloudflare Access JWT (JWKS RS256) or ADMIN_TOKEN.
+
+import { authenticateAdmin } from './access.js';
+import {
+  ensureMailSchema,
+  escHtml,
+  htmlRes,
+  isoWeekKey,
+  jsonRes,
+  nextMondayNineUtcMs,
+  normalizeEmail,
+  recordSubscriberEvent,
+} from './db.js';
+import {
+  buildPreviewDigest,
+  computeWeeklyDiff,
+  loadManifest,
+  mailConfig,
+  runWeeklyDigest,
+  seedBaseline,
+  sendEmailViaBinding,
+  sendTestDigest,
+} from './digest.js';
+
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+async function getOverview(env) {
+  const db = env.REPORTS;
+  await ensureMailSchema(db);
+  const now = Date.now();
+  const thirtyDaysAgo = now - 30 * 86400_000;
+  const oneDayAgo = now - 24 * 3600_000;
+
+  const [subCounts, eventRows, runsRows, ideaCounts, manifest] = await Promise.all([
+    db
+      .prepare(`SELECT status, COUNT(*) AS n FROM subscribers GROUP BY status`)
+      .all(),
+    db
+      .prepare(
+        `SELECT strftime('%Y-%m-%d', at / 1000, 'unixepoch') AS day, event, COUNT(*) AS n
+         FROM subscriber_events
+         WHERE at >= ?
+         GROUP BY day, event
+         ORDER BY day ASC`,
+      )
+      .bind(thirtyDaysAgo)
+      .all(),
+    db
+      .prepare(`SELECT * FROM digest_runs ORDER BY started_at DESC LIMIT 20`)
+      .all(),
+    db
+      .prepare(`SELECT status, COUNT(*) AS n FROM ideas GROUP BY status`)
+      .all(),
+    loadManifest(env),
+  ]);
+
+  const diff = await computeWeeklyDiff(db, manifest);
+
+  const countsByStatus = { confirmed: 0, pending: 0, unsubscribed: 0, bounced: 0 };
+  for (const r of subCounts.results || []) countsByStatus[r.status] = r.n;
+
+  const ideasByStatus = { new: 0, planned: 0, integrated: 0, archived: 0 };
+  for (const r of ideaCounts.results || []) ideasByStatus[r.status] = r.n;
+
+  const recentEventsRes = await db
+    .prepare(`SELECT id, email, event, detail, at FROM subscriber_events ORDER BY at DESC LIMIT 30`)
+    .all();
+
+  // Build continuous 30-day chart series.
+  const dayMap = new Map();
+  for (let i = 29; i >= 0; i--) {
+    const day = new Date(now - i * 86400_000).toISOString().slice(0, 10);
+    dayMap.set(day, { day, confirmed: 0, signup_requested: 0, unsubscribed: 0 });
+  }
+  for (const r of eventRows.results || []) {
+    const slot = dayMap.get(r.day);
+    if (slot && r.event in slot) slot[r.event] = r.n;
+  }
+
+  let reportSummary = [];
+  let reportTotal24h = 0;
+  try {
+    const repRes = await db
+      .prepare(
+        `SELECT page, type, COUNT(*) AS n, MAX(at) AS latest
+         FROM reports
+         WHERE at >= ?
+         GROUP BY page, type
+         ORDER BY n DESC, latest DESC
+         LIMIT 25`,
+      )
+      .bind(oneDayAgo)
+      .all();
+    reportSummary = repRes.results || [];
+    for (const r of reportSummary) reportTotal24h += Number(r.n || 0);
+  } catch {
+    reportSummary = [];
+  }
+
+  const nextCronMs = nextMondayNineUtcMs(now);
+  return {
+    now,
+    weekKey: isoWeekKey(new Date(now)),
+    nextCronAt: nextCronMs,
+    nextCronIso: new Date(nextCronMs).toISOString(),
+    subscribers: countsByStatus,
+    ideas: ideasByStatus,
+    diff: {
+      isBaseline: diff.isBaseline,
+      hasChanges: diff.hasChanges,
+      totalDemos: diff.totalDemos,
+      newCount: diff.newDemos.length,
+      updatedCount: diff.updatedDemos.length,
+      elsewhereCount: diff.newElsewhere.length,
+      newDemos: diff.newDemos.slice(0, 10).map((d) => ({ href: d.href, title: d.title, added: d.added })),
+      updatedDemos: diff.updatedDemos.slice(0, 10).map((d) => ({ href: d.href, title: d.title, added: d.added })),
+      newElsewhere: diff.newElsewhere.slice(0, 10).map((e) => ({ id: e.id, title: e.title, url: e.url })),
+    },
+    dailySeries: [...dayMap.values()],
+    recentEvents: recentEventsRes.results || [],
+    runs: runsRows.results || [],
+    reports24h: { total: reportTotal24h, rows: reportSummary },
+  };
+}
+
+function renderForbiddenPage(env) {
+  const team = env.ACCESS_TEAM || 'aifocus-team';
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin access required · HTML-in-canvas</title>
+<style>
+  body{margin:0;background:#f6f4ef;color:#1d1c1a;font:16px/1.55 system-ui,-apple-system,sans-serif}
+  main{max-width:520px;margin:64px auto;padding:28px 24px;background:#fff;border:1px solid #ddd8cf;border-radius:14px}
+  h1{margin:0 0 8px;font-size:1.5rem}
+  p{margin:0 0 12px;color:#4a4742}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:#f6f4ef;padding:2px 6px;border-radius:5px}
+  a{color:#d2491f;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>Admin authentication required</h1>
+  <p><code>/admin/</code> is protected by Cloudflare Access (<code>${escHtml(team)}.cloudflareaccess.com</code>) and verified inside the Worker.</p>
+  <p>Open <a href="https://html-in-canvas.page/admin/">https://html-in-canvas.page/admin/</a> to sign in with Cloudflare Access, or return to <a href="/">the public site</a>.</p>
+</main>
+</body>
+</html>`;
+  return htmlRes(html, 403);
+}
+
+function renderAdminDashboard(identity, env) {
+  const cfg = mailConfig(env);
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin dashboard · HTML-in-canvas</title>
+<style>
+  :root{
+    --bg:#f6f4ef;--card:#fff;--fg:#1d1c1a;--muted:#6b6760;--line:#ddd8cf;
+    --accent:#d2491f;--ok:#1f7a3e;--bad:#b81d13;--warn:#a86200;--dark:#161514;
+    --mono:ui-monospace,Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--sans)}
+  header.adm-top{background:var(--dark);color:#eeebe5;padding:14px 20px;border-bottom:3px solid var(--accent);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  .adm-brand{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
+  .adm-brand strong{font-size:1.05rem;letter-spacing:-0.01em}
+  .adm-id{font:12px/1.4 var(--mono);color:#b7b1a6}
+  .adm-nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .adm-nav a,.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid #44403a;background:transparent;color:#eeebe5;text-decoration:none;font:600 13px/1 var(--sans);cursor:pointer}
+  .adm-nav a:hover{background:#292623}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 64px}
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .kpi .lbl{font:700 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .kpi .val{margin-top:6px;font-size:1.75rem;font-weight:700;letter-spacing:-0.02em}
+  .kpi .sub{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;min-width:0}
+  .panel-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .panel-head h2{margin:0;font-size:1.15rem}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .btn.dark{background:var(--fg);border-color:var(--fg);color:#fff}
+  .btn.light{background:#fff;border-color:var(--line);color:var(--fg)}
+  .btn.light:hover{background:#f9f7f2}
+  .btn.accent{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.danger{background:#fff;border-color:#e5b3ae;color:var(--bad)}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  input[type=search],input[type=text],input[type=email],textarea,select{
+    font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--fg);
+  }
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font:600 11px/1.3 var(--mono);text-transform:uppercase;background:#f1efe9;color:var(--muted)}
+  .badge.confirmed,.badge.sent,.badge.integrated{background:#e7f6ec;color:var(--ok)}
+  .badge.pending,.badge.planned,.badge.skipped_empty,.badge.signup_requested{background:#fff5df;color:var(--warn)}
+  .badge.unsubscribed,.badge.archived{background:#f1efe9;color:var(--muted)}
+  .badge.bounced,.badge.failed,.badge.deleted{background:#fdecea;color:var(--bad)}
+  .badge.new{background:#ffeae3;color:var(--accent)}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px}
+  .tab{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--muted);font:600 12.5px/1.2 var(--sans);cursor:pointer}
+  .tab.active{background:var(--fg);border-color:var(--fg);color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:8px 10px;border-bottom:1px solid #ece8df;text-align:left;vertical-align:top}
+  th{font:700 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .tbl-wrap{overflow-x:auto;max-width:100%}
+  .split{display:grid;grid-template-columns:1.05fr 0.95fr;gap:16px}
+  .split>*{min-width:0}
+  @media (max-width:920px){.split{grid-template-columns:1fr}}
+  iframe.preview{width:100%;height:560px;border:1px solid var(--line);border-radius:10px;background:#f6f4ef}
+  pre.text-preview{white-space:pre-wrap;font:12.5px/1.5 var(--mono);background:#fbfaf7;border:1px solid var(--line);border-radius:10px;padding:14px;max-height:560px;overflow:auto;margin:0}
+  .toast{position:fixed;right:16px;bottom:16px;padding:11px 16px;border-radius:10px;background:var(--dark);color:#fff;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:50;display:none}
+  .idea-card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:#fbfaf7}
+  .idea-body{white-space:pre-wrap;background:#fff;border:1px solid #ece8df;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;max-height:220px;overflow:auto}
+  .muted{color:var(--muted);font-size:13px}
+  svg.chart{width:100%;height:170px;display:block}
+</style>
+</head>
+<body>
+<header class="adm-top">
+  <div class="adm-brand">
+    <strong>HTML-in-canvas · Admin</strong>
+    <span class="adm-id">${escHtml(identity.email)} (${escHtml(identity.via)})</span>
+  </div>
+  <nav class="adm-nav">
+    <a href="/">Site</a>
+    <a href="/subscribe/">Subscribe page</a>
+    <a href="/all/">All demos</a>
+    <button type="button" id="btn-refresh">Refresh</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="kpi-grid" id="kpis">
+    <div class="kpi"><div class="lbl">Confirmed</div><div class="val" id="k-confirmed">—</div><div class="sub" id="k-pending">Loading…</div></div>
+    <div class="kpi"><div class="lbl">Churn &amp; Bounce</div><div class="val" id="k-unsub">—</div><div class="sub" id="k-bounced">—</div></div>
+    <div class="kpi"><div class="lbl">Pending Changes</div><div class="val" id="k-diff">—</div><div class="sub" id="k-diff-sub">—</div></div>
+    <div class="kpi"><div class="lbl">Next Cron (UTC)</div><div class="val" id="k-cron" style="font-size:1.25rem">—</div><div class="sub">Mondays 09:00 UTC · max 1/wk</div></div>
+    <div class="kpi"><div class="lbl">Open Ideas</div><div class="val" id="k-ideas">—</div><div class="sub" id="k-ideas-sub">${escHtml(cfg.replyToEmail)}</div></div>
+    <div class="kpi"><div class="lbl">Errors (24h)</div><div class="val" id="k-errors">—</div><div class="sub"><a href="/api/reports?since=24h" style="color:var(--accent)">Raw /api/reports</a></div></div>
+  </section>
+
+  <div class="split">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>30-day signups &amp; unsubscribes</h2>
+        <span class="muted">Confirmations (green) vs Unsubscribes (red)</span>
+      </div>
+      <div id="chart-box"></div>
+      <h3 style="margin:16px 0 8px;font-size:.95rem">Recent subscriber activity</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>When</th><th>Event</th><th>Email</th><th>Detail</th></tr></thead>
+          <tbody id="events-body"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Weekly digest &amp; visual preview</h2>
+        <div class="tabs" id="preview-mode-tabs">
+          <button type="button" class="tab active" data-mode="auto">Pending diff</button>
+          <button type="button" class="tab" data-mode="sample">Sample issue</button>
+          <button type="button" class="tab" data-view="text" id="btn-toggle-view">Show plain text</button>
+        </div>
+      </div>
+      <p class="muted" id="digest-meta" style="margin:0 0 12px"></p>
+      <div class="row" style="margin-bottom:12px">
+        <button type="button" class="btn light" id="btn-test-send">Send test to ${escHtml(cfg.adminEmail)}</button>
+        <button type="button" class="btn accent" id="btn-send-weekly">Run weekly send</button>
+        <button type="button" class="btn danger" id="btn-send-force">Force send now</button>
+        <button type="button" class="btn light" id="btn-baseline">Snapshot baseline</button>
+      </div>
+      <iframe class="preview" id="preview-frame" title="Email HTML preview" sandbox="allow-same-origin"></iframe>
+      <pre class="text-preview" id="preview-text" hidden></pre>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Digest send history</h2>
+      <span class="muted">One row per ISO week (at-most-once lock)</span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Week</th><th>Kind</th><th>Status</th><th>Sent</th><th>Items</th><th>Delivered / Bounced</th><th>Subject / Note</th></tr></thead>
+        <tbody id="runs-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="ideas">
+    <div class="panel-head">
+      <h2>Inbound ideas &amp; demo requests</h2>
+      <div class="tabs" id="idea-status-tabs">
+        <button type="button" class="tab active" data-istatus="new">New</button>
+        <button type="button" class="tab" data-istatus="planned">Planned</button>
+        <button type="button" class="tab" data-istatus="integrated">Integrated</button>
+        <button type="button" class="tab" data-istatus="archived">Archived</button>
+        <button type="button" class="tab" data-istatus="all">All</button>
+      </div>
+    </div>
+    <p class="muted" style="margin:0 0 12px">Emails to <code>${escHtml(cfg.replyToEmail)}</code> or <code>${escHtml(cfg.fromEmail)}</code> and form posts from <code>/subscribe/#ideas</code>.</p>
+    <div id="ideas-list"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Subscribers</h2>
+      <div class="row">
+        <div class="tabs" id="sub-status-tabs">
+          <button type="button" class="tab active" data-sstatus="all">All</button>
+          <button type="button" class="tab" data-sstatus="confirmed">Confirmed</button>
+          <button type="button" class="tab" data-sstatus="pending">Pending</button>
+          <button type="button" class="tab" data-sstatus="unsubscribed">Unsubscribed</button>
+          <button type="button" class="tab" data-sstatus="bounced">Bounced</button>
+        </div>
+        <input type="search" id="sub-search" placeholder="Filter email…">
+        <a class="btn light" href="/api/admin/subscribers.csv">Export CSV</a>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Email</th><th>Status</th><th>Created</th><th>Confirmed</th><th>Last digest</th><th>Source</th><th>Actions</th></tr></thead>
+        <tbody id="subs-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Browser crash &amp; error summary (last 24h)</h2>
+      <a class="btn light" href="/api/reports?since=24h">Open full JSON</a>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Page</th><th>Type</th><th>Count</th><th>Latest</th></tr></thead>
+        <tbody id="reports-body"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmtDate = (ms) => ms ? new Date(ms).toISOString().replace('T',' ').slice(0,16) + 'Z' : '—';
+
+let previewMode = 'auto';
+let showPlainText = false;
+let lastPreview = null;
+let subFilter = 'all';
+let subQuery = '';
+let ideaFilter = 'new';
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.style.display = 'none'; }, 3600);
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, { headers: { 'content-type': 'application/json', ...(opts.headers || {}) }, ...opts });
+  const data = await res.json().catch(() => ({ ok: false, error: res.statusText }));
+  if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+function renderChart(series) {
+  const maxVal = Math.max(2, ...series.map((d) => Math.max(d.confirmed || 0, d.unsubscribed || 0, d.signup_requested || 0)));
+  const w = 600, h = 150, pad = 22;
+  const step = (w - pad * 2) / Math.max(1, series.length);
+  const bars = series.map((d, i) => {
+    const x = pad + i * step;
+    const bw = Math.max(4, step * 0.55);
+    const ch = ((d.confirmed || 0) / maxVal) * (h - 24);
+    const uh = ((d.unsubscribed || 0) / maxVal) * (h - 24);
+    const title = d.day + ': ' + d.confirmed + ' confirmed, ' + d.signup_requested + ' pending, ' + d.unsubscribed + ' unsub';
+    return '<g><title>' + esc(title) + '</title>' +
+      '<rect x="' + x.toFixed(1) + '" y="' + (h - ch - 14).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + ch.toFixed(1) + '" rx="2" fill="#1f7a3e"/>' +
+      (uh > 0 ? '<rect x="' + (x + bw * 0.15).toFixed(1) + '" y="' + (h - uh - 14).toFixed(1) + '" width="' + (bw * 0.7).toFixed(1) + '" height="' + uh.toFixed(1) + '" rx="2" fill="#b81d13" opacity="0.85"/>' : '') +
+      '</g>';
+  }).join('');
+  const firstDay = series[0]?.day || '';
+  const lastDay = series[series.length - 1]?.day || '';
+  $('#chart-box').innerHTML = '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '">' +
+    '<line x1="' + pad + '" y1="' + (h - 14) + '" x2="' + (w - pad) + '" y2="' + (h - 14) + '" stroke="#ddd8cf"/>' +
+    bars +
+    '<text x="' + pad + '" y="' + (h - 2) + '" font-size="10" fill="#6b6760" font-family="ui-monospace,monospace">' + esc(firstDay) + '</text>' +
+    '<text x="' + (w - pad) + '" y="' + (h - 2) + '" font-size="10" text-anchor="end" fill="#6b6760" font-family="ui-monospace,monospace">' + esc(lastDay) + '</text>' +
+    '</svg>';
+}
+
+async function loadOverview() {
+  const data = await api('/api/admin/overview');
+  $('#k-confirmed').textContent = data.subscribers.confirmed || 0;
+  $('#k-pending').textContent = (data.subscribers.pending || 0) + ' pending double opt-in';
+  $('#k-unsub').textContent = (data.subscribers.unsubscribed || 0) + ' unsub';
+  $('#k-bounced').textContent = (data.subscribers.bounced || 0) + ' bounced';
+  const chg = (data.diff.newCount || 0) + (data.diff.updatedCount || 0) + (data.diff.elsewhereCount || 0);
+  $('#k-diff').textContent = chg;
+  $('#k-diff-sub').textContent = data.diff.newCount + ' new, ' + data.diff.updatedCount + ' upd, ' + data.diff.elsewhereCount + ' links';
+  $('#k-cron').textContent = data.nextCronIso.slice(0, 16).replace('T', ' ');
+  $('#k-ideas').textContent = data.ideas.new || 0;
+  $('#k-errors').textContent = data.reports24h.total || 0;
+
+  renderChart(data.dailySeries || []);
+
+  const evRows = data.recentEvents || [];
+  $('#events-body').innerHTML = evRows.length
+    ? evRows.map((e) => '<tr><td>' + esc(fmtDate(e.at)) + '</td><td><span class="badge ' + esc(e.event) + '">' + esc(e.event) + '</span></td><td>' + esc(e.email) + '</td><td class="muted">' + esc(e.detail) + '</td></tr>').join('')
+    : '<tr><td colspan="4" class="muted">No events recorded yet.</td></tr>';
+
+  const runs = data.runs || [];
+  $('#runs-body').innerHTML = runs.length
+    ? runs.map((r) => '<tr><td><code>' + esc(r.week_key) + '</code></td><td>' + esc(r.kind) + '</td><td><span class="badge ' + esc(r.status) + '">' + esc(r.status) + '</span></td><td>' + esc(fmtDate(r.sent_at || r.started_at)) + '</td><td>' + (r.new_count || 0) + 'n / ' + (r.updated_count || 0) + 'u / ' + (r.elsewhere_count || 0) + 'e</td><td>' + (r.delivered_count || 0) + ' / ' + (r.bounced_count || 0) + '</td><td>' + esc(r.subject || r.error || '') + '</td></tr>').join('')
+    : '<tr><td colspan="7" class="muted">No digest runs yet.</td></tr>';
+
+  const repRows = data.reports24h?.rows || [];
+  $('#reports-body').innerHTML = repRows.length
+    ? repRows.map((r) => '<tr><td><code>' + esc(r.page) + '</code></td><td>' + esc(r.type) + '</td><td><strong>' + r.n + '</strong></td><td>' + esc(fmtDate(r.latest)) + '</td></tr>').join('')
+    : '<tr><td colspan="4" class="muted">Zero browser reports in the last 24 hours.</td></tr>';
+}
+
+async function loadPreview() {
+  const data = await api('/api/admin/digest/preview?mode=' + encodeURIComponent(previewMode));
+  lastPreview = data;
+  $('#digest-meta').textContent = 'Subject: ' + data.rendered.subject + ' (' + data.mode + '; ' + data.diff.totalDemos + ' total demos indexed)';
+  $('#preview-frame').srcdoc = data.rendered.html;
+  $('#preview-text').textContent = data.rendered.text;
+}
+
+async function loadSubscribers() {
+  const qs = new URLSearchParams({ status: subFilter, q: subQuery, limit: '200' });
+  const data = await api('/api/admin/subscribers?' + qs.toString());
+  const rows = data.subscribers || [];
+  $('#subs-body').innerHTML = rows.length
+    ? rows.map((s) => '<tr>' +
+        '<td><strong>' + esc(s.email) + '</strong>' + (s.bounce_reason ? '<div class="muted">' + esc(s.bounce_reason) + '</div>' : '') + '</td>' +
+        '<td><span class="badge ' + esc(s.status) + '">' + esc(s.status) + '</span></td>' +
+        '<td>' + esc(fmtDate(s.created_at)) + '</td>' +
+        '<td>' + esc(fmtDate(s.confirmed_at)) + '</td>' +
+        '<td>' + esc(fmtDate(s.last_sent_at)) + '</td>' +
+        '<td class="muted">' + esc(s.source) + '</td>' +
+        '<td><div class="row">' +
+          (s.status !== 'confirmed' ? '<button type="button" class="btn light" data-sub-act="confirm" data-sid="' + s.id + '">Confirm</button>' : '') +
+          (s.status !== 'unsubscribed' ? '<button type="button" class="btn light" data-sub-act="unsubscribe" data-sid="' + s.id + '">Unsub</button>' : '') +
+          '<button type="button" class="btn danger" data-sub-act="delete" data-sid="' + s.id + '">Delete</button>' +
+        '</div></td></tr>').join('')
+    : '<tr><td colspan="7" class="muted">No matching subscribers.</td></tr>';
+}
+
+async function loadIdeas() {
+  const qs = new URLSearchParams({ status: ideaFilter });
+  const data = await api('/api/admin/ideas?' + qs.toString());
+  const list = data.ideas || [];
+  $('#ideas-list').innerHTML = list.length
+    ? list.map((it) => {
+        const urls = Array.isArray(it.urls) ? it.urls : [];
+        const linksHtml = urls.map((u) => '<div><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a></div>').join('');
+        return '<article class="idea-card" data-idea-id="' + it.id + '">' +
+          '<div class="panel-head" style="margin-bottom:6px">' +
+            '<div><strong>' + esc(it.subject) + '</strong> <span class="badge ' + esc(it.status) + '">' + esc(it.status) + '</span> <span class="badge">' + esc(it.source) + '</span></div>' +
+            '<span class="muted">#' + it.id + ' · ' + esc(fmtDate(it.received_at)) + '</span>' +
+          '</div>' +
+          '<div class="muted">From: ' + esc(it.from_name ? it.from_name + ' <' + (it.from_email || '') + '>' : (it.from_email || 'Anonymous')) +
+            (it.to_email ? ' · To: ' + esc(it.to_email) : '') + (it.replied_at ? ' · Replied ' + esc(fmtDate(it.replied_at)) : '') + '</div>' +
+          '<div class="idea-body">' + esc(it.text_body) + '</div>' +
+          (linksHtml ? '<div style="margin-bottom:10px;font-size:13px"><strong>Links:</strong>' + linksHtml + '</div>' : '') +
+          '<div class="row" style="margin-bottom:8px">' +
+            '<label class="muted">Status <select class="idea-status">' +
+              ['new','planned','integrated','archived'].map((st) => '<option value="' + st + '"' + (it.status === st ? ' selected' : '') + '>' + st + '</option>').join('') +
+            '</select></label>' +
+            '<input type="text" class="idea-notes" placeholder="Internal notes…" value="' + esc(it.admin_notes || '') + '" style="flex:1;min-width:200px">' +
+            '<button type="button" class="btn light btn-save-idea">Save triage</button>' +
+          '</div>' +
+          (it.from_email ? '<div class="row">' +
+            '<input type="text" class="idea-reply-text" placeholder="Quick email reply as paul@html-in-canvas.page…" style="flex:1;min-width:220px">' +
+            '<button type="button" class="btn dark btn-reply-idea">Send reply</button>' +
+          '</div>' : '') +
+        '</article>';
+      }).join('')
+    : '<p class="muted">No ideas in this folder.</p>';
+}
+
+$('#preview-mode-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  if (btn.id === 'btn-toggle-view') {
+    showPlainText = !showPlainText;
+    $('#preview-frame').hidden = showPlainText;
+    $('#preview-text').hidden = !showPlainText;
+    btn.textContent = showPlainText ? 'Show HTML preview' : 'Show plain text';
+    return;
+  }
+  if (!btn.dataset.mode) return;
+  previewMode = btn.dataset.mode;
+  for (const b of $('#preview-mode-tabs').querySelectorAll('[data-mode]')) b.classList.toggle('active', b === btn);
+  loadPreview().catch((err) => toast(err.message));
+});
+
+$('#sub-status-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-sstatus]');
+  if (!btn) return;
+  subFilter = btn.dataset.sstatus;
+  for (const b of $('#sub-status-tabs').querySelectorAll('[data-sstatus]')) b.classList.toggle('active', b === btn);
+  loadSubscribers().catch((err) => toast(err.message));
+});
+
+let searchTimer;
+$('#sub-search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    subQuery = $('#sub-search').value.trim();
+    loadSubscribers().catch((err) => toast(err.message));
+  }, 180);
+});
+
+$('#subs-body').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-sub-act]');
+  if (!btn) return;
+  const act = btn.dataset.subAct;
+  const sid = btn.dataset.sid;
+  if (act === 'delete' && !confirm('Permanently delete this subscriber row?')) return;
+  btn.disabled = true;
+  try {
+    await api('/api/admin/subscribers/' + sid, { method: 'POST', body: JSON.stringify({ action: act }) });
+    toast('Subscriber updated (' + act + ')');
+    await Promise.all([loadSubscribers(), loadOverview()]);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#idea-status-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-istatus]');
+  if (!btn) return;
+  ideaFilter = btn.dataset.istatus;
+  for (const b of $('#idea-status-tabs').querySelectorAll('[data-istatus]')) b.classList.toggle('active', b === btn);
+  loadIdeas().catch((err) => toast(err.message));
+});
+
+$('#ideas-list').addEventListener('click', async (e) => {
+  const card = e.target.closest('[data-idea-id]');
+  if (!card) return;
+  const id = card.dataset.ideaId;
+  if (e.target.closest('.btn-save-idea')) {
+    const status = card.querySelector('.idea-status').value;
+    const admin_notes = card.querySelector('.idea-notes').value;
+    try {
+      await api('/api/admin/ideas/' + id, { method: 'PATCH', body: JSON.stringify({ status, admin_notes }) });
+      toast('Saved idea #' + id);
+      await Promise.all([loadIdeas(), loadOverview()]);
+    } catch (err) {
+      toast(err.message);
+    }
+  } else if (e.target.closest('.btn-reply-idea')) {
+    const input = card.querySelector('.idea-reply-text');
+    const body = input.value.trim();
+    if (!body) return toast('Enter a reply first.');
+    try {
+      await api('/api/admin/ideas/' + id + '/reply', { method: 'POST', body: JSON.stringify({ body }) });
+      input.value = '';
+      toast('Reply sent from paul@html-in-canvas.page');
+      await loadIdeas();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+});
+
+$('#btn-test-send').addEventListener('click', async () => {
+  const btn = $('#btn-test-send');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/digest/test', { method: 'POST', body: '{}' });
+    toast('Test email sent to ' + res.to + ' (' + res.mode + ')');
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#btn-send-weekly').addEventListener('click', async () => {
+  if (!confirm('Run weekly digest now? (Skips if no changes or already sent this week.)')) return;
+  const btn = $('#btn-send-weekly');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/digest/send', { method: 'POST', body: JSON.stringify({ force: false }) });
+    toast(res.skipped ? ('Skipped: ' + res.reason) : ('Sent to ' + res.deliveredCount + ' subscriber(s)'));
+    await Promise.all([loadOverview(), loadPreview()]);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#btn-send-force').addEventListener('click', async () => {
+  if (!confirm('Force send a digest issue to ALL confirmed subscribers right now, overriding weekly lock/empty-diff guard?')) return;
+  const btn = $('#btn-send-force');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/digest/send', { method: 'POST', body: JSON.stringify({ force: true }) });
+    toast(res.skipped ? ('Skipped: ' + res.reason) : ('Sent to ' + res.deliveredCount + ' subscriber(s)'));
+    await Promise.all([loadOverview(), loadPreview()]);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#btn-baseline').addEventListener('click', async () => {
+  if (!confirm('Snapshot all currently published pages and /elsewhere/ items as already seen so only future edits trigger the next digest?')) return;
+  try {
+    const res = await api('/api/admin/digest/baseline', { method: 'POST', body: '{}' });
+    toast('Baseline seeded (' + res.pagesMarked + ' demos, ' + res.elsewhereMarked + ' links)');
+    await Promise.all([loadOverview(), loadPreview()]);
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+async function refreshAll() {
+  await Promise.all([loadOverview(), loadPreview(), loadSubscribers(), loadIdeas()]);
+}
+
+$('#btn-refresh').addEventListener('click', () => refreshAll().then(() => toast('Refreshed')).catch((e) => toast(e.message)));
+refreshAll().catch((e) => toast(e.message));
+</script>
+</body>
+</html>`;
+  return htmlRes(html, 200, {
+    'x-frame-options': 'DENY',
+    'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data:; frame-src 'self'",
+  });
+}
+
+export async function handleAdmin(request, env, ctx, url) {
+  const identity = await authenticateAdmin(request, env);
+  const path = url.pathname;
+
+  if (!identity) {
+    if (path.startsWith('/api/admin')) {
+      return jsonRes(
+        { ok: false, error: 'Authentication required (Cloudflare Access or ADMIN_TOKEN).' },
+        401,
+        { 'www-authenticate': 'Bearer realm="html-in-canvas-admin"' },
+      );
+    }
+    return renderForbiddenPage(env);
+  }
+
+  const db = env.REPORTS;
+  const cfg = mailConfig(env);
+
+  if (path === '/admin' && request.method === 'GET') {
+    return Response.redirect(new URL('/admin/', url.origin).toString(), 302);
+  }
+  if ((path === '/admin/' || path === '/admin/index.html') && request.method === 'GET') {
+    return renderAdminDashboard(identity, env);
+  }
+
+  if (path === '/api/admin/overview' && request.method === 'GET') {
+    return jsonRes({ ok: true, admin: identity, ...(await getOverview(env)) });
+  }
+
+  if (path === '/api/admin/subscribers' && request.method === 'GET') {
+    await ensureMailSchema(db);
+    const status = url.searchParams.get('status') || 'all';
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit') || 100), 500));
+    const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
+
+    const where = [];
+    const args = [];
+    if (status && status !== 'all') {
+      where.push('status = ?');
+      args.push(status);
+    }
+    if (q) {
+      where.push('email LIKE ?');
+      args.push(`%${q}%`);
+    }
+    const sqlWhere = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = await db
+      .prepare(`SELECT * FROM subscribers ${sqlWhere} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .bind(...args, limit, offset)
+      .all();
+    return jsonRes({ ok: true, subscribers: rows.results || [] });
+  }
+
+  if (path === '/api/admin/subscribers.csv' && request.method === 'GET') {
+    await ensureMailSchema(db);
+    const rows = await db
+      .prepare('SELECT id, email, status, created_at, confirmed_at, unsubscribed_at, last_sent_at, source, bounce_reason FROM subscribers ORDER BY id ASC')
+      .all();
+    const header = ['id', 'email', 'status', 'created_at', 'confirmed_at', 'unsubscribed_at', 'last_sent_at', 'source', 'bounce_reason'];
+    const lines = [header.join(',')];
+    for (const r of rows.results || []) {
+      lines.push(
+        [
+          csvCell(r.id),
+          csvCell(r.email),
+          csvCell(r.status),
+          csvCell(r.created_at ? new Date(r.created_at).toISOString() : ''),
+          csvCell(r.confirmed_at ? new Date(r.confirmed_at).toISOString() : ''),
+          csvCell(r.unsubscribed_at ? new Date(r.unsubscribed_at).toISOString() : ''),
+          csvCell(r.last_sent_at ? new Date(r.last_sent_at).toISOString() : ''),
+          csvCell(r.source || ''),
+          csvCell(r.bounce_reason || ''),
+        ].join(','),
+      );
+    }
+    return new Response(lines.join('\n'), {
+      status: 200,
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': `attachment; filename="html-in-canvas-subscribers-${new Date().toISOString().slice(0, 10)}.csv"`,
+        'cache-control': 'no-store',
+      },
+    });
+  }
+
+  const subMatch = path.match(/^\/api\/admin\/subscribers\/(\d+)$/);
+  if (subMatch && request.method === 'POST') {
+    await ensureMailSchema(db);
+    const id = Number(subMatch[1]);
+    const body = await request.json().catch(() => ({}));
+    const row = await db.prepare('SELECT id, email, status FROM subscribers WHERE id = ?').bind(id).first();
+    if (!row) return jsonRes({ ok: false, error: 'Subscriber not found' }, 404);
+    const now = Date.now();
+    if (body.action === 'unsubscribe') {
+      await db.prepare(`UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = ? WHERE id = ?`).bind(now, id).run();
+      await recordSubscriberEvent(db, id, row.email, 'unsubscribed', `admin:${identity.email}`);
+    } else if (body.action === 'confirm') {
+      await db
+        .prepare(`UPDATE subscribers SET status = 'confirmed', confirmed_at = COALESCE(confirmed_at, ?), unsubscribed_at = NULL, bounce_reason = NULL WHERE id = ?`)
+        .bind(now, id)
+        .run();
+      await recordSubscriberEvent(db, id, row.email, 'confirmed', `admin:${identity.email}`);
+    } else if (body.action === 'delete') {
+      await db.prepare('DELETE FROM subscribers WHERE id = ?').bind(id).run();
+      await recordSubscriberEvent(db, null, row.email, 'deleted', `admin:${identity.email}`);
+    } else {
+      return jsonRes({ ok: false, error: 'Unknown action' }, 400);
+    }
+    return jsonRes({ ok: true, id, action: body.action });
+  }
+
+  if (path === '/api/admin/digest/preview' && request.method === 'GET') {
+    const mode = url.searchParams.get('mode') === 'sample' ? 'sample' : 'auto';
+    return jsonRes({ ok: true, ...(await buildPreviewDigest(env, mode)) });
+  }
+
+  if (path === '/api/admin/digest/test' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const to = normalizeEmail(body.to || identity.email || cfg.adminEmail);
+    if (!to) return jsonRes({ ok: false, error: 'Invalid recipient email' }, 400);
+    try {
+      const res = await sendTestDigest(env, to);
+      return jsonRes(res);
+    } catch (err) {
+      return jsonRes({ ok: false, error: err?.message || 'Test send failed' }, 502);
+    }
+  }
+
+  if (path === '/api/admin/digest/send' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const result = await runWeeklyDigest(env, {
+      kind: 'manual',
+      force: Boolean(body.force),
+      dryRun: Boolean(body.dryRun),
+    });
+    return jsonRes(result);
+  }
+
+  if (path === '/api/admin/digest/baseline' && request.method === 'POST') {
+    const manifest = await loadManifest(env);
+    const res = await seedBaseline(db, manifest);
+    return jsonRes({ ok: true, ...res });
+  }
+
+  if (path === '/api/admin/ideas' && request.method === 'GET') {
+    await ensureMailSchema(db);
+    const status = url.searchParams.get('status') || 'new';
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+    const where = [];
+    const args = [];
+    if (status && status !== 'all') {
+      where.push('status = ?');
+      args.push(status);
+    }
+    if (q) {
+      where.push('(LOWER(subject) LIKE ? OR LOWER(text_body) LIKE ? OR LOWER(COALESCE(from_email, "")) LIKE ?)');
+      args.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    const sqlWhere = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const res = await db
+      .prepare(`SELECT * FROM ideas ${sqlWhere} ORDER BY received_at DESC LIMIT 100`)
+      .bind(...args)
+      .all();
+    const ideas = (res.results || []).map((row) => {
+      let urls = [];
+      let attachments = [];
+      try {
+        urls = JSON.parse(row.urls_json || '[]').filter((u) => {
+          try {
+            const p = new URL(u).protocol;
+            return p === 'http:' || p === 'https:';
+          } catch {
+            return false;
+          }
+        });
+      } catch {}
+      try {
+        attachments = JSON.parse(row.attachments_json || '[]');
+      } catch {}
+      return { ...row, urls, attachments };
+    });
+    return jsonRes({ ok: true, ideas });
+  }
+
+  const ideaMatch = path.match(/^\/api\/admin\/ideas\/(\d+)$/);
+  if (ideaMatch && request.method === 'PATCH') {
+    await ensureMailSchema(db);
+    const id = Number(ideaMatch[1]);
+    const body = await request.json().catch(() => ({}));
+    const validStatuses = new Set(['new', 'planned', 'integrated', 'archived']);
+    const updates = [];
+    const args = [];
+    if (body.status !== undefined) {
+      if (!validStatuses.has(body.status)) return jsonRes({ ok: false, error: 'Invalid status' }, 400);
+      updates.push('status = ?');
+      args.push(body.status);
+    }
+    if (body.admin_notes !== undefined) {
+      updates.push('admin_notes = ?');
+      args.push(String(body.admin_notes).slice(0, 2000));
+    }
+    if (!updates.length) return jsonRes({ ok: false, error: 'No fields to update' }, 400);
+    args.push(id);
+    await db.prepare(`UPDATE ideas SET ${updates.join(', ')} WHERE id = ?`).bind(...args).run();
+    return jsonRes({ ok: true, id });
+  }
+
+  const ideaReplyMatch = path.match(/^\/api\/admin\/ideas\/(\d+)\/reply$/);
+  if (ideaReplyMatch && request.method === 'POST') {
+    await ensureMailSchema(db);
+    const id = Number(ideaReplyMatch[1]);
+    const row = await db.prepare('SELECT * FROM ideas WHERE id = ?').bind(id).first();
+    if (!row) return jsonRes({ ok: false, error: 'Idea not found' }, 404);
+    const to = normalizeEmail(row.from_email);
+    if (!to) return jsonRes({ ok: false, error: 'This idea has no valid sender email address' }, 400);
+    const body = await request.json().catch(() => ({}));
+    const replyText = String(body.body || '').trim();
+    if (!replyText) return jsonRes({ ok: false, error: 'Reply body cannot be empty' }, 400);
+    const subject = String(body.subject || (row.subject.startsWith('Re:') ? row.subject : `Re: ${row.subject}`)).slice(0, 220);
+
+    try {
+      await sendEmailViaBinding(env, {
+        to,
+        from: { email: cfg.fromEmail, name: cfg.fromName },
+        replyTo: { email: cfg.replyToEmail, name: `${cfg.fromName} (HTML-in-canvas ideas)` },
+        subject,
+        text: `${replyText}\n\n---\nPaul Kinlan · https://html-in-canvas.page`,
+        headers: row.message_id ? { 'In-Reply-To': row.message_id, References: row.message_id } : undefined,
+      });
+    } catch (err) {
+      return jsonRes({ ok: false, error: err?.message || 'Failed to send reply' }, 502);
+    }
+
+    await db.prepare('UPDATE ideas SET replied_at = ? WHERE id = ?').bind(Date.now(), id).run();
+    return jsonRes({ ok: true, id, to });
+  }
+
+  return jsonRes({ ok: false, error: 'Not found' }, 404);
+}

@@ -4,13 +4,32 @@
   //   npx wrangler deploy --name html-in-canvas-remote
   "name": "html-in-canvas-demos",
   "compatibility_date": "2026-11-01",
-  // Static files are served first; src/index.js only sees /api/* and misses.
+  // Static files are served first; only Worker-first routes (/admin, /api/*)
+  // and missing paths reach fetch().
   "main": "src/index.js",
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/admin", "/admin/*", "/api/*"]
+  },
+  // Weekly digest cron: Monday 09:00 UTC (sends at most once per week, only on changes).
+  "triggers": {
+    "crons": ["0 9 * * 1"]
+  },
+  // Email Sending binding (html-in-canvas.page is onboarded via Email Service).
+  "send_email": [
+    { "name": "EMAIL" }
+  ],
+  "vars": {
+    "SITE_ORIGIN": "https://html-in-canvas.page",
+    "MAIL_FROM": "paul@html-in-canvas.page",
+    "MAIL_FROM_NAME": "Paul Kinlan",
+    "MAIL_REPLY_TO": "ideas@html-in-canvas.page",
+    "ADMIN_EMAIL": "paul.kinlan@gmail.com",
+    "ACCESS_TEAM": "aifocus-team",
+    "ACCESS_AUD": "cb4403d29ece9772fb26ccb39c5d32aa6bb6fd05e329251c75ef9b33f83635d0"
   },
   // Cross-context demos: relay rooms (WebRTC signalling) and Workers AI.
   "durable_objects": {
@@ -18,12 +37,40 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   "ai": { "binding": "AI" },
-  // Crash and error reports from every copy of the site: src/reports.js.
+  // Crash reports, mailing list subscribers, weekly digest runs and inbound ideas: src/*.js.
   // The id names the database and is not a credential.
-  "d1_databases": [{ "binding": "REPORTS", "database_name": "html-in-canvas-reports", "database_id": "e65679c5-3d56-4d92-9ebe-1128d7184917" }]
-  // Optional secrets (never in this file): TURN_KEY_ID and TURN_KEY_API_TOKEN,
-  // a Cloudflare Realtime TURN key. With them /api/x/ice also hands out TURN
-  // servers, so /remote/ connects across mobile and office networks.
-  //   npx wrangler secret put TURN_KEY_ID
-  //   npx wrangler secret put TURN_KEY_API_TOKEN
+  "d1_databases": [{ "binding": "REPORTS", "database_name": "html-in-canvas-reports", "database_id": "e65679c5-3d56-4d92-9ebe-1128d7184917" }],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  },
+  "env": {
+    "remote": {
+      "name": "html-in-canvas-remote",
+      "triggers": { "crons": [] },
+      "send_email": [{ "name": "EMAIL" }],
+      "vars": {
+        "SITE_ORIGIN": "https://html-in-canvas.page",
+        "MAIL_FROM": "paul@html-in-canvas.page",
+        "MAIL_FROM_NAME": "Paul Kinlan",
+        "MAIL_REPLY_TO": "ideas@html-in-canvas.page",
+        "ADMIN_EMAIL": "paul.kinlan@gmail.com",
+        "ACCESS_TEAM": "aifocus-team",
+        "ACCESS_AUD": "cb4403d29ece9772fb26ccb39c5d32aa6bb6fd05e329251c75ef9b33f83635d0"
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+      },
+      "ai": { "binding": "AI" },
+      "d1_databases": [{ "binding": "REPORTS", "database_name": "html-in-canvas-reports", "database_id": "e65679c5-3d56-4d92-9ebe-1128d7184917" }]
+    }
+  }
+  // Secrets set via `npx wrangler secret put` (never in this file):
+  //   TURN_KEY_ID, TURN_KEY_API_TOKEN (cross-origin WebRTC TURN)
+  //   LIST_SIGNING_SECRET (HMAC key for confirm/unsubscribe tokens)
+  //   ADMIN_TOKEN (optional bearer token for headless admin scripts)
 }
