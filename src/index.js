@@ -1,5 +1,6 @@
 // Worker entry. Static files in ./public are served by Workers static assets
-// unless a route is matched by run_worker_first (/admin, /api/*) or falls through.
+// unless a route is matched by run_worker_first (/admin, /api/*, /oauth/*,
+// /.well-known/atproto-did) or falls through.
 // Keep this file a thin router: each area owns its own module.
 import { Room, handleCrossContextApi } from './cross-context.js';
 import { handleReports } from './reports.js';
@@ -8,6 +9,7 @@ import { handleAdmin } from './admin.js';
 import { handleInboundEmail } from './inbound.js';
 import { runWeeklyDigest } from './digest.js';
 import { runBlueskyPublish } from './bluesky.js';
+import { handleAtprotoPublic, isAtprotoPublicPath } from './atproto-oauth.js';
 
 const WEEKLY_DIGEST_CRON = '0 9 * * 1';
 
@@ -17,6 +19,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
+    // Public ATProto OAuth client metadata/JWKS and domain-handle DID (open CORS, no admin auth).
+    if (isAtprotoPublicPath(p)) return handleAtprotoPublic(request, env, url);
     if (p === '/admin' || p.startsWith('/admin/') || p === '/api/admin' || p.startsWith('/api/admin/')) {
       return handleAdmin(request, env, ctx, url);
     }

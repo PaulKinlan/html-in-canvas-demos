@@ -3,12 +3,17 @@
 // ledger (bluesky_posts) that seeds a baseline on first run and atomically claims
 // each demo before any external call so overlapping cron/admin runs never double-post.
 //
-// Secrets (npx wrangler secret put ...): BLUESKY_HANDLE, BLUESKY_APP_PASSWORD.
-// Optional vars: BLUESKY_PDS (default https://bsky.social), BLUESKY_MAX_PER_RUN (default 3),
+// Auth, in order:
+//  1. ATProto OAuth 2.1 session connected from /admin/ (src/atproto-oauth.js; DPoP-bound tokens in
+//     D1 atproto_sessions, refreshed automatically, posts go straight to the account's own PDS).
+//  2. Fallback App Password secrets (npx wrangler secret put ...): BLUESKY_HANDLE, BLUESKY_APP_PASSWORD.
+//     When BLUESKY_PDS is unset the handle is resolved (DNS/HTTPS -> DID doc) to find its real PDS.
+// Optional vars: BLUESKY_PDS, BLUESKY_MAX_PER_RUN (default 3),
 // BLUESKY_MAX_ATTEMPTS (default 5; cron stops retrying a failed demo after this many).
 
 import { ensureMailSchema } from './db.js';
 import { loadManifest, mailConfig } from './digest.js';
+import { getActiveOAuthSession, getAtprotoStatus, openOAuthClient, resolveIdentity } from './atproto-oauth.js';
 
 export const BLUESKY_CRON = '15 */2 * * *';
 export const MAX_GRAPHEMES = 300;
@@ -194,15 +199,44 @@ export function composePost(page, env = {}) {
 // ATProto client (fetch only)
 // ---------------------------------------------------------------------------
 
+export const FALLBACK_PDS = 'https://bsky.social';
+
+/** Static (env-only) config. `configured` covers the App Password fallback only; see authMode(). */
 export function blueskyConfig(env = {}) {
   return {
     configured: Boolean(env.BLUESKY_HANDLE && env.BLUESKY_APP_PASSWORD),
-    handle: env.BLUESKY_HANDLE ? String(env.BLUESKY_HANDLE).replace(/^@/, '') : '',
-    pds: String(env.BLUESKY_PDS || 'https://bsky.social').replace(/\/+$/, ''),
+    handle: env.BLUESKY_HANDLE ? String(env.BLUESKY_HANDLE).trim().replace(/^@/, '') : '',
+    // '' means "resolve from the handle's DID document" (see resolveAppPasswordPds).
+    pds: env.BLUESKY_PDS ? String(env.BLUESKY_PDS).trim().replace(/\/+$/, '') : '',
     maxPerRun: Math.max(1, Math.min(Number(env.BLUESKY_MAX_PER_RUN || 3) || 3, 25)),
     maxAttempts: Math.max(1, Number(env.BLUESKY_MAX_ATTEMPTS || 5) || 5),
     cron: BLUESKY_CRON,
   };
+}
+
+/** 'oauth' when an ATProto OAuth session is connected, else 'app-password' when secrets are set, else ''. */
+export async function authMode(env) {
+  if (env.REPORTS) {
+    try {
+      if (await getActiveOAuthSession(env.REPORTS)) return 'oauth';
+    } catch (err) {
+      log('oauth-session-read-error', { error: String(err?.message || err) });
+    }
+  }
+  return blueskyConfig(env).configured ? 'app-password' : '';
+}
+
+/** App Password PDS: explicit BLUESKY_PDS, else the PDS from the handle's DID doc, else bsky.social. */
+export async function resolveAppPasswordPds(env, { fetchFn } = {}) {
+  const cfg = blueskyConfig(env);
+  if (cfg.pds) return { pds: cfg.pds, source: 'BLUESKY_PDS' };
+  try {
+    const ident = await resolveIdentity(cfg.handle, fetchFn ? { fetchFn } : {});
+    return { pds: ident.pdsUrl, source: 'resolved', did: ident.did };
+  } catch (err) {
+    log('pds-resolve-failed', { handle: cfg.handle, error: String(err?.message || err), fallback: FALLBACK_PDS });
+    return { pds: FALLBACK_PDS, source: 'fallback', error: String(err?.message || err) };
+  }
 }
 
 async function xrpcError(res, step) {
@@ -218,9 +252,11 @@ async function xrpcError(res, step) {
   return err;
 }
 
+/** App Password session (fallback). Returns a client with the same shape as the OAuth PDS client. */
 export async function createSession(env) {
   const cfg = blueskyConfig(env);
-  const res = await fetch(`${cfg.pds}/xrpc/com.atproto.server.createSession`, {
+  const { pds } = await resolveAppPasswordPds(env);
+  const res = await fetch(`${pds}/xrpc/com.atproto.server.createSession`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ identifier: cfg.handle, password: env.BLUESKY_APP_PASSWORD }),
@@ -228,7 +264,25 @@ export async function createSession(env) {
   if (!res.ok) throw await xrpcError(res, 'createSession');
   const data = await res.json();
   if (!data?.accessJwt || !data?.did) throw new Error('createSession returned no accessJwt/did');
-  return { did: data.did, handle: data.handle || cfg.handle, accessJwt: data.accessJwt, pds: cfg.pds };
+  const accessJwt = data.accessJwt;
+  return {
+    mode: 'app-password',
+    did: data.did,
+    handle: data.handle || cfg.handle,
+    accessJwt,
+    pds,
+    fetch: (path, { method = 'POST', headers = {}, body } = {}) =>
+      fetch(`${pds}${path}`, { method, headers: { ...headers, authorization: `Bearer ${accessJwt}` }, body }),
+  };
+}
+
+/** Auth resolution: connected ATProto OAuth session first, then the App Password fallback. */
+export async function openSession(env) {
+  if (env.REPORTS) {
+    const client = await openOAuthClient(env, env.REPORTS);
+    if (client) return client;
+  }
+  return createSession(env);
 }
 
 /** Read the demo's social.jpg from static assets (falls back to the site-wide image). */
@@ -255,9 +309,9 @@ export async function loadThumb(env, href) {
 }
 
 export async function uploadBlob(session, bytes) {
-  const res = await fetch(`${session.pds}/xrpc/com.atproto.repo.uploadBlob`, {
+  const res = await session.fetch('/xrpc/com.atproto.repo.uploadBlob', {
     method: 'POST',
-    headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${session.accessJwt}` },
+    headers: { 'content-type': 'image/jpeg' },
     body: bytes,
   });
   if (!res.ok) throw await xrpcError(res, 'uploadBlob');
@@ -267,9 +321,9 @@ export async function uploadBlob(session, bytes) {
 }
 
 export async function createPostRecord(session, record) {
-  const res = await fetch(`${session.pds}/xrpc/com.atproto.repo.createRecord`, {
+  const res = await session.fetch('/xrpc/com.atproto.repo.createRecord', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${session.accessJwt}` },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ repo: session.did, collection: 'app.bsky.feed.post', record }),
   });
   if (!res.ok) throw await xrpcError(res, 'createRecord');
@@ -446,7 +500,8 @@ export async function runBlueskyPublish(env, options = {}) {
   const cfg = blueskyConfig(env);
   const db = env.REPORTS;
 
-  if (!dryRun && !cfg.configured) {
+  const mode = dryRun ? '' : await authMode(env);
+  if (!dryRun && !mode) {
     log('skipped', { trigger, reason: 'unconfigured' });
     return { ok: true, skipped: 'unconfigured', trigger };
   }
@@ -518,7 +573,7 @@ async function claimAndPublish(env, candidates, limit, allowed) {
     const state = { recordAttempted: false, recordCreated: false };
     let result = null;
     try {
-      session ??= await createSession(env);
+      session ??= await openSession(env);
       result = await publishOne(env, session, page, state);
     } catch (err) {
       const message = String(err?.message || err);
@@ -585,10 +640,26 @@ export async function getBlueskyStatus(env) {
   const statusByHref = new Map((allRows.results || []).map((r) => [r.href, r.status]));
   const pending = await pendingDemos(env, manifest);
   const baselineSeeded = (allRows.results || []).length > 0;
+  const atproto = await getAtprotoStatus(env);
+  const oauth = atproto.oauth;
+  const mode = oauth.connected ? 'oauth' : cfg.configured ? 'app-password' : '';
   return {
-    configured: cfg.configured,
-    handle: cfg.handle,
-    pds: cfg.pds,
+    configured: Boolean(mode),
+    mode,
+    modeLabel: mode === 'oauth' ? 'ATProto OAuth (DPoP)' : mode === 'app-password' ? 'App Password' : 'Unconfigured',
+    handle: oauth.connected ? oauth.handle : cfg.handle,
+    did: oauth.connected ? oauth.did : null,
+    pds: oauth.connected ? oauth.pdsUrl : cfg.pds || 'auto (resolved from BLUESKY_HANDLE)',
+    oauth,
+    appPassword: {
+      configured: cfg.configured,
+      handle: cfg.handle,
+      pds: cfg.pds || null,
+      pdsSource: cfg.pds ? 'BLUESKY_PDS' : 'resolved from handle at publish time',
+    },
+    domainDid: atproto.domainDid,
+    clientId: atproto.clientId,
+    redirectUri: atproto.redirectUri,
     cron: cfg.cron,
     maxPerRun: cfg.maxPerRun,
     maxAttempts: cfg.maxAttempts,

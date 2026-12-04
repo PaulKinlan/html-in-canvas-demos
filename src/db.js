@@ -100,6 +100,40 @@ const SCHEMA = [
      updated_at INTEGER NOT NULL
    )`,
   'CREATE INDEX IF NOT EXISTS idx_bluesky_posts_status ON bluesky_posts (status, posted_at DESC)',
+  // ATProto OAuth 2.1 (src/atproto-oauth.js). Pending authorization requests: single-use,
+  // 10-minute TTL, each with its own DPoP keypair and PKCE verifier.
+  `CREATE TABLE IF NOT EXISTS atproto_oauth_states (
+     state TEXT PRIMARY KEY,
+     verifier TEXT NOT NULL,
+     did TEXT,
+     handle TEXT,
+     pds_url TEXT NOT NULL,
+     issuer TEXT NOT NULL,
+     token_endpoint TEXT NOT NULL,
+     dpop_private_jwk TEXT NOT NULL,
+     dpop_public_jwk TEXT NOT NULL,
+     dpop_nonce TEXT,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL
+   )`,
+  'CREATE INDEX IF NOT EXISTS idx_atproto_oauth_states_exp ON atproto_oauth_states (expires_at)',
+  // Connected ATProto account (DPoP-bound tokens). The AS and PDS DPoP nonces are tracked separately.
+  `CREATE TABLE IF NOT EXISTS atproto_sessions (
+     did TEXT PRIMARY KEY,
+     handle TEXT NOT NULL,
+     pds_url TEXT NOT NULL,
+     issuer TEXT NOT NULL,
+     token_endpoint TEXT NOT NULL,
+     scope TEXT NOT NULL,
+     access_token TEXT NOT NULL,
+     refresh_token TEXT NOT NULL,
+     expires_at INTEGER NOT NULL,
+     dpop_private_jwk TEXT NOT NULL,
+     dpop_public_jwk TEXT NOT NULL,
+     as_dpop_nonce TEXT,
+     pds_dpop_nonce TEXT,
+     updated_at INTEGER NOT NULL
+   )`,
 ];
 
 let schemaReady = null;

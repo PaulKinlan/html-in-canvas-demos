@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// Standalone tests for src/bluesky.js (Bluesky auto-publishing).
+// Standalone tests for src/bluesky.js (Bluesky auto-publishing) and src/atproto-oauth.js
+// (direct ATProto OAuth 2.1 + DPoP, DID/PDS discovery, /.well-known/atproto-did).
 // Runs the real Worker modules in Node against a D1 shim backed by node:sqlite,
-// a static-assets shim over ./public, and a mocked ATProto PDS on globalThis.fetch.
+// a static-assets shim over ./public, a mocked ATProto PDS on globalThis.fetch, and a mocked
+// ATProto "world" (DoH, plc.directory, did:web, PDS, authorization server) that verifies every
+// client_assertion and DPoP proof with crypto.subtle.verify().
 //   node tools/bluesky/test.mjs
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,6 +18,7 @@ const { DatabaseSync } = await import('node:sqlite');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
 const bsky = await import(path.join(ROOT, 'src/bluesky.js'));
+const oauth = await import(path.join(ROOT, 'src/atproto-oauth.js'));
 const worker = (await import(path.join(ROOT, 'src/index.js'))).default;
 
 const REAL_DIGEST = JSON.parse(readFileSync(path.join(PUBLIC, 'shared/digest.json'), 'utf8'));
@@ -184,7 +188,7 @@ async function test(name, fn) {
 const origLog = console.log;
 const quiet = async (fn) => {
   console.log = (...a) => {
-    if (typeof a[0] === 'string' && a[0].startsWith('{"src":"bluesky"')) return;
+    if (typeof a[0] === 'string' && (a[0].startsWith('{"src":"bluesky"') || a[0].startsWith('{"src":"atproto-oauth"'))) return;
     origLog(...a);
   };
   try {
@@ -611,6 +615,675 @@ await test('admin API: GET /api/admin/bluesky, POST seed, POST publish (auth req
   // The inline dashboard script must parse.
   const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   new Function(script.replace(/^\s*import .*$/gm, ''));
+});
+
+// ================================================================ ATProto OAuth 2.1 + discovery
+const { createHash } = await import('node:crypto');
+const SITE = 'https://html-in-canvas.page';
+const CLIENT_ID = `${SITE}/oauth/client-metadata.json`;
+const PAUL_DID = 'did:plc:kinlanpaulhtmlincanvas22';
+const SITE_DID = 'did:plc:htmlincanvassitedid22222';
+const EVIL_DID = 'did:plc:attackerattackerattacker';
+const PRIV_DID = 'did:plc:privatepdsprivatepdsabcd';
+const WEB_DID = 'did:web:web.example.com';
+const PDS_URL = 'https://pds.example.com';
+const ISSUER = 'https://auth.example.com';
+const EVIL_PDS = 'https://evil-pds.example.com';
+const EVIL_ISSUER = 'https://evil-as.example.com';
+const ADMIN = 'test-admin-token';
+
+function decodeJwt(jwt) {
+  const [h, p, s] = String(jwt).split('.');
+  return {
+    header: JSON.parse(dec.decode(oauth.b64urlDecode(h))),
+    payload: JSON.parse(dec.decode(oauth.b64urlDecode(p))),
+    signingInput: `${h}.${p}`,
+    sig: oauth.b64urlDecode(s),
+  };
+}
+async function verifyEs256(jwt, jwk) {
+  const { signingInput, sig } = decodeJwt(jwt);
+  assert.equal(sig.length, 64, 'raw 64-byte IEEE P1363 ES256 signature');
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, enc.encode(signingInput));
+}
+const nodeSha256 = (s) => createHash('sha256').update(s).digest('base64url');
+
+async function adminCall(env, p, init = {}) {
+  return quiet(() =>
+    worker.fetch(
+      new Request(`${SITE}${p}`, { ...init, headers: { authorization: `Bearer ${ADMIN}`, 'content-type': 'application/json', ...(init.headers || {}) } }),
+      env,
+      { waitUntil() {} },
+    ),
+  );
+}
+const publicGet = (env, p, init = {}) => quiet(() => worker.fetch(new Request(`${SITE}${p}`, init), env, { waitUntil() {} }));
+async function getClientJwk(env) {
+  return (await (await publicGet(env, '/oauth/jwks.json')).json()).keys[0];
+}
+
+/** Mock ATProto network: DoH, handle well-knowns, AppView, PLC, did:web, PDS (PRM + XRPC), AS (PAR + token). */
+function atprotoWorld({ passthrough } = {}) {
+  const w = {
+    calls: [], errors: [], par: [], tokenCalls: [], pds: [], records: [], jtis: new Set(), requests: new Map(), codes: new Map(),
+    asNonce: 'as-nonce-1', pdsNonce: 'pds-nonce-1', tokenSub: PAUL_DID, access: null, refresh: null, n: 0, codeN: 0,
+    boundJkt: null, revoked: new Set(), clientJwk: null,
+  };
+  const didDoc = (id, handle, pds) => ({
+    '@context': ['https://www.w3.org/ns/did/v1'],
+    id,
+    alsoKnownAs: handle ? [`at://${handle}`] : [],
+    verificationMethod: [],
+    service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }],
+  });
+  const docs = new Map([
+    [`https://plc.directory/${encodeURIComponent(PAUL_DID)}`, didDoc(PAUL_DID, 'paul.kinlan.me', PDS_URL)],
+    [`https://plc.directory/${encodeURIComponent(SITE_DID)}`, didDoc(SITE_DID, 'html-in-canvas.page', PDS)],
+    [`https://plc.directory/${encodeURIComponent(EVIL_DID)}`, didDoc(EVIL_DID, 'evil.example.com', EVIL_PDS)],
+    [`https://plc.directory/${encodeURIComponent(PRIV_DID)}`, didDoc(PRIV_DID, null, 'https://192.168.1.10')],
+    ['https://web.example.com/.well-known/did.json', didDoc(WEB_DID, 'web.example.com', PDS_URL)],
+  ]);
+  const dns = new Map([['_atproto.paul.kinlan.me', PAUL_DID], ['_atproto.evil.example.com', EVIL_DID]]);
+  const wellKnown = new Map([['https://html-in-canvas.page', SITE_DID], ['https://web.example.com', WEB_DID]]);
+  const appview = new Map([['appview-only.example.com', PAUL_DID]]);
+  const asMeta = (issuer) => ({
+    issuer,
+    authorization_endpoint: `${issuer}/oauth/authorize`,
+    token_endpoint: `${issuer}/oauth/token`,
+    pushed_authorization_request_endpoint: `${issuer}/oauth/par`,
+    require_pushed_authorization_requests: true,
+    dpop_signing_alg_values_supported: ['ES256'],
+    token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+    scopes_supported: ['atproto', 'transition:generic'],
+    client_id_metadata_document_supported: true,
+    authorization_response_iss_parameter_supported: true,
+  });
+
+  async function checkClientAssertion(form) {
+    assert.equal(form.get('client_id'), CLIENT_ID);
+    assert.equal(form.get('client_assertion_type'), 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+    const jwt = form.get('client_assertion');
+    const { header, payload } = decodeJwt(jwt);
+    assert.deepEqual(header, { alg: 'ES256', typ: 'JWT', kid: w.clientJwk.kid });
+    assert.ok(await verifyEs256(jwt, w.clientJwk), 'client_assertion verifies against /oauth/jwks.json');
+    assert.equal(payload.iss, CLIENT_ID);
+    assert.equal(payload.sub, CLIENT_ID);
+    assert.equal(payload.aud, ISSUER, 'client_assertion aud is the issuer');
+    assert.equal(payload.exp - payload.iat, 60);
+    assert.ok(!w.jtis.has(payload.jti), 'client_assertion jti is never reused (fresh per retry)');
+    w.jtis.add(payload.jti);
+  }
+  async function checkDpop(headers, method, url, accessToken) {
+    const proof = headers.get('dpop');
+    assert.ok(proof, 'DPoP header present');
+    const { header, payload } = decodeJwt(proof);
+    assert.equal(header.typ, 'dpop+jwt');
+    assert.equal(header.alg, 'ES256');
+    assert.deepEqual(Object.keys(header.jwk).sort(), ['crv', 'kty', 'x', 'y'], 'DPoP jwk carries public members only');
+    assert.ok(await verifyEs256(proof, header.jwk), 'DPoP proof signature verifies');
+    assert.equal(payload.htm, method);
+    assert.equal(payload.htu, url);
+    assert.ok(Math.abs(payload.iat - Date.now() / 1000) < 30);
+    assert.ok(!w.jtis.has(payload.jti), 'DPoP jti is never reused');
+    w.jtis.add(payload.jti);
+    if (accessToken) assert.equal(payload.ath, nodeSha256(accessToken), 'ath = base64url(SHA-256(access token))');
+    else assert.equal(payload.ath, undefined);
+    return { payload, jkt: await oauth.jwkThumbprint(header.jwk) };
+  }
+  const nonceError400 = () => Response.json({ error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' }, { status: 400, headers: { 'DPoP-Nonce': w.asNonce } });
+  function issue() {
+    w.n += 1;
+    w.access = `at-${w.n}`;
+    w.refresh = `rt-${w.n}`;
+    return Response.json(
+      { access_token: w.access, refresh_token: w.refresh, token_type: 'DPoP', scope: 'atproto transition:generic', sub: w.tokenSub, expires_in: 3600 },
+      { headers: { 'DPoP-Nonce': w.asNonce } },
+    );
+  }
+
+  async function handle(u, init, headers) {
+    const key = u.origin + u.pathname;
+    const method = (init.method || 'GET').toUpperCase();
+    if (u.origin === 'https://cloudflare-dns.com') {
+      assert.equal(headers.get('accept'), 'application/dns-json');
+      assert.equal(u.searchParams.get('type'), 'TXT');
+      const name = u.searchParams.get('name');
+      const did = dns.get(name);
+      return Response.json(did ? { Status: 0, Answer: [{ name, type: 16, TTL: 300, data: `"did=${did}"` }] } : { Status: 0, Answer: [] });
+    }
+    if (docs.has(String(u))) return Response.json(docs.get(String(u)));
+    if (u.pathname === '/.well-known/atproto-did' && wellKnown.has(u.origin)) return new Response(`${wellKnown.get(u.origin)}\n`, { headers: { 'content-type': 'text/plain' } });
+    if (u.pathname === '/.well-known/atproto-did') return new Response('not found', { status: 404 });
+    if (key === 'https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle') {
+      const did = appview.get(u.searchParams.get('handle'));
+      return did ? Response.json({ did }) : Response.json({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, { status: 400 });
+    }
+    if (u.pathname === '/.well-known/oauth-protected-resource') {
+      if (u.origin === PDS_URL) return Response.json({ resource: PDS_URL, authorization_servers: [ISSUER] });
+      if (u.origin === EVIL_PDS) return Response.json({ resource: EVIL_PDS, authorization_servers: [EVIL_ISSUER] });
+      if (u.origin === 'https://liar-pds.example.com') return Response.json({ resource: u.origin, authorization_servers: ['https://liar.example.com'] });
+      return new Response('not found', { status: 404 });
+    }
+    if (u.pathname === '/.well-known/oauth-authorization-server') {
+      if (u.origin === ISSUER || u.origin === EVIL_ISSUER) return Response.json(asMeta(u.origin));
+      if (u.origin === 'https://liar.example.com') return Response.json(asMeta(ISSUER)); // claims to be someone else
+    }
+    if (key === `${ISSUER}/oauth/par`) {
+      const form = new URLSearchParams(init.body);
+      const { payload, jkt } = await checkDpop(headers, 'POST', key);
+      await checkClientAssertion(form);
+      w.par.push({ form, nonce: payload.nonce ?? null, jkt });
+      if (payload.nonce !== w.asNonce) return nonceError400();
+      assert.equal(form.get('response_type'), 'code');
+      assert.equal(form.get('redirect_uri'), `${SITE}/admin/atproto/callback`);
+      assert.equal(form.get('scope'), 'atproto transition:generic');
+      assert.equal(form.get('code_challenge_method'), 'S256');
+      assert.match(form.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
+      assert.ok(form.get('state').length >= 32);
+      const requestUri = `urn:ietf:params:oauth:request_uri:req-${w.par.length}`;
+      w.requests.set(requestUri, { form, jkt });
+      return Response.json({ request_uri: requestUri, expires_in: 299 }, { status: 201, headers: { 'DPoP-Nonce': w.asNonce } });
+    }
+    if (key === `${ISSUER}/oauth/token`) {
+      const form = new URLSearchParams(init.body);
+      const { payload, jkt } = await checkDpop(headers, 'POST', key);
+      await checkClientAssertion(form);
+      w.tokenCalls.push({ grant: form.get('grant_type'), nonce: payload.nonce ?? null, jkt });
+      if (payload.nonce !== w.asNonce) return nonceError400();
+      if (form.get('grant_type') === 'authorization_code') {
+        const c = w.codes.get(form.get('code'));
+        if (!c) return Response.json({ error: 'invalid_grant', error_description: 'unknown code' }, { status: 400 });
+        w.codes.delete(form.get('code'));
+        assert.equal(nodeSha256(form.get('code_verifier')), c.challenge, 'PKCE S256 verifier matches challenge');
+        assert.equal(jkt, c.jkt, 'token request uses the same DPoP key as PAR');
+        assert.equal(form.get('redirect_uri'), c.redirectUri);
+        w.boundJkt = jkt;
+        return issue();
+      }
+      if (form.get('grant_type') === 'refresh_token') {
+        if (form.get('refresh_token') !== w.refresh) return Response.json({ error: 'invalid_grant', error_description: 'refresh token replayed or revoked' }, { status: 400, headers: { 'DPoP-Nonce': w.asNonce } });
+        assert.equal(jkt, w.boundJkt, 'refresh uses the session DPoP key');
+        return issue();
+      }
+      return Response.json({ error: 'unsupported_grant_type' }, { status: 400 });
+    }
+    if (u.origin === PDS_URL && u.pathname.startsWith('/xrpc/')) {
+      const auth = headers.get('authorization') || '';
+      assert.ok(auth.startsWith('DPoP '), 'Authorization uses the DPoP scheme');
+      const token = auth.slice(5);
+      const { payload, jkt } = await checkDpop(headers, method, key, token);
+      assert.equal(jkt, w.boundJkt, 'PDS proof is signed by the session DPoP key');
+      w.pds.push({ path: u.pathname, nonce: payload.nonce ?? null, token });
+      const www401 = (error) =>
+        new Response(JSON.stringify({ error, message: error }), {
+          status: 401,
+          headers: { 'content-type': 'application/json', 'WWW-Authenticate': `DPoP error="${error}", error_description="${error}"`, 'DPoP-Nonce': w.pdsNonce },
+        });
+      if (payload.nonce !== w.pdsNonce) return www401('use_dpop_nonce');
+      if (token !== w.access || w.revoked.has(token)) return www401('invalid_token');
+      if (u.pathname === '/xrpc/com.atproto.repo.uploadBlob') {
+        assert.equal(headers.get('content-type'), 'image/jpeg');
+        return Response.json({ blob: { $type: 'blob', ref: { $link: 'bafkreioauththumb' }, mimeType: 'image/jpeg', size: init.body.byteLength } }, { headers: { 'DPoP-Nonce': w.pdsNonce } });
+      }
+      if (u.pathname === '/xrpc/com.atproto.repo.createRecord') {
+        const body = JSON.parse(init.body);
+        assert.equal(body.repo, PAUL_DID);
+        w.records.push(body);
+        return Response.json({ uri: `at://${PAUL_DID}/app.bsky.feed.post/3oauth${w.records.length}`, cid: `bafyoauth${w.records.length}` }, { headers: { 'DPoP-Nonce': w.pdsNonce } });
+      }
+    }
+    if (passthrough) return passthrough(String(u), init);
+    throw new Error(`world: unexpected fetch ${method} ${u}`);
+  }
+
+  w.fetch = async (url, init = {}) => {
+    const u = new URL(String(url));
+    w.calls.push(String(url));
+    try {
+      return await handle(u, init, new Headers(init.headers || {}));
+    } catch (err) {
+      w.errors.push(err);
+      throw err;
+    }
+  };
+  w.authorize = (authorizeUrl, overrides = {}) => {
+    const u = new URL(authorizeUrl);
+    assert.equal(u.origin + u.pathname, `${ISSUER}/oauth/authorize`);
+    assert.equal(u.searchParams.get('client_id'), CLIENT_ID);
+    const req = w.requests.get(u.searchParams.get('request_uri'));
+    assert.ok(req, 'request_uri came from PAR');
+    w.codeN += 1;
+    const code = `code-${w.codeN}`;
+    w.codes.set(code, { challenge: req.form.get('code_challenge'), jkt: req.jkt, redirectUri: req.form.get('redirect_uri') });
+    return new URLSearchParams({ code, state: req.form.get('state'), iss: ISSUER, ...overrides });
+  };
+  return w;
+}
+const sessionRow = () => {
+  const r = DB.sqlite.prepare('SELECT * FROM atproto_sessions').get();
+  return r ? { ...r } : null;
+};
+const sessionCount = () => Number(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM atproto_sessions').get().n);
+
+await test('public /oauth/client-metadata.json + /oauth/jwks.json: schema, open CORS, private key never exposed', async () => {
+  const env = envFor();
+  let res = await publicGet(env, '/oauth/client-metadata.json');
+  assert.equal(res.status, 200, 'served without admin auth');
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  assert.match(res.headers.get('content-type'), /^application\/json/);
+  assert.match(res.headers.get('cache-control'), /max-age=/);
+  assert.deepEqual(await res.json(), {
+    client_id: CLIENT_ID,
+    client_name: 'HTML-in-canvas experiments',
+    client_uri: SITE,
+    redirect_uris: [`${SITE}/admin/atproto/callback`],
+    scope: 'atproto transition:generic',
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    application_type: 'web',
+    token_endpoint_auth_method: 'private_key_jwt',
+    token_endpoint_auth_signing_alg: 'ES256',
+    jwks_uri: `${SITE}/oauth/jwks.json`,
+    dpop_bound_access_tokens: true,
+  });
+  res = await publicGet(env, '/oauth/jwks.json');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  const text = await res.text();
+  assert.ok(!/"d"\s*:/.test(text), 'jwks.json never contains the private "d" member');
+  const jwks = JSON.parse(text);
+  assert.equal(jwks.keys.length, 1);
+  const k = jwks.keys[0];
+  assert.deepEqual(Object.keys(k).sort(), ['alg', 'crv', 'kid', 'kty', 'use', 'x', 'y']);
+  assert.equal(k.kty, 'EC');
+  assert.equal(k.crv, 'P-256');
+  assert.equal(k.alg, 'ES256');
+  assert.equal(k.use, 'sig');
+  assert.equal(k.kid, await oauth.jwkThumbprint(k), 'kid is the RFC 7638 thumbprint');
+  const again = await getClientJwk(env);
+  assert.deepEqual(again, k, 'key generated once and reused');
+  const stored = JSON.parse(DB.sqlite.prepare(`SELECT value FROM app_secrets WHERE key = 'atproto_client_jwk'`).get().value);
+  assert.ok(stored.d && stored.x === k.x && stored.y === k.y, 'private JWK persisted only in D1 app_secrets');
+  const opt = await publicGet(env, '/oauth/jwks.json', { method: 'OPTIONS' });
+  assert.equal(opt.status, 204);
+  assert.equal(opt.headers.get('access-control-allow-origin'), '*');
+  assert.equal((await publicGet(env, '/oauth/jwks.json', { method: 'POST' })).status, 405);
+  assert.equal((await publicGet(env, '/oauth/other')).status, 404);
+  const cfg = readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8');
+  assert.match(cfg, /"run_worker_first": \["\/admin", "\/admin\/\*", "\/api\/\*", "\/oauth\/\*", "\/\.well-known\/atproto-did"\]/);
+});
+
+await test('client_assertion + DPoP JWTs verify with crypto.subtle.verify (ES256, raw P1363)', async () => {
+  const env = envFor();
+  const jwk = await getClientJwk(env);
+  const assertion = await oauth.createClientAssertion(env, ISSUER);
+  const { header, payload } = decodeJwt(assertion);
+  assert.deepEqual(header, { alg: 'ES256', typ: 'JWT', kid: jwk.kid });
+  assert.equal(payload.iss, CLIENT_ID);
+  assert.equal(payload.sub, CLIENT_ID);
+  assert.equal(payload.aud, ISSUER);
+  assert.match(payload.jti, /^[0-9a-f-]{36}$/);
+  assert.equal(payload.exp, payload.iat + 60);
+  assert.equal(await verifyEs256(assertion, jwk), true, 'client_assertion verifies with the published JWKS key');
+  const [h, , s] = assertion.split('.');
+  const forged = `${h}.${oauth.b64url(JSON.stringify({ ...payload, aud: EVIL_ISSUER }))}.${s}`;
+  assert.equal(await verifyEs256(forged, jwk), false, 'tampered payload fails verification');
+
+  const keys = await oauth.generateEs256Jwk();
+  const proof = await oauth.createDpopProof({ ...keys, htm: 'post', htu: `${PDS_URL}/xrpc/com.atproto.repo.createRecord?x=1#frag`, nonce: 'n-1', accessToken: 'tok-123' });
+  const d = decodeJwt(proof);
+  assert.equal(d.header.typ, 'dpop+jwt');
+  assert.equal(d.header.alg, 'ES256');
+  assert.deepEqual(d.header.jwk, { kty: 'EC', crv: 'P-256', x: keys.publicJwk.x, y: keys.publicJwk.y }, 'jwk is exactly { kty, crv, x, y }');
+  assert.deepEqual(Object.keys(d.payload).sort(), ['ath', 'htm', 'htu', 'iat', 'jti', 'nonce']);
+  assert.equal(d.payload.htm, 'POST');
+  assert.equal(d.payload.htu, `${PDS_URL}/xrpc/com.atproto.repo.createRecord`, 'htu drops query and fragment');
+  assert.equal(d.payload.nonce, 'n-1');
+  assert.equal(d.payload.ath, nodeSha256('tok-123'));
+  assert.equal(await verifyEs256(proof, d.header.jwk), true, 'DPoP proof verifies with its embedded jwk');
+  const bare = decodeJwt(await oauth.createDpopProof({ ...keys, htm: 'POST', htu: `${ISSUER}/oauth/par` }));
+  assert.deepEqual(Object.keys(bare.payload).sort(), ['htm', 'htu', 'iat', 'jti'], 'no nonce/ath unless provided');
+  const privOnly = decodeJwt(await oauth.createDpopProof({ privateJwk: keys.privateJwk, htm: 'GET', htu: `${PDS_URL}/x` }));
+  assert.deepEqual(Object.keys(privOnly.header.jwk).sort(), ['crv', 'kty', 'x', 'y'], 'private "d" never leaks into the DPoP header');
+});
+
+await test('/.well-known/atproto-did: 404 when unset, text/plain DID when set (admin API + ATPROTO_DID override)', async () => {
+  noNetwork();
+  const env = { ...envFor(), ADMIN_TOKEN: ADMIN };
+  DB.sqlite.prepare(`DELETE FROM app_secrets WHERE key = 'atproto_domain_did'`).run();
+  let res = await publicGet(env, '/.well-known/atproto-did');
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  res = await worker.fetch(new Request(`${SITE}/api/admin/atproto/did`, { method: 'POST', body: JSON.stringify({ did: PAUL_DID }) }), env, {});
+  assert.equal(res.status, 401, 'setting the DID requires admin auth');
+  res = await adminCall(env, '/api/admin/atproto/did', { method: 'POST', body: JSON.stringify({ did: 'did:plc:short' }) });
+  assert.equal(res.status, 400);
+  res = await adminCall(env, '/api/admin/atproto/did', { method: 'POST', body: JSON.stringify({ did: 'https://evil.example/' }) });
+  assert.equal(res.status, 400);
+  res = await adminCall(env, '/api/admin/atproto/did', { method: 'POST', body: JSON.stringify({ did: ` ${PAUL_DID} ` }) });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).served, PAUL_DID);
+  res = await publicGet(env, '/.well-known/atproto-did');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  assert.equal(await res.text(), PAUL_DID);
+  res = await publicGet({ ...env, ATPROTO_DID: WEB_DID }, '/.well-known/atproto-did');
+  assert.equal(await res.text(), WEB_DID, 'ATPROTO_DID var takes precedence');
+  const status = await (await adminCall(env, '/api/admin/bluesky')).json();
+  assert.equal(status.domainDid.did, PAUL_DID);
+  assert.equal(status.domainDid.url, `${SITE}/.well-known/atproto-did`);
+  res = await adminCall(env, '/api/admin/atproto/did', { method: 'POST', body: JSON.stringify({ did: '' }) });
+  assert.equal((await res.json()).did, null);
+  assert.equal((await publicGet(env, '/.well-known/atproto-did')).status, 404);
+});
+
+await test('identity discovery: DoH TXT, HTTPS well-known, AppView fallback, did:plc + did:web, PDS -> AS metadata', async () => {
+  const w = atprotoWorld();
+  const fetchFn = w.fetch;
+  const paul = await oauth.resolveIdentity('@Paul.Kinlan.me', { fetchFn });
+  assert.equal(paul.did, PAUL_DID);
+  assert.equal(paul.handle, 'paul.kinlan.me');
+  assert.equal(paul.handleVerified, true);
+  assert.equal(paul.pdsUrl, PDS_URL);
+  assert.equal(w.calls[0], 'https://cloudflare-dns.com/dns-query?name=_atproto.paul.kinlan.me&type=TXT', 'DNS TXT via Cloudflare DoH first');
+  assert.equal(w.calls[1], `https://plc.directory/${encodeURIComponent(PAUL_DID)}`);
+  const site = await oauth.resolveIdentity('html-in-canvas.page', { fetchFn });
+  assert.equal(site.did, SITE_DID, 'falls back to https://<handle>/.well-known/atproto-did');
+  assert.equal(site.pdsUrl, PDS);
+  assert.ok(w.calls.includes('https://html-in-canvas.page/.well-known/atproto-did'));
+  const av = await oauth.resolveHandle('appview-only.example.com', { fetchFn });
+  assert.deepEqual(av, { did: PAUL_DID, method: 'appview' });
+  await assert.rejects(oauth.resolveIdentity('appview-only.example.com', { fetchFn }), /bidirectional handle verification failed/);
+  const web = await oauth.resolveIdentity(WEB_DID, { fetchFn });
+  assert.equal(web.kind, 'did');
+  assert.equal(web.pdsUrl, PDS_URL);
+  assert.equal(web.handle, 'web.example.com', 'did:web handle verified via its well-known');
+  assert.ok(w.calls.includes('https://web.example.com/.well-known/did.json'));
+  const byDid = await oauth.resolveIdentity(PAUL_DID, { fetchFn });
+  assert.equal(byDid.handle, 'paul.kinlan.me', 'alsoKnownAs handle verified back through DNS');
+  const before = w.calls.length;
+  const pds = await oauth.resolveIdentity('https://bsky.example.com/some/path', { fetchFn });
+  assert.deepEqual([pds.kind, pds.did, pds.handle, pds.pdsUrl], ['pds', null, null, 'https://bsky.example.com']);
+  assert.equal(w.calls.length, before, 'a PDS URL needs no identity lookups');
+  const as = await oauth.discoverAuthServer(PDS_URL, { fetchFn });
+  assert.equal(as.issuer, ISSUER);
+  assert.equal(as.parEndpoint, `${ISSUER}/oauth/par`);
+  assert.equal(as.authorizationEndpoint, `${ISSUER}/oauth/authorize`);
+  assert.equal(as.tokenEndpoint, `${ISSUER}/oauth/token`);
+  assert.equal((await oauth.discoverAuthServer(ISSUER, { fetchFn })).issuer, ISSUER, 'entryway/AS URL entered directly');
+  await assert.rejects(oauth.discoverAuthServer('https://liar-pds.example.com', { fetchFn }), /issuer mismatch \(expected https:\/\/liar\.example\.com, got https:\/\/auth\.example\.com\)/);
+  await assert.rejects(oauth.resolveIdentity('nobody.example.com', { fetchFn }), /Could not resolve @nobody\.example\.com/);
+});
+
+await test('SSRF guard: rejects http:, private/loopback IP literals, IPv6, localhost, odd ports, credentials', async () => {
+  let called = 0;
+  const spy = async () => {
+    called += 1;
+    throw new Error('must not fetch');
+  };
+  const bad = [
+    'http://bsky.social',
+    'https://127.0.0.1',
+    'https://10.1.2.3/',
+    'https://192.168.0.1',
+    'https://172.20.0.1',
+    'https://169.254.169.254/latest/meta-data',
+    'https://100.64.0.1',
+    'https://0.0.0.0',
+    'https://0x7f000001/',
+    'https://2130706433/',
+    'https://[::1]/',
+    'https://[fd00::1]/',
+    'https://localhost/',
+    'https://pds.localhost',
+    'https://foo.internal',
+    'https://bsky.social:8443',
+    'https://user:pw@bsky.social',
+    'ftp://bsky.social',
+  ];
+  for (const url of bad) {
+    await assert.rejects(oauth.resolveIdentity(url, { fetchFn: spy }), oauth.AtprotoError, url);
+    await assert.rejects(oauth.discoverAuthServer(url, { fetchFn: spy }), oauth.AtprotoError, url);
+  }
+  for (const h of ['127.0.0.1', 'localhost', 'foo.local', 'not a handle']) {
+    await assert.rejects(oauth.resolveIdentity(h, { fetchFn: spy }), /Invalid handle/, h);
+  }
+  await assert.rejects(oauth.resolveIdentity('did:key:z6Mk', { fetchFn: spy }), /Unsupported DID/);
+  assert.equal(called, 0, 'nothing was fetched for any rejected input');
+  const w = atprotoWorld();
+  await assert.rejects(oauth.resolveIdentity(PRIV_DID, { fetchFn: w.fetch }), /private or loopback address \(192\.168\.1\.10\)/, 'DID doc pointing at a private PDS is refused');
+  assert.ok(!w.calls.some((c) => c.includes('192.168.')));
+  assert.equal(oauth.assertPublicHttpsUrl('https://bsky.social/').origin, 'https://bsky.social');
+});
+
+await test('full OAuth flow: PAR nonce retry -> single-use state -> token exchange -> DPoP publish (ath + PDS nonce) -> refresh rotation -> disconnect', async () => {
+  DB.sqlite.exec('DELETE FROM atproto_sessions; DELETE FROM atproto_oauth_states;');
+  const w = atprotoWorld();
+  globalThis.fetch = w.fetch;
+  const env = { ...envFor(withNewDemos(NEW_A)), ADMIN_TOKEN: ADMIN };
+  w.clientJwk = await getClientJwk(env);
+
+  // 1. Connect (PAR): first attempt has no nonce -> use_dpop_nonce -> retried once with fresh jti + assertion.
+  let res = await adminCall(env, '/api/admin/atproto/connect', { method: 'POST', body: JSON.stringify({ input: 'paul.kinlan.me' }) });
+  let data = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.ok, true);
+  assert.ok(data.authorizeUrl.startsWith(`${ISSUER}/oauth/authorize?`));
+  assert.deepEqual(w.par.map((p) => p.nonce), [null, 'as-nonce-1'], 'PAR retried once with the AS nonce');
+  assert.equal(w.par[1].form.get('login_hint'), 'paul.kinlan.me');
+  assert.equal(w.par[0].jkt, w.par[1].jkt);
+  const st = { ...DB.sqlite.prepare('SELECT * FROM atproto_oauth_states').get() };
+  assert.equal(st.did, PAUL_DID);
+  assert.equal(st.handle, 'paul.kinlan.me');
+  assert.equal(st.issuer, ISSUER);
+  assert.equal(st.dpop_nonce, 'as-nonce-1');
+  assert.equal(st.expires_at - st.created_at, 10 * 60 * 1000);
+  assert.ok(!JSON.parse(st.dpop_public_jwk).d && JSON.parse(st.dpop_private_jwk).d);
+
+  // 2. Callback: token exchange with PKCE + client assertion + DPoP; sub resolved back to the same issuer.
+  const params = w.authorize(data.authorizeUrl);
+  res = await adminCall(env, `/admin/atproto/callback?${params}`);
+  assert.equal(res.status, 302, await res.clone().text());
+  assert.equal(res.headers.get('location'), `${SITE}/admin/#atproto`);
+  let s = sessionRow();
+  assert.equal(s.did, PAUL_DID);
+  assert.equal(s.handle, 'paul.kinlan.me');
+  assert.equal(s.pds_url, PDS_URL);
+  assert.equal(s.issuer, ISSUER);
+  assert.equal(s.token_endpoint, `${ISSUER}/oauth/token`);
+  assert.equal(s.scope, 'atproto transition:generic');
+  assert.deepEqual([s.access_token, s.refresh_token, s.as_dpop_nonce, s.pds_dpop_nonce], ['at-1', 'rt-1', 'as-nonce-1', null]);
+  assert.ok(s.expires_at > Date.now() + 3500_000);
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM atproto_oauth_states').get().n, 0, 'state consumed');
+  res = await adminCall(env, `/admin/atproto/callback?${params}`);
+  assert.equal(res.status, 400, 'replayed state is rejected');
+  assert.match(await res.text(), /already-used OAuth state/);
+
+  // Status: OAuth mode, no secrets leaked.
+  res = await adminCall(env, '/api/admin/bluesky');
+  const statusText = await res.text();
+  data = JSON.parse(statusText);
+  assert.equal(data.mode, 'oauth');
+  assert.equal(data.modeLabel, 'ATProto OAuth (DPoP)');
+  assert.equal(data.configured, true);
+  assert.equal(data.handle, 'paul.kinlan.me');
+  assert.equal(data.did, PAUL_DID);
+  assert.equal(data.pds, PDS_URL);
+  assert.deepEqual([data.oauth.issuer, data.oauth.scope, data.oauth.pdsUrl], [ISSUER, 'atproto transition:generic', PDS_URL]);
+  assert.equal(data.appPassword.configured, true);
+  assert.ok(!/at-1|rt-1|"d"\s*:|dpop_private/.test(statusText), 'status never exposes tokens or keys');
+
+  // 3. Publish via DPoP: OAuth wins over the App Password; PDS nonce retry is separate from the AS nonce.
+  await resetLedger();
+  await quiet(() => bsky.seedBlueskyBaseline(envFor()));
+  let pub = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(pub.ok, true, JSON.stringify(pub));
+  assert.equal(pub.posted.length, 1);
+  assert.equal(pub.posted[0].webUrl, 'https://bsky.app/profile/paul.kinlan.me/post/3oauth1');
+  assert.equal(row('/momotaro/').at_uri, `at://${PAUL_DID}/app.bsky.feed.post/3oauth1`);
+  assert.deepEqual(
+    w.pds.map((c) => [c.path.split('.').pop(), c.nonce, c.token]),
+    [['uploadBlob', null, 'at-1'], ['uploadBlob', 'pds-nonce-1', 'at-1'], ['createRecord', 'pds-nonce-1', 'at-1']],
+  );
+  const rec = w.records[0].record;
+  assertFacetsExact(rec.text, rec.facets, 'https://html-in-canvas.page/momotaro/');
+  assert.equal(rec.embed.external.thumb.ref.$link, 'bafkreioauththumb');
+  s = sessionRow();
+  assert.equal(s.pds_dpop_nonce, 'pds-nonce-1');
+  assert.equal(s.as_dpop_nonce, 'as-nonce-1', 'AS and PDS nonces tracked separately');
+
+  // 4. Near expiry (<120s): refresh_token rotation before publishing, with an AS nonce rotation retry.
+  DB.sqlite.prepare('UPDATE atproto_sessions SET expires_at = ?').run(Date.now() + 60_000);
+  w.asNonce = 'as-nonce-2';
+  w.tokenCalls.length = 0;
+  w.pds.length = 0;
+  pub = await quiet(() => bsky.runBlueskyPublish({ ...env, ASSETS: makeAssets(withNewDemos(NEW_A, NEW_B)) }, { trigger: 'cron' }));
+  assert.equal(pub.ok, true, JSON.stringify(pub));
+  assert.deepEqual(w.tokenCalls.map((t) => [t.grant, t.nonce]), [['refresh_token', 'as-nonce-1'], ['refresh_token', 'as-nonce-2']]);
+  s = sessionRow();
+  assert.deepEqual([s.access_token, s.refresh_token, s.as_dpop_nonce, s.pds_dpop_nonce], ['at-2', 'rt-2', 'as-nonce-2', 'pds-nonce-1']);
+  assert.ok(s.expires_at > Date.now() + 3500_000);
+  assert.ok(w.pds.every((c) => c.token === 'at-2' && c.nonce === 'pds-nonce-1'), 'publishes with the rotated token, no extra nonce round-trip');
+
+  // 5. PDS says invalid_token: refresh once, retry, succeed.
+  w.revoked.add('at-2');
+  w.pds.length = 0;
+  const NEW_C = { href: '/zz-new-c/', title: 'Third', added: '2026-12-07', blurb: 'C blurb.' };
+  pub = await quiet(() => bsky.runBlueskyPublish({ ...env, ASSETS: makeAssets(withNewDemos(NEW_A, NEW_B, NEW_C)) }, { trigger: 'cron' }));
+  assert.equal(pub.ok, true, JSON.stringify(pub));
+  assert.deepEqual(pub.posted.map((p) => p.href), ['/zz-new-c/']);
+  assert.deepEqual(w.pds.map((c) => c.token), ['at-2', 'at-3', 'at-3']);
+  s = sessionRow();
+  assert.deepEqual([s.access_token, s.refresh_token], ['at-3', 'rt-3']);
+  assert.equal(w.records.length, 3, 'exactly one record per demo');
+
+  // A stale refresh token (another run already rotated) resolves to the latest session instead of failing.
+  const stale = await oauth.refreshOAuthSession(env, DB, { ...s, refresh_token: 'rt-1' }, { fetchFn: w.fetch });
+  assert.equal(stale.access_token, 'at-3');
+  // A revoked refresh token is a clear, non-ambiguous error.
+  w.refresh = 'rt-revoked';
+  await assert.rejects(oauth.refreshOAuthSession(env, DB, sessionRow(), { fetchFn: w.fetch }), (err) => err.status === 400 && /invalid_grant.*reconnect via ATProto OAuth/.test(err.message));
+  assert.equal(w.errors.length, 0, w.errors.map((e) => e.stack).join('\n'));
+
+  // 6. Disconnect.
+  res = await adminCall(env, '/api/admin/atproto/disconnect', { method: 'POST', body: '{}' });
+  assert.deepEqual(await res.json(), { ok: true, removed: 1 });
+  assert.equal(sessionCount(), 0);
+  data = await (await adminCall(env, '/api/admin/bluesky')).json();
+  assert.equal(data.mode, 'app-password');
+  assert.equal(data.oauth.connected, false);
+});
+
+await test('callback rejects sub served by a different AS (mix-up), account switch, iss mismatch, expired/missing state, AS errors', async () => {
+  DB.sqlite.exec('DELETE FROM atproto_sessions; DELETE FROM atproto_oauth_states;');
+  const w = atprotoWorld();
+  const fetchFn = w.fetch;
+  const env = envFor();
+  w.clientJwk = await getClientJwk(env);
+  const start = (input) => quiet(() => oauth.startOAuthConnect(env, DB, input, { fetchFn }));
+  const finish = (params) => quiet(() => oauth.finishOAuthCallback(env, DB, params, { fetchFn }));
+
+  // PDS URL input: no DID hint, no login_hint. The honest AS returns a sub whose DID doc points to another AS.
+  let started = await start(PDS_URL);
+  assert.equal(started.did, null);
+  assert.equal(w.par.at(-1).form.get('login_hint'), null);
+  w.tokenSub = EVIL_DID;
+  await assert.rejects(finish(w.authorize(started.authorizeUrl)), /Issuer mismatch: did:plc:attackerattackerattacker is served by https:\/\/evil-as\.example\.com, not https:\/\/auth\.example\.com/);
+  assert.equal(sessionCount(), 0, 'mix-up never stores a session');
+
+  // Started for @paul.kinlan.me but signed in as someone else.
+  started = await start('paul.kinlan.me');
+  w.tokenSub = SITE_DID;
+  await assert.rejects(finish(w.authorize(started.authorizeUrl)), /Signed in as did:plc:htmlincanvassitedid22222, but the connection was started for did:plc:kinlanpaulhtmlincanvas22/);
+  w.tokenSub = PAUL_DID;
+
+  // iss mismatch consumes the state: a corrected replay is then refused.
+  started = await start('paul.kinlan.me');
+  const good = w.authorize(started.authorizeUrl);
+  const tampered = new URLSearchParams(good);
+  tampered.set('iss', EVIL_ISSUER);
+  await assert.rejects(finish(tampered), /iss https:\/\/evil-as\.example\.com does not match https:\/\/auth\.example\.com/);
+  await assert.rejects(finish(good), /already-used OAuth state/);
+
+  // Expired state.
+  started = await start('paul.kinlan.me');
+  const exp = w.authorize(started.authorizeUrl);
+  DB.sqlite.prepare('UPDATE atproto_oauth_states SET expires_at = ?').run(Date.now() - 1);
+  await assert.rejects(finish(exp), /OAuth state expired/);
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM atproto_oauth_states').get().n, 0);
+
+  // Missing/unknown state and AS-reported errors.
+  await assert.rejects(finish(new URLSearchParams({ code: 'x' })), /missing state/);
+  await assert.rejects(finish(new URLSearchParams({ code: 'x', state: 'forged' })), /Unknown or already-used/);
+  started = await start('paul.kinlan.me');
+  const st = new URL(started.authorizeUrl).searchParams.get('request_uri');
+  const denied = new URLSearchParams({ state: w.requests.get(st).form.get('state'), error: 'access_denied', error_description: 'User declined', iss: ISSUER });
+  await assert.rejects(finish(denied), /Authorization was not granted: access_denied: User declined/);
+  assert.equal(sessionCount(), 0);
+  assert.equal(w.errors.length, 0, w.errors.map((e) => e.stack).join('\n'));
+
+  // The happy path still works afterwards (and replaces any prior session).
+  started = await start('paul.kinlan.me');
+  const ok = await finish(w.authorize(started.authorizeUrl));
+  assert.deepEqual([ok.did, ok.handle, ok.issuer, ok.pdsUrl], [PAUL_DID, 'paul.kinlan.me', ISSUER, PDS_URL]);
+  started = await start(PAUL_DID);
+  assert.equal(w.par.at(-1).form.get('login_hint'), 'paul.kinlan.me');
+  await finish(w.authorize(started.authorizeUrl));
+  assert.equal(sessionCount(), 1, 'one active session');
+  // Connect API surfaces discovery errors cleanly.
+  globalThis.fetch = fetchFn;
+  const res = await adminCall({ ...env, ADMIN_TOKEN: ADMIN }, '/api/admin/atproto/connect', { method: 'POST', body: JSON.stringify({ input: 'https://127.0.0.1' }) });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /private or loopback/);
+  await quiet(() => oauth.disconnectOAuth(DB));
+});
+
+await test('App Password fallback resolves the PDS from BLUESKY_HANDLE when BLUESKY_PDS is unset', async () => {
+  DB.sqlite.exec('DELETE FROM atproto_sessions;');
+  await resetLedger();
+  await quiet(() => bsky.seedBlueskyBaseline(envFor()));
+  const calls = mockPds();
+  const w = atprotoWorld({ passthrough: globalThis.fetch });
+  globalThis.fetch = w.fetch;
+  const env = envFor(withNewDemos(NEW_A), { BLUESKY_PDS: undefined });
+  assert.equal(bsky.blueskyConfig(env).pds, '');
+  assert.deepEqual(await bsky.resolveAppPasswordPds(env), { pds: PDS, source: 'resolved', did: SITE_DID });
+  const res = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(calls.createSession.length, 1, 'createSession went to the resolved PDS (https://pds.test)');
+  assert.equal(calls.createRecord.length, 1);
+  assert.equal(res.posted[0].webUrl, 'https://bsky.app/profile/html-in-canvas.page/post/3lrkey1');
+  assert.ok(w.calls.includes('https://html-in-canvas.page/.well-known/atproto-did'));
+  assert.ok(w.calls.includes(`https://plc.directory/${encodeURIComponent(SITE_DID)}`));
+  assert.ok(!w.calls.some((c) => c.startsWith('https://bsky.social')), 'never hardcoded bsky.social');
+  const fb = await quiet(() => bsky.resolveAppPasswordPds({ BLUESKY_HANDLE: 'nobody.example.com' }, { fetchFn: w.fetch }));
+  assert.equal(fb.pds, 'https://bsky.social');
+  assert.equal(fb.source, 'fallback');
+  const status = await quiet(() => bsky.getBlueskyStatus(env));
+  assert.equal(status.mode, 'app-password');
+  assert.equal(status.modeLabel, 'App Password');
+  assert.equal(status.appPassword.pds, null);
+  assert.equal((await bsky.authMode(envFor(REAL_DIGEST, { BLUESKY_HANDLE: '' }))), '');
+  const cfg = readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8');
+  assert.ok(!/"BLUESKY_PDS"\s*:/.test(cfg), 'wrangler.jsonc no longer pins BLUESKY_PDS');
+  assert.equal(w.errors.length, 0);
+});
+
+await test('admin dashboard renders the ATProto panel (connect, disconnect, domain DID claim) and its script parses', async () => {
+  noNetwork();
+  const env = { ...envFor(), ADMIN_TOKEN: ADMIN };
+  const html = await (await adminCall(env, '/admin/')).text();
+  for (const needle of ['id="atproto"', 'Connect via ATProto OAuth', 'e.g. paul.kinlan.me or https://bsky.social', 'btn-atp-disconnect', 'atp-did-input', 'btn-atp-did-prefill', '/.well-known/atproto-did', 'btn-bsky-seed', 'btn-bsky-dry', 'bsky-pending-body', 'bsky-history-body', 'btn-bsky-href-post']) {
+    assert.ok(html.includes(needle), `dashboard has ${needle}`);
+  }
+  const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+  new Function(script);
+  const unauth = await worker.fetch(new Request(`${SITE}/admin/atproto/callback?state=x&code=y`), env, {});
+  assert.equal(unauth.status, 403, 'callback is behind admin auth');
+  const unauthConnect = await worker.fetch(new Request(`${SITE}/api/admin/atproto/connect`, { method: 'POST', body: '{}' }), env, {});
+  assert.equal(unauthConnect.status, 401);
 });
 
 const failed = results.filter((r) => !r.ok);

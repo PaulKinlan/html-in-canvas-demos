@@ -23,6 +23,33 @@ import {
   sendTestDigest,
 } from './digest.js';
 import { getBlueskyStatus, runBlueskyPublish, seedBlueskyBaseline } from './bluesky.js';
+import { disconnectOAuth, finishOAuthCallback, getAtprotoStatus, getDomainDid, setDomainDid, startOAuthConnect } from './atproto-oauth.js';
+
+function renderAtprotoErrorPage(err) {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATProto connection failed · HTML-in-canvas</title>
+<style>
+  body{margin:0;background:#f6f4ef;color:#1d1c1a;font:16px/1.55 system-ui,-apple-system,sans-serif}
+  main{max-width:600px;margin:64px auto;padding:28px 24px;background:#fff;border:1px solid #ddd8cf;border-radius:14px}
+  h1{margin:0 0 8px;font-size:1.4rem}
+  pre{white-space:pre-wrap;word-break:break-word;background:#fdecea;color:#b81d13;border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+  a{color:#d2491f;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>Could not connect the ATProto account</h1>
+  <pre>${escHtml(err?.message || String(err))}</pre>
+  <p>No session was stored. <a href="/admin/#atproto">Back to the admin dashboard</a> to try again.</p>
+</main>
+</body>
+</html>`;
+  return htmlRes(html, err?.status && err.status < 500 ? 400 : 502);
+}
 
 function csvCell(v) {
   let s = String(v ?? '');
@@ -228,6 +255,11 @@ function renderAdminDashboard(identity, env) {
   .idea-body{white-space:pre-wrap;background:#fff;border:1px solid #ece8df;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;max-height:220px;overflow:auto}
   .muted{color:var(--muted);font-size:13px}
   svg.chart{width:100%;height:170px;display:block}
+  .atp-box{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;background:#fbfaf7}
+  .atp-box h3{margin:0;font-size:.95rem}
+  dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0;font-size:13.5px}
+  dl.kv dt{color:var(--muted);font:600 11px/1.9 var(--mono);text-transform:uppercase;letter-spacing:.04em}
+  dl.kv dd{margin:0;word-break:break-all}
 </style>
 </head>
 <body>
@@ -310,6 +342,32 @@ function renderAdminDashboard(identity, env) {
       <div class="row" id="bsky-status"><span class="badge">Loading…</span></div>
     </div>
     <p class="muted" id="bsky-meta" style="margin:0 0 12px"></p>
+    <div class="atp-box" id="atproto">
+      <div class="row" style="justify-content:space-between">
+        <h3>ATProto account</h3>
+        <div class="row" id="atp-mode"><span class="badge">Loading…</span></div>
+      </div>
+      <div id="atp-connected" hidden>
+        <dl class="kv" id="atp-details"></dl>
+        <div class="row"><button type="button" class="btn danger" id="btn-atp-disconnect">Disconnect</button></div>
+      </div>
+      <div id="atp-connect" hidden>
+        <p class="muted" style="margin:8px 0">Sign in with your own ATProto account (OAuth 2.1 + DPoP, no password stored). Posts go straight to the account's PDS.</p>
+        <div class="row">
+          <input type="text" id="atp-input" placeholder="e.g. paul.kinlan.me or https://bsky.social" autocomplete="off" spellcheck="false" style="flex:1;min-width:240px">
+          <button type="button" class="btn accent" id="btn-atp-connect">Connect via ATProto OAuth</button>
+        </div>
+      </div>
+      <p class="muted" id="atp-fallback" style="margin:10px 0 0"></p>
+      <h3 style="margin-top:16px">Domain handle: <code>/.well-known/atproto-did</code></h3>
+      <p class="muted" id="atp-did-meta" style="margin:6px 0 8px"></p>
+      <div class="row">
+        <input type="text" id="atp-did-input" placeholder="did:plc:… or did:web:…" autocomplete="off" spellcheck="false" style="flex:1;min-width:240px">
+        <button type="button" class="btn light" id="btn-atp-did-prefill">Use connected DID</button>
+        <button type="button" class="btn dark" id="btn-atp-did-save">Publish DID</button>
+        <button type="button" class="btn danger" id="btn-atp-did-clear">Clear</button>
+      </div>
+    </div>
     <div class="row" style="margin-bottom:12px">
       <button type="button" class="btn light" id="btn-bsky-seed">Seed baseline</button>
       <button type="button" class="btn light" id="btn-bsky-dry">Dry-run preview</button>
@@ -690,6 +748,95 @@ async function refreshAll() {
 }
 
 let bskyPending = [];
+let atpState = null;
+
+function renderAtproto(data) {
+  atpState = data;
+  const o = data.oauth || {};
+  const modeCls = data.mode === 'oauth' ? 'posted' : data.mode === 'app-password' ? 'bsky' : 'failed';
+  $('#atp-mode').innerHTML = '<span class="badge ' + modeCls + '">' + esc(data.modeLabel || 'Unconfigured') + '</span>' + (o.connected ? ' <span class="badge bsky">@' + esc(o.handle) + '</span>' : '');
+  $('#atp-connected').hidden = !o.connected;
+  $('#atp-connect').hidden = Boolean(o.connected);
+  if (o.connected) {
+    const exp = o.expiresAt ? fmtDate(o.expiresAt) + (o.expiresAt < Date.now() ? ' (expired; refreshed automatically on next publish)' : '') : '—';
+    const rows = [
+      ['Handle', '<a href="https://bsky.app/profile/' + esc(o.handle) + '" target="_blank" rel="noopener">@' + esc(o.handle) + '</a>'],
+      ['DID', '<code>' + esc(o.did) + '</code>'],
+      ['PDS', esc(o.pdsUrl)],
+      ['Auth server', esc(o.issuer)],
+      ['Scope', '<code>' + esc(o.scope) + '</code>'],
+      ['Token expiry', esc(exp)],
+    ];
+    $('#atp-details').innerHTML = rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
+  }
+  const ap = data.appPassword || {};
+  $('#atp-fallback').innerHTML = ap.configured
+    ? 'App Password fallback: <code>@' + esc(ap.handle) + '</code> · PDS ' + esc(ap.pds || 'resolved from the handle') + (o.connected ? ' (unused while OAuth is connected)' : '')
+    : 'App Password fallback: not set (<code>BLUESKY_HANDLE</code> / <code>BLUESKY_APP_PASSWORD</code> secrets). OAuth is preferred.';
+  const d = data.domainDid || {};
+  $('#atp-did-meta').innerHTML = (d.did
+      ? 'Serving <code>' + esc(d.did) + '</code>' + (d.source === 'env' ? ' from the <code>ATPROTO_DID</code> var (overrides the value saved here)' : '')
+      : 'Nothing published yet (404)') +
+    ' at <a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.url) + '</a>. ' +
+    'To use <code>@' + esc(d.handle) + '</code> as your handle: publish your DID here, then in Bluesky go to Settings → Account → Handle → I have my own domain → No DNS panel.';
+  const didInput = $('#atp-did-input');
+  if (document.activeElement !== didInput && !didInput.value && d.source === 'd1') didInput.value = d.did;
+  $('#btn-atp-did-prefill').disabled = !o.connected;
+}
+
+$('#btn-atp-connect').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const input = $('#atp-input').value.trim();
+  if (!input) return toast('Enter a handle (paul.kinlan.me) or a PDS URL (https://bsky.social)');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/atproto/connect', { method: 'POST', body: JSON.stringify({ input }) });
+    toast('Redirecting to ' + new URL(res.authorizeUrl).host + '…');
+    location.assign(res.authorizeUrl);
+  } catch (err) {
+    toast(err.message);
+    btn.disabled = false;
+  }
+});
+$('#atp-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('#btn-atp-connect').click();
+});
+$('#btn-atp-disconnect').addEventListener('click', async () => {
+  if (!confirm('Disconnect the ATProto OAuth session? Publishing falls back to the App Password if one is set.')) return;
+  try {
+    await api('/api/admin/atproto/disconnect', { method: 'POST', body: '{}' });
+    toast('ATProto account disconnected');
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+$('#btn-atp-did-prefill').addEventListener('click', () => {
+  const o = (atpState && atpState.oauth) || {};
+  if (o.did) $('#atp-did-input').value = o.did;
+});
+$('#btn-atp-did-save').addEventListener('click', async () => {
+  const did = $('#atp-did-input').value.trim();
+  if (!did) return toast('Enter a DID or click “Use connected DID”');
+  try {
+    const res = await api('/api/admin/atproto/did', { method: 'POST', body: JSON.stringify({ did }) });
+    toast('Publishing ' + res.did + ' at /.well-known/atproto-did');
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+$('#btn-atp-did-clear').addEventListener('click', async () => {
+  if (!confirm('Stop serving a DID at /.well-known/atproto-did? A handle on this domain will stop verifying.')) return;
+  try {
+    await api('/api/admin/atproto/did', { method: 'POST', body: JSON.stringify({ did: '' }) });
+    $('#atp-did-input').value = '';
+    toast('Cleared /.well-known/atproto-did');
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  }
+});
 
 function showBskyPreview(data) {
   const previews = data.previews || (data.preview ? [data.preview] : []);
@@ -720,9 +867,12 @@ function showBskyPreview(data) {
 async function loadBluesky() {
   const data = await api('/api/admin/bluesky');
   bskyPending = data.pending || [];
-  $('#bsky-status').innerHTML = data.configured
-    ? '<span class="badge posted">Configured</span> <span class="badge bsky">@' + esc(data.handle) + '</span>'
-    : '<span class="badge failed">Not configured</span> <code class="muted">npx wrangler secret put BLUESKY_HANDLE</code> <code class="muted">npx wrangler secret put BLUESKY_APP_PASSWORD</code>';
+  const modeCls = data.mode === 'oauth' ? 'posted' : data.mode === 'app-password' ? 'bsky' : 'failed';
+  $('#bsky-status').innerHTML = '<span class="badge ' + modeCls + '">' + esc(data.modeLabel || 'Unconfigured') + '</span>' +
+    (data.configured
+      ? ' <span class="badge bsky">@' + esc(data.handle) + '</span>'
+      : ' <span class="muted">Connect via ATProto OAuth below, or set <code>npx wrangler secret put BLUESKY_HANDLE</code> + <code>npx wrangler secret put BLUESKY_APP_PASSWORD</code></span>');
+  renderAtproto(data);
   const c = data.counts || {};
   $('#bsky-meta').textContent = 'Cron ' + data.cron + ' UTC · max ' + data.maxPerRun + '/run · ' + (c.posted || 0) + ' posted, ' + (c.seeded || 0) + ' baseline, ' + (c.failed || 0) + ' failed, ' + (c.posting || 0) + ' in flight · ' + data.totalDemos + ' demos indexed' + (data.baselineSeeded ? '' : ' · baseline not seeded yet (first cron run seeds it and posts nothing)') + ' · PDS ' + data.pds;
   $('#bsky-demos').innerHTML = (data.demos || []).map((d) => '<option value="' + esc(d.href) + '">' + esc(d.title + ' (' + d.status + ')') + '</option>').join('');
@@ -983,6 +1133,49 @@ export async function handleAdmin(request, env, ctx, url) {
 
   if (path === '/api/admin/bluesky/seed' && request.method === 'POST') {
     return jsonRes(await seedBlueskyBaseline(env));
+  }
+
+  // ATProto OAuth (src/atproto-oauth.js). The callback is admin-only too: Cloudflare Access
+  // still guards it when the authorization server redirects the browser back here.
+  if (path === '/admin/atproto/callback' && request.method === 'GET') {
+    try {
+      await finishOAuthCallback(env, db, url.searchParams);
+    } catch (err) {
+      console.log(JSON.stringify({ src: 'atproto-oauth', event: 'callback-error', error: String(err?.message || err) }));
+      return renderAtprotoErrorPage(err);
+    }
+    return new Response(null, { status: 302, headers: { location: new URL('/admin/#atproto', url.origin).toString(), 'cache-control': 'no-store' } });
+  }
+
+  if (path === '/api/admin/atproto' && request.method === 'GET') {
+    return jsonRes({ ok: true, ...(await getAtprotoStatus(env)) });
+  }
+
+  if (path === '/api/admin/atproto/connect' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const input = String(body.input ?? body.handle ?? '').trim();
+    if (!input) return jsonRes({ ok: false, error: 'Enter a handle (e.g. paul.kinlan.me), DID, or PDS URL (e.g. https://bsky.social)' }, 400);
+    try {
+      const res = await startOAuthConnect(env, db, input);
+      return jsonRes({ ok: true, authorizeUrl: res.authorizeUrl, issuer: res.issuer, did: res.did, handle: res.handle, pdsUrl: res.pdsUrl });
+    } catch (err) {
+      return jsonRes({ ok: false, error: err?.message || 'Could not start ATProto OAuth' }, err?.status && err.status >= 500 ? 502 : 400);
+    }
+  }
+
+  if (path === '/api/admin/atproto/disconnect' && request.method === 'POST') {
+    return jsonRes(await disconnectOAuth(db));
+  }
+
+  if (path === '/api/admin/atproto/did' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    try {
+      const saved = await setDomainDid(env, body.did);
+      const served = await getDomainDid(env);
+      return jsonRes({ ok: true, did: saved.did, served: served.did, source: served.source });
+    } catch (err) {
+      return jsonRes({ ok: false, error: err?.message || 'Invalid DID' }, 400);
+    }
   }
 
   if (path === '/api/admin/bluesky/publish' && request.method === 'POST') {
