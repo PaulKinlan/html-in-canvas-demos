@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="The finger's height changes and the pad travel jump straight to their new values when reduced motion is on. The shadow still follows the pointer, Alt or Shift with the wheel, pressure and the height slider.">
+<title>Finger shadows on a raised control panel</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A capsule finger hovers over a panel of native buttons, sliders, a &lt;select&gt; and checkboxes drawn in one ElementGL canvas.">
+<link rel="canonical" href="https://html-in-canvas.page/finger-shadow/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Finger shadows on a raised control panel">
+<meta property="og:description" content="A capsule finger hovers over a panel of native buttons, sliders, a &lt;select&gt; and checkboxes drawn in one ElementGL canvas.">
+<meta property="og:url" content="https://html-in-canvas.page/finger-shadow/">
+<meta property="og:image" content="https://html-in-canvas.page/finger-shadow/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Finger shadows on a raised control panel&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-04">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Finger shadows on a raised control panel">
+<meta name="twitter:description" content="A capsule finger hovers over a panel of native buttons, sliders, a &lt;select&gt; and checkboxes drawn in one ElementGL canvas.">
+<meta name="twitter:image" content="https://html-in-canvas.page/finger-shadow/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Finger shadows on a raised control panel&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/finger-shadow/",
+   "url": "https://html-in-canvas.page/finger-shadow/",
+   "mainEntityOfPage": "https://html-in-canvas.page/finger-shadow/",
+   "headline": "Finger shadows on a raised control panel",
+   "name": "Finger shadows on a raised control panel",
+   "description": "A capsule finger hovers over a panel of native buttons, sliders, a \u003cselect> and checkboxes drawn in one ElementGL canvas. A fragment shader cone-traces its soft shadow per pixel across a height map built from each control\u0027s layout box, so raised pads cast their own shadows and break the finger\u0027s shadow into steps.",
+   "abstract": "Can an ElementGL WebGL 2 shader cone-trace a soft capsule finger shadow across a height map built from the layout boxes of live \u003cbutton>, \u003cinput type=\"range\">, \u003cselect> and checkbox controls, so that raised controls cast their own shadows and break the finger\u0027s shadow into steps, while every control stays clickable where it is drawn?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/finger-shadow/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-04",
+   "keywords": "WebGL, ElementGL, shadows, height map, pointer events, updateElementGeometry, texElementSubImage2D\u0028), updateElementGeometry\u0028), requestPaint\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Finger shadows on a raised control panel",
+     "item": "https://html-in-canvas.page/finger-shadow/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .fs-toolbar {
+    margin: 14px 0 10px;
+    gap: 10px 14px;
+    font-size: 14px;
+  }
+  .fs-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    color: var(--muted);
+    user-select: none;
+  }
+  .fs-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .fs-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .fs-stage {
+    padding: 12px;
+  }
+  .fs-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 512px;
+    margin: 0 auto;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #cfc8bb;
+    background: #e6e1d7;
+  }
+  #fs-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-anchor: none;
+    cursor: crosshair;
+  }
+  .fs-stage.is-plain .fs-viewport {
+    height: auto;
+  }
+  .fs-stage.is-plain #fs-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .fs-stage.is-plain .plain-host {
+    display: block;
+  }
+  .fs-hud {
+    margin: 10px 0 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+  }
+  .fs-notice {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+
+  /* #region panel-markup */
+  /* Left/top/width/height, not inset: 0. Blink gives an inset: 0 child of
+     <canvas layoutsubtree> its content height, which moves hit boxes away
+     from where the controls are drawn. finger.js copies the canvas box into
+     --card-w and --card-h. The card is transparent: the shader draws the
+     surface, and the texture alpha says where each control sits. */
+  .fs-card {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--card-h, 510px);
+    margin: 0;
+    padding: 14px 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    background: transparent;
+    color: #1f1d1a;
+    font: 14px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  .fs-stage.is-plain .fs-card {
+    position: static;
+    width: auto;
+    height: auto;
+    background: #e6e1d7;
+  }
+  .fs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #5d564b;
+  }
+  .fs-badge {
+    padding: 4px 8px;
+    border-radius: 99px;
+    background: #1f1d1a;
+    color: #f6f2ea;
+    text-transform: none;
+    letter-spacing: 0.02em;
+  }
+  .fs-cap {
+    margin: -4px 0 0;
+    font-size: 13px;
+    color: #4a443b;
+  }
+  .fs-pads {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .fs-pad {
+    min-height: 54px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    border: 1px solid #c9c1b3;
+    background: #f7f4ee;
+    color: #1f1d1a;
+    font: 700 13px/1.1 system-ui, sans-serif;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .fs-pad small {
+    display: block;
+    margin-top: 3px;
+    font: 600 10px/1 var(--mono);
+    color: #7a7266;
+  }
+  .fs-pad[aria-pressed="true"] {
+    background: #ff6b1a;
+    border-color: #e2560a;
+    color: #1a0d04;
+  }
+  .fs-pad[aria-pressed="true"] small {
+    color: #4a1f05;
+  }
+  .fs-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .fs-select {
+    min-height: 38px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid #b9b0a1;
+    background: #fbf9f5;
+    color: #1f1d1a;
+    font: 600 13px/1.2 system-ui, sans-serif;
+    touch-action: manipulation;
+  }
+  .fs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 2px 9px;
+    border-radius: 99px;
+    border: 1px solid #c9c1b3;
+    background: #f2eee6;
+    font: 600 12.5px/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .fs-chip input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: #ff6b1a;
+  }
+  .fs-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0 10px;
+    padding: 6px 10px 2px;
+    border-radius: 10px;
+    border: 1px solid #c9c1b3;
+    background: #f2eee6;
+    font: 650 12.5px/1.2 system-ui, sans-serif;
+  }
+  .fs-slider output {
+    font: 700 12px/1 var(--mono);
+  }
+  .fs-slider input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 26px;
+    margin: 0;
+    accent-color: #ff6b1a;
+    touch-action: pan-y;
+  }
+  .fs-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: auto;
+  }
+  .fs-btn {
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid #b9b0a1;
+    background: #fbf9f5;
+    color: #1f1d1a;
+    font: 700 13px/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .fs-btn.primary {
+    background: #1f1d1a;
+    border-color: #1f1d1a;
+    color: #f6f2ea;
+  }
+  .fs-pad:focus-visible,
+  .fs-btn:focus-visible,
+  .fs-select:focus-visible,
+  .fs-chip:has(input:focus-visible),
+  .fs-slider:has(input:focus-visible) {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+  /* #endregion panel-markup */
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Finger shadows on a raised control panel</h1>
+  <p class="lede">
+    I wanted to know if an <code>ElementGL</code> fragment shader can cone-trace the soft shadow of a hovering finger across a panel of native controls, treating each control's layout box as a raised block, so the pads cast their own shadows and the finger's shadow steps where it crosses them. Move over the panel, hold Alt or Shift and turn the wheel or drag Hover height, and press a pad. A plain wheel still scrolls the page.
+  </p>
+
+  <div class="row fs-toolbar">
+    <label class="fs-ctl">
+      <input id="chk-reduced" type="checkbox">
+      Reduced motion
+    </label>
+    <output id="fs-pill" class="fs-pill">hover 40% · window light</output>
+  </div>
+
+  <div class="stage fs-stage" id="fs-stage">
+    <div class="fs-viewport" id="fs-viewport">
+      <!-- #region panel-markup -->
+      <canvas id="fs-canvas" content="drawable" layoutsubtree aria-label="Control panel with a cone-traced finger shadow">
+        <form id="fs-card" class="fs-card" drawable>
+          <div class="fs-head">
+            <span>Shadow pad · capsule light</span>
+            <output id="fs-badge" class="fs-badge">48 px up</output>
+          </div>
+          <p class="fs-cap">The finger hovers above the pads. Press one to latch it down.</p>
+          <div class="fs-pads" role="group" aria-label="Pads">
+            <button type="button" class="fs-pad" aria-pressed="false">Kick<small>C1</small></button>
+            <button type="button" class="fs-pad" aria-pressed="true">Snare<small>D1</small></button>
+            <button type="button" class="fs-pad" aria-pressed="false">Hat<small>F#1</small></button>
+            <button type="button" class="fs-pad" aria-pressed="false">Clap<small>D#1</small></button>
+            <button type="button" class="fs-pad" aria-pressed="false">Tom<small>A1</small></button>
+            <button type="button" class="fs-pad" aria-pressed="false">Ride<small>D#2</small></button>
+          </div>
+          <div class="fs-row">
+            <select id="fs-light" class="fs-select" aria-label="Light">
+              <option value="window" selected>Window light</option>
+              <option value="low">Low sun</option>
+              <option value="lamp">Overhead lamp</option>
+            </select>
+            <label class="fs-chip"><input id="chk-soft" type="checkbox" checked> Soft key</label>
+            <label class="fs-chip"><input id="chk-ao" type="checkbox" checked> Ambient</label>
+            <label class="fs-chip"><input id="chk-pads" type="checkbox" checked> Pad shadows</label>
+          </div>
+          <label class="fs-slider" for="rng-hover">
+            <span>Hover height</span>
+            <output id="out-hover" for="rng-hover">40%</output>
+            <input id="rng-hover" type="range" min="0" max="100" value="40">
+          </label>
+          <label class="fs-slider" for="rng-travel">
+            <span>Pad travel</span>
+            <output id="out-travel" for="rng-travel">16 px</output>
+            <input id="rng-travel" type="range" min="0" max="100" value="60">
+          </label>
+          <div class="fs-actions">
+            <button type="button" id="btn-touch" class="fs-btn primary">Touch down</button>
+            <button type="button" id="btn-reset" class="fs-btn">Reset</button>
+          </div>
+        </form>
+      </canvas>
+      <!-- #endregion panel-markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+    <p id="fs-hud" class="fs-hud" aria-live="polite">Starting the ElementGL finger shadow shader...</p>
+    <p id="fs-notice" class="fs-notice" hidden role="status"></p>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>height map from layout boxes, capsule cone trace, hit sync</small></summary>
+    <ol>
+      <li data-code="#panel-markup"><b>A real control panel inside the drawable canvas.</b> Six <code>&lt;button aria-pressed&gt;</code> pads, a <code>&lt;select&gt;</code>, three checkboxes, two range inputs and two buttons on a transparent form sized with <code>left</code>, <code>top</code>, <code>width</code> and <code>height</code>.</li>
+      <li data-code="/finger-shadow/finger.js#elevation-map"><b>Elevations from layout.</b> Walks <code>offsetLeft</code> and <code>offsetTop</code> up to the form for each control, which ignore transforms, and hands the boxes, heights and corner radii to the shader as <code>uElevRects[]</code>, <code>uElevH[]</code> and <code>uElevR[]</code>.</li>
+      <li data-code="/finger-shadow/finger.js#shadow-shader"><b>Cone-traced capsule and block shadows.</b> Each pixel sits on the height map, then a cone towards the light is tested against the finger capsule (tip to base) and against every raised block nearby.</li>
+      <li data-code="/finger-shadow/finger.js#finger-input"><b>Hover height from the pointer.</b> Pointer position sets the tip, the slider and Alt or Shift with the wheel set the hover height (a plain wheel scrolls the page), and pen or touch pressure brings the tip down to the surface below it.</li>
+      <li data-code="/finger-shadow/finger.js#hit-sync"><b>Size and hit sync.</b> Copies the canvas box into <code>--card-w</code> and <code>--card-h</code>, then calls <code>updateElementGeometry()</code> only when the unit or buffer size changes.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    The idea comes from <a href="https://www.romainguy.dev/posts/2025/finger-shadows/">Romain Guy's Finger Shadows in Compose</a> (<a href="https://github.com/romainguy/shadow-pointer">source</a>), where an AGSL <code>RuntimeShader</code> models the finger as a capsule and cone-traces the soft shadow it casts on the screen. I moved it into one <code>ElementGL</code> WebGL 2 canvas and gave the surface heights: every control on the panel is a raised block whose box comes from its layout and whose height comes from its role, so pads stand 16 px proud, the select and sliders less, and a latched pad sinks to 4 px.
+  </p>
+  <p>
+    For each pixel the shader looks up the height of whatever is under it, then sends a cone from that point towards the light. The finger is a capsule from the tip under the pointer to a base up and away towards the hand. Where the cone passes close to the capsule the pixel darkens, and the cone's width at that distance sets the penumbra, so the shadow is sharp and dark at contact and wide and faint high up. The same cone is tested against the raised blocks, so the pads cast short shadows of their own. Because the top of a pad is closer to the finger than the surface around it, the finger's shadow lands in a different place on the pad than beside it and breaks into steps at every edge.
+  </p>
+  <p>
+    The form is a direct child of <code>&lt;canvas layoutsubtree&gt;</code>. I size it with <code>left: 0; top: 0</code> and a width and height copied from the canvas box, because Blink gives an <code>inset: 0</code> child its content height there, and the stretched texture would move taps away from the controls.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so the page keeps one WebGL context until asked. The shader checks run on their own small fixtures and give their canvases back afterwards. The state and hit checks run against the panel on this page.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in Chrome Canary <code>161.0.8200.0</code> on 2026-12-04 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL): all 9 live checks passed with zero JS errors, zero lost contexts, zero open snapshots and no horizontal overflow on a <code>924x1339</code> canvas (<code>1.24 MP</code>, <code>9.4 MB</code>) holding 16 raised controls. The same 9 passed with the same numbers on a hardware GPU (ANGLE Metal, Apple M4 Pro).</li>
+    <li>The shadow depends on contact. With the tip touching, luma straight under it was <code>126</code> and the steepest one-pixel step <code>89</code>; with 80 px of air it was <code>226</code> (lit surface <code>219</code>), the darkest point sat <code>76.4 px</code> from the tip and the steepest step was <code>7</code>.</li>
+    <li>A 16 px box made from a layout rectangle cast its own shadow (luma <code>116</code> on its shadow side, <code>213</code> on its lit side) and moved the finger shadow that fell on its top: <code>96</code> of <code>1426</code> samples changed by more than 25 against the same box at 0 px, and <code>0</code> with no finger.</li>
+    <li>The form measured <code>510px</code> against a <code>510px</code> canvas. Reset (the bottom control), the Hover height slider, the Light select and the Hat pad all hit at their drawn centres with at most <code>0.09px</code> of vertical drift.</li>
+    <li>My first sphere test was a one-edge cone model, which kept a full black core under the finger at any height (darkest luma <code>127</code> at 80 px against <code>122</code> at contact in the first run). Capping the blocked share of the cone at the sphere's area, <code>(r / w)²</code>, lets the core lighten as the finger lifts (<code>165</code> at 80 px).</li>
+    <li>The page only draws when something changes. Driving it with a pointer move every frame gave about <code>19</code> frames a second on SwiftShader and <code>60.5</code> on the M4 Pro at <code>924x1339</code>.</li>
+  </ul>
+</main>
+<script type="module" src="/finger-shadow/finger.js"></script>
+</body>
+</html>
