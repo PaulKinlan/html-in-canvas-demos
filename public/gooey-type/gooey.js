@@ -8,7 +8,7 @@ import {
   inkFraction,
 } from '/shared/support.js';
 import { ElementGL, supported as glSupported } from '/lib/element-gl.js';
-import { geometryUnit } from '/lib/surface.js';
+import { geometryUnit, cssZoom } from '/lib/surface.js';
 
 banner();
 
@@ -134,8 +134,8 @@ const state = {
   ink: 'obsidian',
   blobPx: Number(blobRange.value),
   viscosity: Number(viscRange.value) / 100,
-  cardW: 520,
-  cardH: 416,
+  cardW: 558,
+  cardH: 414,
   targetX: 0.45,
   targetY: 0.25,
   curX: 0.45,
@@ -181,16 +181,47 @@ function enterPlainFallback(reason) {
   hudEl.textContent = 'Plain HTML fallback active.';
 }
 
+const unitCache = { key: '', unit: 1 };
+let lastGeoKey = '';
+
+// Measure the canvas content box (clientWidth excludes the viewport's 1px border) and
+// pin the card to it. Blink's <canvas layoutsubtree> does not stretch an inset: 0 child
+// to the canvas height, so without --card-h the card laid out shorter than the canvas,
+// the texture stretched to fill it and every hit box sat above its drawn control.
 function measureCard() {
-  const r = viewportEl.getBoundingClientRect();
-  state.cardW = Math.max(240, Math.round(r.width));
-  state.cardH = Math.max(240, Math.round(r.height));
+  const w = canvas.clientWidth || viewportEl.clientWidth || 558;
+  const h = canvas.clientHeight || viewportEl.clientHeight || 414;
+  const changed = w !== state.cardW || h !== state.cardH || !cardEl.style.getPropertyValue('--card-w');
+  if (changed) {
+    state.cardW = w;
+    state.cardH = h;
+    cardEl.style.setProperty('--card-w', `${w}px`);
+    cardEl.style.setProperty('--card-h', `${h}px`);
+    unitCache.key = '';
+    lastGeoKey = '';
+    if (state.backend !== 'plain') canvas.requestPaint?.();
+  }
+  return changed;
 }
 
 // #region hit-sync
+function cachedGeometryUnit() {
+  const key = `${canvas.width}x${canvas.height}/${canvas.clientWidth}x${canvas.clientHeight}/${Math.round(state.cardW)}/${cssZoom(cardEl)}`;
+  if (unitCache.key !== key) {
+    // geometryUnit() resets the transform to identity while it measures, so force a re-apply.
+    unitCache.unit = geometryUnit(canvas, cardEl, state.cardW);
+    unitCache.key = key;
+    lastGeoKey = '';
+  }
+  return unitCache.unit;
+}
+
 function syncCardGeometry() {
   if (!('updateElementGeometry' in HTMLCanvasElement.prototype) || !canvas.contains(cardEl)) return;
-  const unit = geometryUnit(canvas, cardEl, state.cardW);
+  const unit = cachedGeometryUnit();
+  const key = `${unit.toFixed(4)}:${canvas.width}x${canvas.height}`;
+  if (key === lastGeoKey) return;
+  lastGeoKey = key;
   canvas.updateElementGeometry(cardEl, {
     canvasTransform: new DOMMatrix().scale(unit, unit, 1),
   });
@@ -422,7 +453,7 @@ if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(() => {
     measureCard();
     drawFrame();
-  }).observe(viewportEl);
+  }).observe(canvas);
 }
 
 measureCard();
@@ -654,6 +685,55 @@ runTests(testsBody, [
         return need(gl.getError() === gl.NO_ERROR, `static reduced-motion draw gl.getError()=${gl.getError()}.`);
       } finally {
         await fx.done();
+      }
+    },
+  },
+  {
+    name: 'Live card fills the canvas so heading and bottom buttons hit where they are drawn',
+    expect: 'pass',
+    why: 'Blink does not stretch an inset: 0 child of <canvas layoutsubtree> to the canvas height, so the live card is sized from --card-w/--card-h. Checks the card box matches the canvas box, then probes elementsFromPoint() at the drawn centre of the heading, the Obsidian chip and Reset word and measures the vertical gap between each hit box and its drawn position.',
+    run: async () => {
+      if (state.backend === 'plain') throw new Error('live card is in the plain HTML fallback');
+      if (!('updateElementGeometry' in HTMLCanvasElement.prototype)) throw new Error('updateElementGeometry() unavailable');
+      const y0 = window.scrollY;
+      viewportEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+      measureCard();
+      drawFrame();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      try {
+        const cr = canvas.getBoundingClientRect();
+        const kr = cardEl.getBoundingClientRect();
+        const sizeDetail = `card ${cardEl.offsetWidth}x${cardEl.offsetHeight} vs canvas ${canvas.clientWidth}x${canvas.clientHeight}, rect h ${kr.height.toFixed(1)} vs ${cr.height.toFixed(1)}`;
+        need(
+          Math.abs(cardEl.offsetWidth - canvas.clientWidth) <= 1 &&
+          Math.abs(cardEl.offsetHeight - canvas.clientHeight) <= 1 &&
+          Math.abs(kr.height - cr.height) <= 2,
+          `${sizeDetail}.`
+        );
+        // The texture of the card's own box is stretched across the whole canvas, so the
+        // drawn position of a control is its layout offset scaled by canvas / card size.
+        const sx = cr.width / Math.max(1, cardEl.offsetWidth);
+        const sy = cr.height / Math.max(1, cardEl.offsetHeight);
+        const probes = [headingEl, inkBtns[0], resetBtn].map((el) => {
+          let ox = 0;
+          let oy = 0;
+          for (let cur = el; cur && cur !== cardEl; cur = cur.offsetParent) {
+            ox += cur.offsetLeft;
+            oy += cur.offsetTop;
+          }
+          const x = cr.left + (ox + el.offsetWidth / 2) * sx;
+          const y = cr.top + (oy + el.offsetHeight / 2) * sy;
+          const dy = el.getBoundingClientRect().top - (cr.top + oy * sy);
+          const label = el.id || el.dataset.ink || el.className;
+          return { label, hit: document.elementsFromPoint(x, y).includes(el), dy };
+        });
+        const parts = probes.map((p) => `${p.label} ${p.hit ? 'hit' : 'miss'} dy=${p.dy.toFixed(1)}px`).join(', ');
+        return need(
+          probes.every((p) => p.hit && Math.abs(p.dy) <= 1),
+          `${sizeDetail}; ${parts}.`
+        );
+      } finally {
+        window.scrollTo({ top: y0, behavior: 'instant' });
       }
     },
   },

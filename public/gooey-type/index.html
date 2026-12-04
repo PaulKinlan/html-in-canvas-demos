@@ -157,6 +157,13 @@
     overflow-anchor: none;
     touch-action: none;
   }
+  /* Wide screens fit the paragraph on three lines, so a shorter canvas avoids an empty band
+     above the ink chips once the card fills the full canvas height. */
+  @media (min-width: 600px) {
+    .gooey-viewport {
+      height: 362px;
+    }
+  }
   .gooey-stage.is-plain .gooey-viewport {
     height: auto;
     min-height: 360px;
@@ -187,9 +194,14 @@
 
   /* #region card-markup */
   /* Transparent inside the canvas so uTex.a gives an exact glyph mask for metaball fusion. */
+  /* Blink's layoutsubtree does not stretch an inset: 0 child to the canvas height, so gooey.js
+     writes the measured canvas box into --card-w and --card-h. */
   .type-card {
     position: absolute;
-    inset: 0;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--card-h, 414px);
     padding: 22px 24px 20px;
     box-sizing: border-box;
     display: flex;
@@ -200,7 +212,9 @@
     font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
   .gooey-stage.is-plain .type-card {
-    position: relative;
+    position: static;
+    width: auto;
+    height: auto;
     background: #fbf8f2;
   }
   .type-top {
@@ -359,9 +373,10 @@
 
   <h2>Findings</h2>
   <ul class="findings" id="findings-list">
-    <li>Measured in Chrome Canary <code>161.0.8200.0</code> on 2026-12-04 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL): all 6 live checks passed with zero JS errors, zero lost contexts, zero open snapshots and zero horizontal overflow on a <code>924x1087</code> canvas (<code>7.7 MB</code>).</li>
+    <li>Measured in Chrome Canary <code>161.0.8200.0</code> on 2026-12-04 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL): all 7 live checks passed with zero JS errors, zero lost contexts, zero open snapshots and zero horizontal overflow on a <code>924x1087</code> canvas (<code>7.7 MB</code>).</li>
     <li>Uploading the transparent DOM typography texture (<code>630x420</code>) through one 25-tap Gaussian metaball pass fused ink droplets into letters, dropping gap pixel luminance from <code>248</code> (apart) to <code>26</code> (fused bridge).</li>
     <li>Live editing inserted <code>46</code> dark glyph samples into <code>x=86..146px</code> (from <code>0</code> before edit), both editable heading and buttons received hits cleanly, and reduced motion drew statically with <code>gl.getError()=0</code>.</li>
+    <li>Blink does not stretch an <code>inset: 0</code> child of <code>&lt;canvas layoutsubtree&gt;</code> to the canvas height, so at <code>1280x900</code> the card laid out at <code>464x290</code> inside a <code>558x414</code> canvas and the buttons were hit-tested above where they were drawn. Sizing the card from <code>canvas.clientWidth</code> and <code>canvas.clientHeight</code> through <code>--card-w</code> and <code>--card-h</code> fixed it: the card now measures <code>558x360</code> on desktop (I trimmed the wide-screen canvas so the full-height card has no empty band above the chips) and <code>352x414</code> at <code>412x915</code>, and the heading, ink chips and Reset word hit at their drawn centres with <code>0px</code> vertical drift.</li>
   </ul>
 </main>
 <script type="module" src="/gooey-type/gooey.js"></script>
