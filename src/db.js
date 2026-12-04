@@ -82,6 +82,24 @@ const SCHEMA = [
      value TEXT NOT NULL,
      created_at INTEGER NOT NULL
    )`,
+  // Bluesky auto-publishing ledger (src/bluesky.js). One row per demo href.
+  // status: 'seeded' (baseline, never auto-posted) | 'posting' (claimed, in flight)
+  //       | 'posted' | 'failed' (retryable).
+  `CREATE TABLE IF NOT EXISTS bluesky_posts (
+     href TEXT PRIMARY KEY,
+     title TEXT NOT NULL,
+     status TEXT NOT NULL,
+     post_text TEXT,
+     at_uri TEXT,
+     cid TEXT,
+     web_url TEXT,
+     error TEXT,
+     attempts INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL,
+     posted_at INTEGER,
+     updated_at INTEGER NOT NULL
+   )`,
+  'CREATE INDEX IF NOT EXISTS idx_bluesky_posts_status ON bluesky_posts (status, posted_at DESC)',
 ];
 
 let schemaReady = null;

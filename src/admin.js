@@ -22,6 +22,7 @@ import {
   sendEmailViaBinding,
   sendTestDigest,
 } from './digest.js';
+import { getBlueskyStatus, runBlueskyPublish, seedBlueskyBaseline } from './bluesky.js';
 
 function csvCell(v) {
   let s = String(v ?? '');
@@ -206,6 +207,10 @@ function renderAdminDashboard(identity, env) {
   .badge.unsubscribed,.badge.archived{background:#f1efe9;color:var(--muted)}
   .badge.bounced,.badge.failed,.badge.deleted{background:#fdecea;color:var(--bad)}
   .badge.new{background:#ffeae3;color:var(--accent)}
+  .badge.posted{background:#e7f6ec;color:var(--ok)}
+  .badge.posting{background:#fff5df;color:var(--warn)}
+  .badge.seeded{background:#f1efe9;color:var(--muted)}
+  .badge.bsky{background:#e6f0ff;color:#0a5bd8}
   .tabs{display:flex;flex-wrap:wrap;gap:6px}
   .tab{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--muted);font:600 12.5px/1.2 var(--sans);cursor:pointer}
   .tab.active{background:var(--fg);border-color:var(--fg);color:#fff}
@@ -295,6 +300,47 @@ function renderAdminDashboard(identity, env) {
       <table>
         <thead><tr><th>Week</th><th>Kind</th><th>Status</th><th>Sent</th><th>Items</th><th>Delivered / Bounced</th><th>Subject / Note</th></tr></thead>
         <tbody id="runs-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="bluesky">
+    <div class="panel-head">
+      <h2>Bluesky auto-publishing</h2>
+      <div class="row" id="bsky-status"><span class="badge">Loading…</span></div>
+    </div>
+    <p class="muted" id="bsky-meta" style="margin:0 0 12px"></p>
+    <div class="row" style="margin-bottom:12px">
+      <button type="button" class="btn light" id="btn-bsky-seed">Seed baseline</button>
+      <button type="button" class="btn light" id="btn-bsky-dry">Dry-run preview</button>
+      <button type="button" class="btn accent" id="btn-bsky-next">Publish next pending</button>
+    </div>
+    <div class="row" style="margin-bottom:14px">
+      <input type="text" id="bsky-href" list="bsky-demos" placeholder="/demo-path/" style="flex:1;min-width:220px">
+      <datalist id="bsky-demos"></datalist>
+      <button type="button" class="btn light" id="btn-bsky-href-dry">Preview demo</button>
+      <button type="button" class="btn dark" id="btn-bsky-href-post">Post demo</button>
+    </div>
+    <div class="split">
+      <div>
+        <h3 style="margin:0 0 8px;font-size:.95rem">Pending queue <span class="muted" id="bsky-pending-count"></span></h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Demo</th><th>Added</th><th>Status</th><th></th></tr></thead>
+            <tbody id="bsky-pending-body"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px;font-size:.95rem">Post preview</h3>
+        <pre class="text-preview" id="bsky-preview" style="max-height:420px">Click “Dry-run preview” or a pending row to see the exact post text, facets and link card.</pre>
+      </div>
+    </div>
+    <h3 style="margin:16px 0 8px;font-size:.95rem">Posted history</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>When</th><th>Demo</th><th>Status</th><th>Attempts</th><th>Bluesky post / error</th></tr></thead>
+        <tbody id="bsky-history-body"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -640,8 +686,140 @@ $('#btn-baseline').addEventListener('click', async () => {
 });
 
 async function refreshAll() {
-  await Promise.all([loadOverview(), loadPreview(), loadSubscribers(), loadIdeas()]);
+  await Promise.all([loadOverview(), loadPreview(), loadSubscribers(), loadIdeas(), loadBluesky()]);
 }
+
+let bskyPending = [];
+
+function showBskyPreview(data) {
+  const previews = data.previews || (data.preview ? [data.preview] : []);
+  if (!previews.length) {
+    $('#bsky-preview').textContent = data.action === 'would_seed_baseline'
+      ? 'Ledger is empty: the first run will seed ' + data.seedCount + ' existing demos as baseline and post nothing.'
+      : 'Nothing pending to preview.';
+    return;
+  }
+  $('#bsky-preview').textContent = previews.map((p) => {
+    const ext = (p.embed && p.embed.external) || {};
+    const thumb = ext.thumb ? (ext.thumb.path ? ext.thumb.path + ' (' + ext.thumb.size + ' bytes)' : 'yes') : 'none';
+    const facets = (p.facets || []).map((f) => '  [' + f.index.byteStart + ',' + f.index.byteEnd + ') ' + f.features.map((x) => x.$type.split('#')[1] + ':' + (x.uri || x.tag)).join(' ')).join(String.fromCharCode(10));
+    return [
+      '— ' + (p.href || '') + ' · ' + p.graphemes + '/300 graphemes' + (p.bytes ? ' · ' + p.bytes + ' bytes' : ''),
+      '',
+      p.text,
+      '',
+      'Facets (UTF-8 byte ranges):',
+      facets,
+      'Link card: ' + (ext.title || '') + ' — ' + (ext.uri || ''),
+      'Card description: ' + (ext.description || ''),
+      'Thumbnail: ' + thumb,
+    ].join(String.fromCharCode(10));
+  }).join(String.fromCharCode(10, 10));
+}
+
+async function loadBluesky() {
+  const data = await api('/api/admin/bluesky');
+  bskyPending = data.pending || [];
+  $('#bsky-status').innerHTML = data.configured
+    ? '<span class="badge posted">Configured</span> <span class="badge bsky">@' + esc(data.handle) + '</span>'
+    : '<span class="badge failed">Not configured</span> <code class="muted">npx wrangler secret put BLUESKY_HANDLE</code> <code class="muted">npx wrangler secret put BLUESKY_APP_PASSWORD</code>';
+  const c = data.counts || {};
+  $('#bsky-meta').textContent = 'Cron ' + data.cron + ' UTC · max ' + data.maxPerRun + '/run · ' + (c.posted || 0) + ' posted, ' + (c.seeded || 0) + ' baseline, ' + (c.failed || 0) + ' failed, ' + (c.posting || 0) + ' in flight · ' + data.totalDemos + ' demos indexed' + (data.baselineSeeded ? '' : ' · baseline not seeded yet (first cron run seeds it and posts nothing)') + ' · PDS ' + data.pds;
+  $('#bsky-demos').innerHTML = (data.demos || []).map((d) => '<option value="' + esc(d.href) + '">' + esc(d.title + ' (' + d.status + ')') + '</option>').join('');
+  $('#bsky-pending-count').textContent = '(' + (data.pendingCount || 0) + ')';
+  $('#bsky-pending-body').innerHTML = bskyPending.length
+    ? bskyPending.map((p, i) => '<tr>' +
+        '<td><a href="#bluesky" data-bsky-preview="' + i + '"><strong>' + esc(p.title) + '</strong></a><div class="muted"><code>' + esc(p.href) + '</code>' + (p.error ? ' · ' + esc(p.error) : '') + '</div></td>' +
+        '<td>' + esc(p.added || '—') + '</td>' +
+        '<td><span class="badge ' + esc(p.status) + '">' + esc(p.status) + '</span>' + (p.attempts ? ' <span class="muted">×' + p.attempts + '</span>' : '') + '</td>' +
+        '<td><button type="button" class="btn dark" data-bsky-post="' + esc(p.href) + '"' + (data.configured ? '' : ' disabled') + '>Post now</button></td>' +
+      '</tr>').join('')
+    : '<tr><td colspan="4" class="muted">' + (data.baselineSeeded ? 'No pending demos. New demos appear here after the next deploy.' : 'Baseline not seeded yet.') + '</td></tr>';
+  const hist = data.history || [];
+  $('#bsky-history-body').innerHTML = hist.length
+    ? hist.map((h) => '<tr>' +
+        '<td>' + esc(fmtDate(h.posted_at || h.updated_at)) + '</td>' +
+        '<td><strong>' + esc(h.title) + '</strong><div class="muted"><code>' + esc(h.href) + '</code></div></td>' +
+        '<td><span class="badge ' + esc(h.status) + '">' + esc(h.status) + '</span></td>' +
+        '<td>' + (h.attempts || 0) + '</td>' +
+        '<td>' + (h.web_url ? '<a href="' + esc(h.web_url) + '" target="_blank" rel="noopener">' + esc(h.web_url.replace('https://', '')) + '</a>' : '<span class="muted">' + esc(h.error || '—') + '</span>') + '</td>' +
+      '</tr>').join('')
+    : '<tr><td colspan="5" class="muted">Nothing posted yet.</td></tr>';
+}
+
+async function bskyPublish(body, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    let res;
+    try {
+      res = await api('/api/admin/bluesky/publish', { method: 'POST', body: JSON.stringify(body) });
+    } catch (err) {
+      if (body.href && !body.dryRun && /force: true/.test(err.message) && confirm(err.message.replace('; pass force: true to post again', '') + '. Post it again anyway?')) {
+        res = await api('/api/admin/bluesky/publish', { method: 'POST', body: JSON.stringify({ ...body, force: true }) });
+      } else {
+        throw err;
+      }
+    }
+    if (res.dryRun) {
+      showBskyPreview(res);
+      toast('Dry run: ' + (res.previews || []).length + ' preview(s), nothing posted');
+    } else if (res.skipped) {
+      toast('Skipped: ' + res.skipped);
+    } else if (res.action === 'seeded_baseline') {
+      toast('Seeded baseline (' + res.seededCount + ' demos); nothing posted');
+    } else {
+      const posted = res.posted || [];
+      toast(posted.length ? ('Posted ' + posted.length + ' to Bluesky') : (res.action === 'nothing_pending' ? 'Nothing pending' : 'Nothing posted'));
+      if (posted[0]) $('#bsky-preview').textContent = posted.map((p) => p.href + ' → ' + p.webUrl).join(String.fromCharCode(10));
+    }
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+    await loadBluesky().catch(() => {});
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+$('#btn-bsky-seed').addEventListener('click', async () => {
+  if (!confirm('Mark every current demo that has no Bluesky record as baseline (never auto-posted)?')) return;
+  try {
+    const res = await api('/api/admin/bluesky/seed', { method: 'POST', body: '{}' });
+    toast('Baseline seeded: ' + res.seededCount + ' of ' + res.totalDemos + ' demos');
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+$('#btn-bsky-dry').addEventListener('click', (e) => bskyPublish({ dryRun: true, limit: 3 }, e.currentTarget));
+$('#btn-bsky-next').addEventListener('click', (e) => {
+  if (!confirm('Publish the oldest pending demo to Bluesky now?')) return;
+  bskyPublish({ limit: 1 }, e.currentTarget);
+});
+$('#btn-bsky-href-dry').addEventListener('click', (e) => {
+  const href = $('#bsky-href').value.trim();
+  if (!href) return toast('Enter a demo path like /topo-card/');
+  bskyPublish({ href, dryRun: true }, e.currentTarget);
+});
+$('#btn-bsky-href-post').addEventListener('click', (e) => {
+  const href = $('#bsky-href').value.trim();
+  if (!href) return toast('Enter a demo path like /topo-card/');
+  if (!confirm('Post ' + href + ' to Bluesky now?')) return;
+  bskyPublish({ href }, e.currentTarget);
+});
+$('#bsky-pending-body').addEventListener('click', (e) => {
+  const prev = e.target.closest('[data-bsky-preview]');
+  if (prev) {
+    e.preventDefault();
+    const p = bskyPending[Number(prev.dataset.bskyPreview)];
+    if (p) showBskyPreview({ previews: [{ href: p.href, ...p.preview }] });
+    return;
+  }
+  const btn = e.target.closest('[data-bsky-post]');
+  if (!btn) return;
+  if (!confirm('Post ' + btn.dataset.bskyPost + ' to Bluesky now?')) return;
+  bskyPublish({ href: btn.dataset.bskyPost }, btn);
+});
 
 $('#btn-refresh').addEventListener('click', () => refreshAll().then(() => toast('Refreshed')).catch((e) => toast(e.message)));
 refreshAll().catch((e) => toast(e.message));
@@ -797,6 +975,35 @@ export async function handleAdmin(request, env, ctx, url) {
     const manifest = await loadManifest(env);
     const res = await seedBaseline(db, manifest);
     return jsonRes({ ok: true, ...res });
+  }
+
+  if (path === '/api/admin/bluesky' && request.method === 'GET') {
+    return jsonRes({ ok: true, ...(await getBlueskyStatus(env)) });
+  }
+
+  if (path === '/api/admin/bluesky/seed' && request.method === 'POST') {
+    return jsonRes(await seedBlueskyBaseline(env));
+  }
+
+  if (path === '/api/admin/bluesky/publish' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const limit = body.limit === undefined ? 1 : Number(body.limit);
+    if (!Number.isFinite(limit) || limit < 1 || limit > 25) {
+      return jsonRes({ ok: false, error: 'limit must be between 1 and 25' }, 400);
+    }
+    try {
+      const result = await runBlueskyPublish(env, {
+        trigger: 'manual',
+        href: typeof body.href === 'string' ? body.href : '',
+        limit,
+        dryRun: Boolean(body.dryRun),
+        force: body.force === true,
+      });
+      const status = result.status || (result.ok === false && (result.failed?.length || result.stuck?.length) ? 502 : 200);
+      return jsonRes(result, status);
+    } catch (err) {
+      return jsonRes({ ok: false, error: err?.message || 'Bluesky publish failed' }, 500);
+    }
   }
 
   if (path === '/api/admin/ideas' && request.method === 'GET') {

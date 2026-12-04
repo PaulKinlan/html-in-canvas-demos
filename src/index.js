@@ -7,6 +7,9 @@ import { handleNewsletterApi } from './newsletter.js';
 import { handleAdmin } from './admin.js';
 import { handleInboundEmail } from './inbound.js';
 import { runWeeklyDigest } from './digest.js';
+import { runBlueskyPublish } from './bluesky.js';
+
+const WEEKLY_DIGEST_CRON = '0 9 * * 1';
 
 export { Room };
 
@@ -26,7 +29,19 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runWeeklyDigest(env, { kind: 'weekly' }));
+    // Two crons (wrangler.jsonc): weekly digest and the 2-hourly Bluesky publisher.
+    // A trigger without a cron string (manual/test) runs both.
+    const cron = controller?.cron || '';
+    if (!cron || cron === WEEKLY_DIGEST_CRON) {
+      ctx.waitUntil(runWeeklyDigest(env, { kind: 'weekly' }));
+    }
+    if (!cron || cron !== WEEKLY_DIGEST_CRON) {
+      ctx.waitUntil(
+        runBlueskyPublish(env, { trigger: 'cron' })
+          .then((res) => console.log(JSON.stringify({ src: 'bluesky', event: 'cron-run', cron, result: res })))
+          .catch((err) => console.error(JSON.stringify({ src: 'bluesky', event: 'cron-error', cron, error: String(err?.stack || err) }))),
+      );
+    }
   },
 
   async email(message, env, ctx) {
