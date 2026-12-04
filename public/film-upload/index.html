@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="Automatic darkroom bath animation snaps straight to a developed print when reduced motion is on. The manual bath slider still scrubs every stage.">
+<title>Film-develop file upload shader</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A darkroom &lt;form&gt; drawn inside one ElementGL WebGL 2 canvas where an uploaded or selected image develops through a multi-octave chemical wave shader from amber negative to Portra, Tri-X, Cyanotype or…">
+<link rel="canonical" href="https://html-in-canvas.page/film-upload/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Film-develop file upload shader">
+<meta property="og:description" content="A darkroom &lt;form&gt; drawn inside one ElementGL WebGL 2 canvas where an uploaded or selected image develops through a multi-octave chemical wave shader from amber negative to Portra, Tri-X, Cyanotype or…">
+<meta property="og:url" content="https://html-in-canvas.page/film-upload/">
+<meta property="og:image" content="https://html-in-canvas.page/film-upload/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Film-develop file upload shader&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-04">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Film-develop file upload shader">
+<meta name="twitter:description" content="A darkroom &lt;form&gt; drawn inside one ElementGL WebGL 2 canvas where an uploaded or selected image develops through a multi-octave chemical wave shader from amber negative to Portra, Tri-X, Cyanotype or…">
+<meta name="twitter:image" content="https://html-in-canvas.page/film-upload/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Film-develop file upload shader&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/film-upload/",
+   "url": "https://html-in-canvas.page/film-upload/",
+   "mainEntityOfPage": "https://html-in-canvas.page/film-upload/",
+   "headline": "Film-develop file upload shader",
+   "name": "Film-develop file upload shader",
+   "description": "A darkroom \u003cform> drawn inside one ElementGL WebGL 2 canvas where an uploaded or selected image develops through a multi-octave chemical wave shader from amber negative to Portra, Tri-X, Cyanotype or Velvia print while \u003cinput type=\"file\">, \u003cselect> and buttons stay sharp.",
+   "abstract": "Can an ElementGL WebGL 2 fragment shader restrict a darkroom negative-to-print chemical wave effect strictly to an uploaded \u003cimg> box inside a live \u003cform> while keeping \u003cinput type=\"file\">, \u003cselect> and buttons untouched and interactive?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/film-upload/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-04",
+   "keywords": "WebGL, ElementGL, file-input, shader, updateElementGeometry, texElementSubImage2D\u0028), updateElementGeometry\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Film-develop file upload shader",
+     "item": "https://html-in-canvas.page/film-upload/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .film-toolbar {
+    margin: 14px 0 10px;
+    gap: 10px 14px;
+    font-size: 14px;
+  }
+  .film-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    color: var(--muted);
+    user-select: none;
+  }
+  .film-ctl input[type="range"] {
+    width: 112px;
+    accent-color: var(--accent);
+  }
+  .film-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .film-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .film-stage {
+    padding: 12px;
+  }
+  .film-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 456px;
+    margin: 0 auto;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: #141210;
+  }
+  #film-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-anchor: none;
+  }
+  .film-stage.is-plain .film-viewport {
+    height: auto;
+  }
+  .film-stage.is-plain #film-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .film-stage.is-plain .plain-host {
+    display: block;
+  }
+  .film-hud {
+    margin: 10px 0 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+  }
+  .film-notice {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+
+  /* #region form-markup */
+  .upload-card {
+    position: absolute;
+    inset: 0;
+    padding: 16px 18px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: #161412;
+    color: #f3eee6;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  .film-stage.is-plain .upload-card {
+    position: relative;
+  }
+  .upload-card.is-dragover {
+    outline: 2px dashed #ff8c5a;
+    outline-offset: -4px;
+  }
+  .upload-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #c5b6a6;
+  }
+  .print-frame {
+    margin: 0;
+    position: relative;
+    flex: 1;
+    min-height: 170px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #3c342d;
+    background: #0d0b09;
+  }
+  #preview-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .sample-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .sample-label {
+    font: 700 11px/1 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #b4a799;
+    margin-right: 4px;
+  }
+  .sample-btn {
+    min-height: 34px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid #4d443c;
+    background: #231f1c;
+    color: #f3eee6;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .sample-btn[aria-pressed="true"] {
+    background: #f3eee6;
+    color: #161412;
+    border-color: #f3eee6;
+  }
+  .upload-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 8px;
+    align-items: center;
+  }
+  @media (max-width: 440px) {
+    .upload-controls {
+      grid-template-columns: 1fr 1fr;
+    }
+    #btn-redev {
+      grid-column: 1 / -1;
+    }
+  }
+  .file-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px dashed #8a7360;
+    background: #221d19;
+    color: #f7efe5;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #stock-select {
+    min-height: 38px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid #4d443c;
+    background: #231f1c;
+    color: #f3eee6;
+    font: 600 12.5px/1.2 system-ui, sans-serif;
+  }
+  #btn-redev {
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 0;
+    background: #d2491f;
+    color: #ffffff;
+    font: 700 13px/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  /* #endregion form-markup */
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Film-develop file upload shader</h1>
+  <p class="lede">
+    I wanted to know if an <code>ElementGL</code> fragment shader can apply a darkroom negative-to-print chemical wave strictly inside an uploaded <code>&lt;img&gt;</code> frame while leaving the surrounding <code>&lt;input type="file"&gt;</code>, <code>&lt;select&gt;</code> and buttons sharp and clickable. Drop an image, choose a file, switch sample prints, or scrub the bath slider.
+  </p>
+
+  <div class="row film-toolbar">
+    <label class="film-ctl">
+      Develop bath
+      <input id="bath-range" type="range" min="0" max="100" value="100">
+      <output id="bath-pct">100%</output>
+    </label>
+    <label class="film-ctl">
+      <input id="chk-reduced" type="checkbox">
+      Reduced motion
+    </label>
+    <output id="film-pill" class="film-pill">PORTRA 400 · READY</output>
+  </div>
+
+  <div class="stage film-stage" id="film-stage">
+    <div class="film-viewport" id="film-viewport">
+      <!-- #region form-markup -->
+      <canvas id="film-canvas" content="drawable" layoutsubtree aria-label="Darkroom upload form drawn by WebGL shader">
+        <form id="upload-card" class="upload-card" drawable>
+          <div class="upload-head">
+            <span>DARKROOM · FILM BATH</span>
+            <output id="bath-out">100% · PRINT</output>
+          </div>
+          <figure id="print-frame" class="print-frame">
+            <img id="preview-img" alt="Uploaded photograph preview inside darkroom bath">
+          </figure>
+          <div class="sample-row" role="group" aria-label="Built-in sample prints">
+            <span class="sample-label">Samples</span>
+            <button type="button" class="sample-btn" data-sample="coast" aria-pressed="true">Coast</button>
+            <button type="button" class="sample-btn" data-sample="neon" aria-pressed="false">Neon</button>
+            <button type="button" class="sample-btn" data-sample="botanical" aria-pressed="false">Botanical</button>
+          </div>
+          <div class="upload-controls">
+            <label class="file-label" for="file-input">Choose image<input id="file-input" type="file" accept="image/*"></label>
+            <select id="stock-select" aria-label="Film stock">
+              <option value="0">Portra 400</option>
+              <option value="1">Tri-X 400 (B&amp;W)</option>
+              <option value="2">Cyanotype</option>
+              <option value="3">Velvia 50</option>
+            </select>
+            <button type="button" id="btn-redev">Re-develop</button>
+          </div>
+        </form>
+      </canvas>
+      <!-- #endregion form-markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+    <p id="film-hud" class="film-hud" aria-live="polite">Starting darkroom ElementGL shader...</p>
+    <p id="film-notice" class="film-notice" hidden role="status"></p>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>rect-restricted chemical shader, file upload and hit sync</small></summary>
+    <ol>
+      <li data-code="#form-markup"><b>Darkroom upload form inside a drawable canvas.</b> Keeps the preview <code>&lt;img&gt;</code>, hidden <code>&lt;input type="file"&gt;</code>, film stock <code>&lt;select&gt;</code> and button in one semantic form.</li>
+      <li data-code="/film-upload/film.js#bath-shader"><b>Rect-scoped negative-to-print shader.</b> Tests normalized UV against <code>uFrameUv</code> so surrounding form controls pass through untouched while the photo goes from safelight negative through developer ripples to its chosen film stock.</li>
+      <li data-code="/film-upload/film.js#frame-bounds"><b>Measuring the photo box without transform drift.</b> Walks untransformed layout offsets to compute <code>uFrameUv</code> and calibrates <code>updateElementGeometry()</code> with <code>geometryUnit()</code>.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    This experiment rebuilds <a href="/elsewhere/#film-develop-upload">Yanis Lebzar's Film Develop Upload</a> (<a href="https://memorabl.es/work/film-develop-upload">Memorables</a>) using one <code>ElementGL</code> WebGL 2 context.
+    Everything lives inside a real <code>&lt;form drawable&gt;</code>, with local SVG data URLs for the built-in samples and <code>URL.createObjectURL()</code> when you drop or pick a local file so pixels stay same-origin and readable by <code>texElementSubImage2D()</code>.
+  </p>
+  <p>
+    Rather than running the darkroom shader across the whole card and blurring text labels, <code>measureFrameUv()</code> computes the normalised rectangle of <code>#print-frame</code> from its layout offsets and passes it as <code>uFrameUv</code>.
+    Outside that rectangle, the fragment shader outputs crisp DOM pixels untouched.
+    Inside <code>uFrameUv</code>, an animated value-noise chemical front sweeps upward, shifting inverted safelight-amber negative tones into warm Portra, monochrome Tri-X, Prussian-blue Cyanotype or punchy Velvia colour while <code>syncCardGeometry()</code> keeps the file picker, stock menu and button clickable.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so the page keeps one WebGL context until requested. Each check runs inside its own isolated fixture on the test stage and retires its canvas afterwards.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in Chrome Canary <code>161.0.8200.0</code> on 2026-12-04 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL): all 6 live checks passed with zero JS errors, zero lost contexts, zero open snapshots and zero horizontal overflow on a <code>924x1192</code> canvas (<code>8.4 MB</code>).</li>
+    <li>Bounding the shader via <code>uFrameUv</code> kept the chemical inversion strictly inside the <code>630x473</code> print frame: at <code>uProgress=0</code> the photo read <code>rgb(255,63,0)</code>, at <code>uProgress=1</code> it developed to <code>rgb(34,147,212)</code>, and at <code>uProgress=0.5</code> the undeveloped top read <code>rgb(255,76,11)</code> while the developed bottom read <code>rgb(34,147,212)</code> and the outer bar stayed <code>rgb(255,255,255)</code>.</li>
+    <li>Changing the preset switched the corner sample from Neon <code>rgb(21,16,32)</code> to Botanical <code>rgb(255,240,211)</code>, while file upload label, <code>&lt;select&gt;</code> and button hit tests all passed.</li>
+  </ul>
+</main>
+<script type="module" src="/film-upload/film.js"></script>
+</body>
+</html>

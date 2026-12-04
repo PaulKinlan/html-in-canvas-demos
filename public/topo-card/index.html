@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="Pointer lag and ambient terrain drift pause when reduced motion is on. Elevation contours still update immediately under the pointer and ridge gain slider.">
+<title>Topographic cursor-elevation card</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A dark matte telemetry card drawn in ElementGL over an anti-aliased topographic contour terrain that swells into a glowing hill under your pointer and pinned peaks while live &lt;output&gt; figures, radio themes and range controls stay crisp on top.">
+<link rel="canonical" href="https://html-in-canvas.page/topo-card/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Topographic cursor-elevation card">
+<meta property="og:description" content="A dark matte telemetry card drawn in ElementGL over an anti-aliased topographic contour terrain that swells into a glowing hill under your pointer and pinned peaks while live &lt;output&gt; figures, radio themes and range controls stay crisp on top.">
+<meta property="og:url" content="https://html-in-canvas.page/topo-card/">
+<meta property="og:image" content="https://html-in-canvas.page/topo-card/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Topographic cursor-elevation card&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-04">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Topographic cursor-elevation card">
+<meta name="twitter:description" content="A dark matte telemetry card drawn in ElementGL over an anti-aliased topographic contour terrain that swells into a glowing hill under your pointer and pinned peaks while live &lt;output&gt; figures, radio themes and range controls stay crisp on top.">
+<meta name="twitter:image" content="https://html-in-canvas.page/topo-card/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Topographic cursor-elevation card&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/topo-card/",
+   "url": "https://html-in-canvas.page/topo-card/",
+   "mainEntityOfPage": "https://html-in-canvas.page/topo-card/",
+   "headline": "Topographic cursor-elevation card",
+   "name": "Topographic cursor-elevation card",
+   "description": "A dark matte telemetry card drawn in ElementGL over an anti-aliased topographic contour terrain that swells into a glowing hill under your pointer and pinned peaks while live \u003coutput> figures, radio themes and range controls stay crisp on top.",
+   "abstract": "Can an ElementGL WebGL 2 shader draw anti-aliased topographic isolines that raise glowing ridges beneath the cursor and pinned peaks behind a transparent drawable card while live \u003coutput> figures, \u003cinput type=\"range\"> and radio controls stay crisp and clickable?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/topo-card/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-04",
+   "keywords": "WebGL, ElementGL, contours, isolines, updateElementGeometry, texElementSubImage2D\u0028), updateElementGeometry\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Topographic cursor-elevation card",
+     "item": "https://html-in-canvas.page/topo-card/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .topo-toolbar {
+    margin: 14px 0 10px;
+    gap: 10px 14px;
+    font-size: 14px;
+  }
+  .topo-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    color: var(--muted);
+    user-select: none;
+  }
+  .topo-ctl input[type="range"] {
+    width: 104px;
+    accent-color: var(--accent);
+  }
+  .topo-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .topo-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .topo-stage {
+    padding: 12px;
+  }
+  .topo-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 436px;
+    margin: 0 auto;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #22302c;
+    background: #0b1110;
+  }
+  #topo-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-anchor: none;
+    touch-action: none;
+  }
+  .topo-stage.is-plain .topo-viewport {
+    height: auto;
+  }
+  .topo-stage.is-plain #topo-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .topo-stage.is-plain .plain-host {
+    display: block;
+  }
+  .topo-hud {
+    margin: 10px 0 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+  }
+  .topo-notice {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+
+  /* #region card-markup */
+  /* Transparent background inside the canvas exposes uTex.a for crisp overlay over contours. */
+  .topo-card {
+    position: absolute;
+    inset: 0;
+    padding: 20px 22px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: transparent;
+    color: #f4f7f5;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  }
+  .topo-stage.is-plain .topo-card {
+    position: relative;
+    background: #0d1512;
+  }
+  .topo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #b7c9c1;
+  }
+  .topo-peak-badge {
+    padding: 4px 8px;
+    border-radius: 99px;
+    background: rgba(12, 18, 20, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+  .balance-wrap {
+    margin: 6px 0 2px;
+  }
+  .balance-label {
+    display: block;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: #9bb3a8;
+    margin-bottom: 4px;
+  }
+  .balance-out {
+    display: block;
+    font-size: clamp(32px, 8vw, 44px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+  }
+  .sub-cap {
+    margin: 0;
+    font-size: 13px;
+    color: #cad6d0;
+  }
+  .ridge-ctl {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(10, 15, 16, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font: 600 12.5px/1 system-ui, sans-serif;
+    color: #f4f7f5;
+  }
+  .ridge-ctl input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    accent-color: #4ade80;
+  }
+  .biome-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: auto;
+  }
+  .biome-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(10, 15, 16, 0.62);
+    color: #f4f7f5;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .biome-chip input {
+    margin: 0;
+    accent-color: #4ade80;
+  }
+  .topo-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .topo-btn {
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    background: rgba(12, 18, 20, 0.72);
+    color: #ffffff;
+    font: 700 13px/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .topo-btn.primary {
+    background: #22c55e;
+    border-color: #22c55e;
+    color: #08120c;
+    text-shadow: none;
+  }
+  /* #endregion card-markup */
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Topographic cursor-elevation card</h1>
+  <p class="lede">
+    I wanted to know if an <code>ElementGL</code> fragment shader can generate anti-aliased topographic isolines that swell into glowing peaks beneath the pointer and pinned summits while live <code>&lt;output&gt;</code> telemetry, sliders and radio controls stay sharp on top. Move across the card, tap Pin peak, or drag Ridge gain.
+  </p>
+
+  <div class="row topo-toolbar">
+    <label class="topo-ctl">
+      Contours
+      <input id="density-range" type="range" min="8" max="24" value="15">
+      <output id="density-out">15</output>
+    </label>
+    <label class="topo-ctl">
+      <input id="chk-reduced" type="checkbox">
+      Reduced motion
+    </label>
+    <output id="topo-pill" class="topo-pill">EMERALD · 1 pinned</output>
+  </div>
+
+  <div class="stage topo-stage" id="topo-stage">
+    <div class="topo-viewport" id="topo-viewport">
+      <!-- #region card-markup -->
+      <canvas id="topo-canvas" content="drawable" layoutsubtree aria-label="Interactive topographic elevation card">
+        <article id="topo-card" class="topo-card" drawable>
+          <div class="topo-head">
+            <span>TERRAIN VAULT · SECTOR 09</span>
+            <output id="peak-out" class="topo-peak-badge">1,840 m</output>
+          </div>
+          <div class="balance-wrap">
+            <span class="balance-label">Mapped reserve</span>
+            <output id="balance-out" class="balance-out">$14,820.50</output>
+          </div>
+          <p class="sub-cap">
+            Move to raise a hill under the cursor, or tap open map space to pin up to 4 summits.
+          </p>
+          <label class="ridge-ctl">
+            <span>Ridge gain</span>
+            <input id="gain-range" type="range" min="20" max="100" value="68">
+          </label>
+          <div class="biome-row" role="radiogroup" aria-label="Contour colour theme">
+            <label class="biome-chip"><input type="radio" name="biome" value="emerald" checked> Emerald</label>
+            <label class="biome-chip"><input type="radio" name="biome" value="amber"> Amber</label>
+            <label class="biome-chip"><input type="radio" name="biome" value="glacier"> Glacier</label>
+          </div>
+          <div class="topo-actions">
+            <button type="button" id="btn-pin" class="topo-btn primary">Pin peak</button>
+            <button type="button" id="btn-reset" class="topo-btn">Reset peaks</button>
+          </div>
+        </article>
+      </canvas>
+      <!-- #endregion card-markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+    <p id="topo-hud" class="topo-hud" aria-live="polite">Starting ElementGL topographic contour shader...</p>
+    <p id="topo-notice" class="topo-notice" hidden role="status"></p>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>central-difference isolines, transparent card composite and hit sync</small></summary>
+    <ol>
+      <li data-code="#card-markup"><b>Transparent telemetry card over live terrain.</b> Keeps <code>&lt;output&gt;</code> figures, a range input, biome radios and buttons directly inside the drawable canvas.</li>
+      <li data-code="/topo-card/topo.js#contour-shader"><b>Anti-aliased contour isolines and hillshade.</b> Sums fBM terrain, a cursor Gaussian hill and up to four pinned peaks, evaluates screen-space gradient lines and composites premultiplied DOM controls on top.</li>
+      <li data-code="/topo-card/topo.js#hit-sync"><b>Geometry calibration and tap peak pinning.</b> Uses <code>geometryUnit()</code> with <code>updateElementGeometry()</code> and updates <code>&lt;output&gt;</code> telemetry cleanly on taps without blocking controls.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    This experiment combines <a href="/elsewhere/#topographic-wallet-card">Sunnie Kapar's Topographic Wallet Card</a> and <a href="/elsewhere/#moving-mountains">Nico Frey's Moving Mountains</a> inside one <code>ElementGL</code> WebGL 2 canvas.
+    Inside the canvas, <code>#topo-card</code> uses a transparent background so its premultiplied alpha mask isolates white type, the slider, radio chips and action buttons cleanly from the terrain behind them.
+  </p>
+  <p>
+    In the fragment shader, <code>terrainHeight()</code> combines two octaves of value noise, a spring-smoothed Gaussian mound following the pointer and up to four pinned peak coordinates passed in <code>uPeaks</code>.
+    Central finite differences estimate height slope per pixel so major and minor isolines stay crisp without flickering on software or mobile GPUs, lighting elevated ridges with directional hillshade before compositing the uploaded DOM texture on top.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so the page keeps one WebGL context until requested. Each check runs inside its own isolated fixture on the test stage and retires its canvas afterwards.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in Chrome Canary <code>161.0.8200.0</code> on 2026-12-04 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL): all 6 live checks passed with zero JS errors, zero lost contexts, zero open snapshots and zero horizontal overflow on a <code>924x1139</code> canvas (<code>8.0 MB</code>).</li>
+    <li>Moving the cursor shifted ridge elevation brightness cleanly (left cursor: <code>L=133, R=49</code>; right cursor: <code>L=32, R=139</code>), while compositing premultiplied DOM controls over the terrain kept the white foreground readout bar at pure <code>rgb(255,255,255)</code> after <code>&lt;output&gt;</code> updates.</li>
+    <li>Both <code>&lt;input type="range"&gt;</code> and <code>&lt;button&gt;</code> hit-tested cleanly, and two consecutive reduced-motion static draws matched pixel-for-pixel at <code>rgb(13,32,24)</code> with <code>gl.getError()=0</code>.</li>
+  </ul>
+</main>
+<script type="module" src="/topo-card/topo.js"></script>
+</body>
+</html>
