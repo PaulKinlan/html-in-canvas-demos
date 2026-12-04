@@ -32,6 +32,10 @@ export const FIREHOSE_KEEP = 5000;
 export const DEFAULT_RELAY = 'https://bsky.network';
 export const PROFILE_PATH = 'app.bsky.actor.profile/self';
 export const DEFAULT_DISPLAY_NAME = 'HTML-in-canvas experiments';
+export const PROFILE_MAX_IMAGE_BYTES = 1_000_000;
+export const PROFILE_ALLOWED_MIMES = ['image/jpeg', 'image/png'];
+export const DEFAULT_AVATAR_PATH = '/shared/atproto-avatar.jpg';
+export const DEFAULT_BANNER_PATH = '/shared/atproto-banner.jpg';
 const MAX_BLOB_BYTES = 5 * 1024 * 1024;
 const MAX_OPS = 200;
 const NSID_RE = /^[a-zA-Z]([a-zA-Z0-9-]{0,62})?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,62})?){2,}$/;
@@ -39,6 +43,13 @@ const RKEY_RE = /^[a-zA-Z0-9._:~-]{1,512}$/;
 
 export function defaultProfileDescription(hostname) {
   return `Live experiments pushing the HTML-in-canvas API: WebGL, WebGPU, Three.js, forms and native-style UI primitives. https://${hostname}`;
+}
+
+export function recommendedProfile(hostname) {
+  return {
+    displayName: 'HTML-in-canvas',
+    description: `What happens when the DOM can go anywhere a pixel can?\n\n290+ live Chrome experiments putting real HTML into 2D, WebGL & WebGPU canvases — shaders, 3D UI, glass lenses & interactive forms.\n\nhttps://${hostname}`,
+  };
 }
 
 const CORS = {
@@ -443,8 +454,8 @@ export class AtprotoPds extends DurableObject {
     return toAtprotoJson(decodeDagCborExact(repo.recordBlocks.get(cid.toString())));
   }
 
-  /** Update displayName/description on app.bsky.actor.profile/self, keeping every other field. */
-  async updateProfile(origin, { displayName, description } = {}) {
+  /** Update profile fields (displayName, description, avatar, banner) on app.bsky.actor.profile/self, keeping untouched fields. */
+  async updateProfile(origin, { displayName, description, avatar, banner } = {}) {
     await this.ensureInitialized(origin);
     const current = (await this.getProfile(origin)) || { $type: 'app.bsky.actor.profile' };
     const next = { ...current, $type: 'app.bsky.actor.profile' };
@@ -459,6 +470,50 @@ export class AtprotoPds extends DurableObject {
       if ([...v].length > 256) throw new Error('InvalidRecord: description is limited to 256 characters');
       if (v) next.description = v;
       else delete next.description;
+    }
+    for (const [field, val] of [
+      ['avatar', avatar],
+      ['banner', banner],
+    ]) {
+      if (val === undefined) continue;
+      if (val === null) {
+        delete next[field];
+        continue;
+      }
+      if (val && typeof val === 'object' && val.bytes !== undefined) {
+        const mime = String(val.mimeType || '')
+          .split(';')[0]
+          .trim()
+          .toLowerCase();
+        if (!PROFILE_ALLOWED_MIMES.includes(mime)) {
+          throw new Error('InvalidRecord: profile images must be image/jpeg or image/png');
+        }
+        const bytes = toBytes(val.bytes);
+        if (!bytes.length) throw new Error('InvalidRecord: empty profile image');
+        if (bytes.length > PROFILE_MAX_IMAGE_BYTES) {
+          throw new Error(`BlobTooLarge: profile image exceeds ${PROFILE_MAX_IMAGE_BYTES} bytes`);
+        }
+        next[field] = await this.putBlob(origin, mime, bytes);
+        continue;
+      }
+      if (val && typeof val === 'object' && val.$type === 'blob' && typeof val?.ref?.$link === 'string') {
+        const mime = String(val.mimeType || '')
+          .split(';')[0]
+          .trim()
+          .toLowerCase();
+        if (!PROFILE_ALLOWED_MIMES.includes(mime)) {
+          throw new Error('InvalidRecord: profile images must be image/jpeg or image/png');
+        }
+        const size = Number(val.size || 0);
+        if (size <= 0 || size > PROFILE_MAX_IMAGE_BYTES) {
+          throw new Error(`BlobTooLarge: profile image exceeds ${PROFILE_MAX_IMAGE_BYTES} bytes`);
+        }
+        const exists = this.#sql.exec('SELECT 1 FROM blobs WHERE cid = ?', val.ref.$link).toArray();
+        if (!exists.length) throw new Error(`InvalidRecord: ${field} blob ${val.ref.$link} not found`);
+        next[field] = val;
+        continue;
+      }
+      throw new Error(`InvalidRecord: invalid ${field} payload`);
     }
     const res = await this.commitOps(origin, [{ action: 'update', collection: 'app.bsky.actor.profile', rkey: 'self', record: next }]);
     return { ...res, profile: next };

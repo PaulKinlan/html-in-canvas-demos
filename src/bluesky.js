@@ -13,19 +13,26 @@
 //  2. Otherwise (the default): 'self-hosted-pds', the site's own did:web micro-PDS in the ATPROTO_PDS
 //     Durable Object (src/pds-do.js). Blobs + records are committed straight into its signed repo and
 //     the relay is asked to crawl when nobody is subscribed to the firehose yet.
-// Optional vars: BLUESKY_PUBLISHER_MODE, BLUESKY_PDS, BLUESKY_MAX_PER_RUN (default 3),
-// BLUESKY_MAX_ATTEMPTS (default 5; cron stops retrying a failed demo after this many).
+// Optional vars: BLUESKY_PUBLISHER_MODE, BLUESKY_PDS, BLUESKY_MAX_PER_RUN (default 1),
+// BLUESKY_MIN_GAP_HOURS (default 6), BLUESKY_MAX_ATTEMPTS (default 5; cron stops retrying after this many).
 
 import { ensureMailSchema } from './db.js';
 import { loadManifest, mailConfig } from './digest.js';
 import { getActiveOAuthSession, getAtprotoStatus, openOAuthClient, resolveIdentity } from './atproto-oauth.js';
 import { nextTid } from './atproto-cbor.js';
 
-export const BLUESKY_CRON = '15 */2 * * *';
+export const BLUESKY_CRON = '15 10,18 * * *';
+export const BLUESKY_CRON_SLOTS_UTC = [
+  [10, 15],
+  [18, 15],
+];
 export const MAX_GRAPHEMES = 300;
 export const MAX_THUMB_BYTES = 976560;
 export const HASHTAGS = ['HTMLinCanvas', 'WebDev'];
 
+const CADENCE_SECRET_KEY = 'bluesky_cadence';
+const DEFAULT_MAX_PER_RUN = 1;
+const DEFAULT_MIN_GAP_HOURS = 6;
 const MAX_TITLE_GRAPHEMES = 120;
 const MAX_DESCRIPTION_GRAPHEMES = 280;
 const ELLIPSIS = '…';
@@ -207,6 +214,13 @@ export function composePost(page, env = {}) {
 
 export const FALLBACK_PDS = 'https://bsky.social';
 
+function parseIntInRange(raw, fallback, min, max) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(Math.trunc(n), max));
+}
+
 /** Static (env-only) config. `configured` covers the App Password fallback only; see authMode(). */
 export function blueskyConfig(env = {}) {
   return {
@@ -214,10 +228,111 @@ export function blueskyConfig(env = {}) {
     handle: env.BLUESKY_HANDLE ? String(env.BLUESKY_HANDLE).trim().replace(/^@/, '') : '',
     // '' means "resolve from the handle's DID document" (see resolveAppPasswordPds).
     pds: env.BLUESKY_PDS ? String(env.BLUESKY_PDS).trim().replace(/\/+$/, '') : '',
-    maxPerRun: Math.max(1, Math.min(Number(env.BLUESKY_MAX_PER_RUN || 3) || 3, 25)),
+    maxPerRun: parseIntInRange(env.BLUESKY_MAX_PER_RUN, DEFAULT_MAX_PER_RUN, 1, 25),
+    minGapHours: parseIntInRange(env.BLUESKY_MIN_GAP_HOURS, DEFAULT_MIN_GAP_HOURS, 0, 48),
     maxAttempts: Math.max(1, Number(env.BLUESKY_MAX_ATTEMPTS || 5) || 5),
     cron: BLUESKY_CRON,
   };
+}
+
+export function estimatedPostsPerDay(maxPerRun, minGapHours) {
+  if (minGapHours <= 8) return 2 * maxPerRun;
+  if (minGapHours <= 24) return 1 * maxPerRun;
+  return Number((maxPerRun / Math.ceil(minGapHours / 24)).toFixed(2));
+}
+
+export function nextBlueskySlotAt({ now = Date.now(), lastPostedAt = null, minGapHours = DEFAULT_MIN_GAP_HOURS, paused = false, pendingCount = 0 } = {}) {
+  if (paused || pendingCount <= 0) return null;
+  const eligibleAt = lastPostedAt && minGapHours > 0 ? Math.max(now, Number(lastPostedAt) + minGapHours * 3600_000) : now;
+  const base = new Date(eligibleAt);
+  const midnightUtc = Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate());
+  for (let dayOffset = 0; dayOffset <= 2; dayOffset += 1) {
+    const dayMs = midnightUtc + dayOffset * 86400_000;
+    for (const [hh, mm] of BLUESKY_CRON_SLOTS_UTC) {
+      const slot = dayMs + hh * 3600_000 + mm * 60_000;
+      if (slot > now && slot >= eligibleAt) return slot;
+    }
+  }
+  return null;
+}
+
+/** Live posting cadence settings stored in D1 app_secrets (falling back to env/defaults). */
+export async function getBlueskyCadence(env) {
+  const cfg = blueskyConfig(env);
+  const db = env?.REPORTS;
+  let stored = null;
+  let updatedAt = null;
+  if (db) {
+    await ensureMailSchema(db);
+    const row = await db.prepare('SELECT value, created_at FROM app_secrets WHERE key = ?').bind(CADENCE_SECRET_KEY).first();
+    if (row?.value) {
+      try {
+        stored = JSON.parse(row.value);
+        updatedAt = row.created_at ? Number(row.created_at) : null;
+      } catch {
+        stored = null;
+      }
+    }
+  }
+  const paused = typeof stored?.paused === 'boolean' ? stored.paused : false;
+  const maxPerRun = Number.isInteger(stored?.maxPerRun) && stored.maxPerRun >= 1 && stored.maxPerRun <= 10 ? stored.maxPerRun : cfg.maxPerRun;
+  const minGapHours = Number.isInteger(stored?.minGapHours) && stored.minGapHours >= 0 && stored.minGapHours <= 48 ? stored.minGapHours : cfg.minGapHours;
+  return {
+    paused,
+    maxPerRun,
+    minGapHours,
+    slotsUtc: BLUESKY_CRON_SLOTS_UTC.map(([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`),
+    postsPerDay: estimatedPostsPerDay(maxPerRun, minGapHours),
+    source: stored ? 'd1' : 'default',
+    updatedAt,
+  };
+}
+
+export async function setBlueskyCadence(env, patch = {}) {
+  const db = env.REPORTS;
+  await ensureMailSchema(db);
+  const cur = await getBlueskyCadence(env);
+  const next = {
+    paused: cur.paused,
+    maxPerRun: cur.maxPerRun,
+    minGapHours: cur.minGapHours,
+  };
+  if (patch.paused !== undefined) {
+    if (typeof patch.paused !== 'boolean') {
+      const err = new Error('paused must be a boolean');
+      err.status = 400;
+      throw err;
+    }
+    next.paused = patch.paused;
+  }
+  if (patch.maxPerRun !== undefined) {
+    const n = Number(patch.maxPerRun);
+    if (!Number.isInteger(n) || n < 1 || n > 10) {
+      const err = new Error('maxPerRun must be an integer between 1 and 10');
+      err.status = 400;
+      throw err;
+    }
+    next.maxPerRun = n;
+  }
+  if (patch.minGapHours !== undefined) {
+    const n = Number(patch.minGapHours);
+    if (!Number.isInteger(n) || n < 0 || n > 48) {
+      const err = new Error('minGapHours must be an integer between 0 and 48');
+      err.status = 400;
+      throw err;
+    }
+    next.minGapHours = n;
+  }
+  const now = Date.now();
+  await db
+    .prepare(
+      `INSERT INTO app_secrets (key, value, created_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, created_at = excluded.created_at`,
+    )
+    .bind(CADENCE_SECRET_KEY, JSON.stringify(next), now)
+    .run();
+  log('cadence-updated', next);
+  return getBlueskyCadence(env);
 }
 
 export const SELF_HOSTED = 'self-hosted-pds';
@@ -524,22 +639,209 @@ function sortOldestFirst(a, b) {
   return a.href < b.href ? -1 : a.href > b.href ? 1 : 0;
 }
 
-/** Demos with no ledger row, or 'failed' rows under the retry cap, oldest first. */
+function sortNewestFirst(a, b) {
+  const aa = a.added || '';
+  const bb = b.added || '';
+  if (aa !== bb) return aa > bb ? -1 : 1;
+  return a.href < b.href ? -1 : a.href > b.href ? 1 : 0;
+}
+
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function findManifestPage(manifest, href) {
+  const raw = String(href || '').trim();
+  if (!raw) return null;
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+  return manifest.pages.find((p) => p.href === normalized || p.href === `${normalized}/`) || null;
+}
+
+function pendingPriority(row) {
+  if (!row) return 0; // brand-new demo discovered in digest.json
+  if (row.status === 'failed') return 1; // retryable failure
+  if (row.status === 'queued') return 2; // backfill queue
+  return 9;
+}
+
+/** Demos queued for publishing: brand-new (unrecorded), retryable 'failed', and explicitly 'queued' rows. */
 export async function pendingDemos(env, manifest, { includeExhausted = false } = {}) {
   const db = env.REPORTS;
   await ensureMailSchema(db);
   const cfg = blueskyConfig(env);
-  const rows = (await db.prepare('SELECT href, status, attempts, error FROM bluesky_posts').all()).results || [];
+  const rows = (await db.prepare('SELECT href, status, attempts, error, updated_at FROM bluesky_posts').all()).results || [];
   const byHref = new Map(rows.map((r) => [r.href, r]));
   return manifest.pages
     .filter((p) => {
       if (!p?.href) return false;
       const row = byHref.get(p.href);
       if (!row) return true;
+      if (row.status === 'queued') return true;
       return row.status === 'failed' && (includeExhausted || Number(row.attempts || 0) < cfg.maxAttempts);
     })
     .map((p) => ({ page: p, row: byHref.get(p.href) || null }))
-    .sort((a, b) => sortOldestFirst(a.page, b.page));
+    .sort((a, b) => {
+      const pa = pendingPriority(a.row);
+      const pb = pendingPriority(b.row);
+      if (pa !== pb) return pa - pb;
+      if (pa === 2 || pa === 1) {
+        const ua = Number(a.row?.updated_at || 0);
+        const ub = Number(b.row?.updated_at || 0);
+        if (ua !== ub) return ua - ub;
+      }
+      return sortOldestFirst(a.page, b.page);
+    });
+}
+
+async function nextQueueTimestamp(db) {
+  const row = await db.prepare("SELECT MAX(updated_at) AS m FROM bluesky_posts WHERE status = 'queued'").first();
+  return Math.max(Date.now(), Number(row?.m || 0) + 1);
+}
+
+async function countSeeded(db) {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM bluesky_posts WHERE status = 'seeded'").first();
+  return Number(row?.n || 0);
+}
+
+/**
+ * Move existing 'seeded' demos into the 'queued' backfill queue (either a single `href` or a batch).
+ * options: { href, count = 10 | 'all', strategy = 'newest' | 'oldest' | 'random', group }
+ */
+export async function enqueueBlueskyDemos(env, options = {}) {
+  const db = env.REPORTS;
+  await ensureMailSchema(db);
+  const manifest = await loadManifest(env);
+  if ((await countRows(db)) === 0) {
+    await seedBlueskyBaseline(env, manifest);
+  }
+
+  const rawHref = options.href ? String(options.href).trim() : '';
+  if (rawHref) {
+    const page = findManifestPage(manifest, rawHref);
+    if (!page) return { ok: false, status: 404, error: `Unknown demo href: ${rawHref}` };
+    const existing = await db.prepare('SELECT href, status FROM bluesky_posts WHERE href = ?').bind(page.href).first();
+    if (existing && (existing.status === 'posted' || existing.status === 'posting')) {
+      return { ok: false, status: 409, error: `${page.href} is already '${existing.status}'` };
+    }
+    if (existing?.status === 'queued') {
+      return { ok: true, queuedCount: 0, alreadyQueued: true, hrefs: [page.href], remainingSeeded: await countSeeded(db) };
+    }
+    const ts = await nextQueueTimestamp(db);
+    const res = await db
+      .prepare(
+        `INSERT INTO bluesky_posts (href, title, status, error, attempts, created_at, updated_at)
+         VALUES (?, ?, 'queued', NULL, 0, ?, ?)
+         ON CONFLICT(href) DO UPDATE SET
+           status = 'queued',
+           title = excluded.title,
+           error = NULL,
+           attempts = CASE WHEN bluesky_posts.status = 'failed' THEN 0 ELSE bluesky_posts.attempts END,
+           updated_at = excluded.updated_at
+         WHERE bluesky_posts.status IN ('seeded', 'failed')`,
+      )
+      .bind(page.href, String(page.title || page.href).slice(0, 300), ts, ts)
+      .run();
+    const queuedCount = Number(res?.meta?.changes || 0);
+    const remainingSeeded = await countSeeded(db);
+    log('queued', { queuedCount, href: page.href, remainingSeeded });
+    return { ok: true, queuedCount, hrefs: queuedCount ? [page.href] : [], remainingSeeded };
+  }
+
+  const strategy = String(options.strategy || 'newest').trim().toLowerCase();
+  if (!['newest', 'oldest', 'random'].includes(strategy)) {
+    return { ok: false, status: 400, error: 'strategy must be newest, oldest, or random' };
+  }
+  let targetCount;
+  if (options.count === 'all') {
+    targetCount = Infinity;
+  } else {
+    const n = options.count === undefined || options.count === '' ? 10 : Number(options.count);
+    if (!Number.isInteger(n) || n < 1 || n > 500) {
+      return { ok: false, status: 400, error: 'count must be "all" or an integer between 1 and 500' };
+    }
+    targetCount = n;
+  }
+  const group = options.group ? String(options.group).trim() : '';
+
+  const allRows = (await db.prepare('SELECT href, status FROM bluesky_posts').all()).results || [];
+  const statusByHref = new Map(allRows.map((r) => [r.href, r.status]));
+  const eligible = manifest.pages.filter((p) => p?.href && statusByHref.get(p.href) === 'seeded' && (!group || p.group === group));
+  if (strategy === 'newest') eligible.sort(sortNewestFirst);
+  else if (strategy === 'oldest') eligible.sort(sortOldestFirst);
+  else shuffleInPlace(eligible);
+
+  const chosen = Number.isFinite(targetCount) ? eligible.slice(0, targetCount) : eligible;
+  const baseTs = await nextQueueTimestamp(db);
+  const hrefs = [];
+  let queuedCount = 0;
+  for (let i = 0; i < chosen.length; i += 80) {
+    const slice = chosen.slice(i, i + 80);
+    const results = await db.batch(
+      slice.map((p, idx) =>
+        db
+          .prepare("UPDATE bluesky_posts SET status = 'queued', updated_at = ? WHERE href = ? AND status = 'seeded'")
+          .bind(baseTs + i + idx, p.href),
+      ),
+    );
+    slice.forEach((p, idx) => {
+      const ch = Number(results?.[idx]?.meta?.changes || 0);
+      queuedCount += ch;
+      if (ch > 0) hrefs.push(p.href);
+    });
+  }
+  const remainingSeeded = await countSeeded(db);
+  log('queued', { queuedCount, strategy, group: group || null, remainingSeeded });
+  return { ok: true, queuedCount, strategy, group: group || null, remainingSeeded, hrefs };
+}
+
+/** Return 'queued' demo(s) back to 'seeded' without disturbing posted history. */
+export async function dequeueBlueskyDemos(env, { href = '', all = false } = {}) {
+  const db = env.REPORTS;
+  await ensureMailSchema(db);
+  const now = Date.now();
+  if (all) {
+    const res = await db.prepare("UPDATE bluesky_posts SET status = 'seeded', updated_at = ? WHERE status = 'queued'").bind(now).run();
+    const dequeuedCount = Number(res?.meta?.changes || 0);
+    log('dequeued-all', { dequeuedCount });
+    return { ok: true, dequeuedCount, remainingSeeded: await countSeeded(db) };
+  }
+  const raw = String(href || '').trim();
+  if (!raw) return { ok: false, status: 400, error: 'Pass href or all: true' };
+  const norm = raw.startsWith('/') ? raw : `/${raw}`;
+  const withSlash = norm.endsWith('/') ? norm : `${norm}/`;
+  const withoutSlash = withSlash.slice(0, -1) || '/';
+  const res = await db
+    .prepare("UPDATE bluesky_posts SET status = 'seeded', updated_at = ? WHERE (href = ? OR href = ?) AND status = 'queued'")
+    .bind(now, withSlash, withoutSlash)
+    .run();
+  const dequeuedCount = Number(res?.meta?.changes || 0);
+  log('dequeued', { href: norm, dequeuedCount });
+  return { ok: true, dequeuedCount, href: norm, remainingSeeded: await countSeeded(db) };
+}
+
+/** Randomize the playback order of existing 'queued' items. */
+export async function shuffleBlueskyQueue(env) {
+  const db = env.REPORTS;
+  await ensureMailSchema(db);
+  const rows = (await db.prepare("SELECT href FROM bluesky_posts WHERE status = 'queued' ORDER BY updated_at ASC, href ASC").all()).results || [];
+  const hrefs = rows.map((r) => r.href);
+  if (hrefs.length < 2) return { ok: true, shuffledCount: hrefs.length };
+  shuffleInPlace(hrefs);
+  const baseTs = await nextQueueTimestamp(db);
+  for (let i = 0; i < hrefs.length; i += 80) {
+    const slice = hrefs.slice(i, i + 80);
+    await db.batch(
+      slice.map((h, idx) =>
+        db.prepare("UPDATE bluesky_posts SET updated_at = ? WHERE href = ? AND status = 'queued'").bind(baseTs + i + idx, h),
+      ),
+    );
+  }
+  log('queue-shuffled', { shuffledCount: hrefs.length });
+  return { ok: true, shuffledCount: hrefs.length };
 }
 
 async function previewFor(env, page) {
@@ -600,7 +902,7 @@ export async function runBlueskyPublish(env, options = {}) {
     }
     // Never let a manual post on an empty ledger disable the baseline guard for later cron runs.
     if (rowCount === 0) await seedBlueskyBaseline(env, manifest);
-    const allowed = force ? ['seeded', 'failed', 'posted', 'posting'] : ['seeded', 'failed'];
+    const allowed = force ? ['seeded', 'queued', 'failed', 'posted', 'posting'] : ['seeded', 'queued', 'failed'];
     const outcome = await claimAndPublish(env, [{ page }], 1, allowed, mode);
     return { ok: outcome.failed.length === 0 && outcome.stuck.length === 0 && outcome.posted.length === 1, trigger, ...outcome };
   }
@@ -614,7 +916,8 @@ export async function runBlueskyPublish(env, options = {}) {
     return { ok: true, trigger, action: 'seeded_baseline', seededCount: seeded.seededCount };
   }
 
-  const limit = Math.max(1, Math.min(Number(options.limit || cfg.maxPerRun) || cfg.maxPerRun, 25));
+  const cadence = await getBlueskyCadence(env);
+  const limit = Math.max(1, Math.min(Number(options.limit || cadence.maxPerRun) || cadence.maxPerRun, 25));
   const candidates = await pendingDemos(env, manifest);
   if (dryRun) {
     const previews = [];
@@ -623,7 +926,25 @@ export async function runBlueskyPublish(env, options = {}) {
   }
   if (!candidates.length) return { ok: true, trigger, action: 'nothing_pending', posted: [], failed: [], stuck: [] };
 
-  const outcome = await claimAndPublish(env, candidates, limit, ['failed'], mode);
+  if (trigger === 'cron') {
+    if (cadence.paused) {
+      log('skipped', { trigger, reason: 'paused' });
+      return { ok: true, skipped: 'paused', trigger, cadence };
+    }
+    if (cadence.minGapHours > 0) {
+      const last = await db.prepare("SELECT MAX(posted_at) AS last_posted_at FROM bluesky_posts WHERE status = 'posted'").first();
+      const lastPostedAt = last?.last_posted_at ? Number(last.last_posted_at) : null;
+      if (lastPostedAt) {
+        const nextEligibleAt = lastPostedAt + cadence.minGapHours * 3600_000;
+        if (Date.now() < nextEligibleAt) {
+          log('skipped', { trigger, reason: 'cadence_cooldown', lastPostedAt, nextEligibleAt });
+          return { ok: true, skipped: 'cadence_cooldown', trigger, lastPostedAt, nextEligibleAt, cadence };
+        }
+      }
+    }
+  }
+
+  const outcome = await claimAndPublish(env, candidates, limit, ['queued', 'failed'], mode);
   return { ok: outcome.failed.length === 0 && outcome.stuck.length === 0, trigger, action: 'published', pendingCount: candidates.length, ...outcome };
 }
 
@@ -709,7 +1030,7 @@ export async function getBlueskyStatus(env) {
   await ensureMailSchema(db);
   const cfg = blueskyConfig(env);
   const manifest = await loadManifest(env);
-  const [countRes, historyRes, allRows] = await Promise.all([
+  const [countRes, historyRes, allRows, lastPostedRow, cadenceBase] = await Promise.all([
     db.prepare('SELECT status, COUNT(*) AS n FROM bluesky_posts GROUP BY status').all(),
     db
       .prepare(
@@ -719,12 +1040,39 @@ export async function getBlueskyStatus(env) {
       )
       .all(),
     db.prepare('SELECT href, status FROM bluesky_posts').all(),
+    db.prepare("SELECT MAX(posted_at) AS last_posted_at FROM bluesky_posts WHERE status = 'posted'").first(),
+    getBlueskyCadence(env),
   ]);
-  const counts = { seeded: 0, posting: 0, posted: 0, failed: 0 };
+  const counts = { seeded: 0, queued: 0, posting: 0, posted: 0, failed: 0 };
   for (const r of countRes.results || []) counts[r.status] = Number(r.n || 0);
   const statusByHref = new Map((allRows.results || []).map((r) => [r.href, r.status]));
   const pending = await pendingDemos(env, manifest);
   const baselineSeeded = (allRows.results || []).length > 0;
+  const lastPostedAt = lastPostedRow?.last_posted_at ? Number(lastPostedRow.last_posted_at) : null;
+  const nextEligibleAt = lastPostedAt && cadenceBase.minGapHours > 0 ? lastPostedAt + cadenceBase.minGapHours * 3600_000 : null;
+  const nextSlotAt = nextBlueskySlotAt({
+    lastPostedAt,
+    minGapHours: cadenceBase.minGapHours,
+    paused: cadenceBase.paused,
+    pendingCount: pending.length,
+  });
+  const runwayDays = pending.length && cadenceBase.postsPerDay ? Math.ceil(pending.length / cadenceBase.postsPerDay) : 0;
+  const cadence = { ...cadenceBase, lastPostedAt, nextEligibleAt, nextSlotAt, runwayDays };
+  const groupMap = new Map();
+  for (const p of manifest.pages) {
+    if (!p?.href || !p.group) continue;
+    let g = groupMap.get(p.group);
+    if (!g) {
+      g = { id: p.group, title: p.groupTitle || p.group, total: 0, seeded: 0, queued: 0, posted: 0 };
+      groupMap.set(p.group, g);
+    }
+    g.total += 1;
+    const st = statusByHref.get(p.href) || 'new';
+    if (st === 'seeded') g.seeded += 1;
+    else if (st === 'queued') g.queued += 1;
+    else if (st === 'posted') g.posted += 1;
+  }
+  const groups = [...groupMap.values()].sort((a, b) => b.seeded - a.seeded || a.title.localeCompare(b.title));
   const atproto = await getAtprotoStatus(env);
   const oauth = atproto.oauth;
   const stub = pdsStub(env);
@@ -759,18 +1107,22 @@ export async function getBlueskyStatus(env) {
     clientId: atproto.clientId,
     redirectUri: atproto.redirectUri,
     cron: cfg.cron,
-    maxPerRun: cfg.maxPerRun,
+    maxPerRun: cadence.maxPerRun,
+    cadence,
     maxAttempts: cfg.maxAttempts,
     baselineSeeded,
     totalDemos: manifest.pages.length,
     counts,
+    groups,
     pendingCount: pending.length,
-    pending: pending.slice(0, 25).map(({ page, row }) => {
+    pending: pending.slice(0, 50).map(({ page, row }) => {
       const c = composePost(page, env);
       return {
         href: page.href,
         title: page.title,
         added: page.added || '',
+        group: page.group || '',
+        groupTitle: page.groupTitle || '',
         status: row?.status || 'new',
         attempts: row?.attempts || 0,
         error: row?.error || null,

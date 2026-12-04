@@ -57,7 +57,7 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    // Two crons (wrangler.jsonc): weekly digest and the 2-hourly Bluesky publisher.
+    // Two crons (wrangler.jsonc): weekly digest and the twice-daily Bluesky publisher (10:15 and 18:15 UTC).
     // A trigger without a cron string (manual/test) runs both.
     const cron = controller?.cron || '';
     if (!cron || cron === WEEKLY_DIGEST_CRON) {

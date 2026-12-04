@@ -22,8 +22,55 @@ import {
   sendEmailViaBinding,
   sendTestDigest,
 } from './digest.js';
-import { getBlueskyStatus, pdsStub, runBlueskyPublish, seedBlueskyBaseline } from './bluesky.js';
+import {
+  dequeueBlueskyDemos,
+  enqueueBlueskyDemos,
+  getBlueskyStatus,
+  pdsStub,
+  runBlueskyPublish,
+  seedBlueskyBaseline,
+  setBlueskyCadence,
+  shuffleBlueskyQueue,
+} from './bluesky.js';
+import {
+  DEFAULT_AVATAR_PATH,
+  DEFAULT_BANNER_PATH,
+  PROFILE_ALLOWED_MIMES,
+  PROFILE_MAX_IMAGE_BYTES,
+  recommendedProfile,
+} from './pds-do.js';
 import { disconnectOAuth, finishOAuthCallback, getAtprotoStatus, getDomainDid, setDomainDid, startOAuthConnect } from './atproto-oauth.js';
+
+function profileBlobUrl(did, blobRef) {
+  const cid = blobRef?.ref?.$link;
+  if (!did || !cid) return null;
+  return `/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`;
+}
+
+async function loadSiteAssetImage(env, assetPath) {
+  if (!env.ASSETS?.fetch) throw new Error('ASSETS binding is missing');
+  const res = await env.ASSETS.fetch(new Request(`https://assets.local${assetPath}`));
+  if (!res.ok) throw new Error(`Site asset not found: ${assetPath} (HTTP ${res.status})`);
+  const headerMime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const mimeType = PROFILE_ALLOWED_MIMES.includes(headerMime) ? headerMime : assetPath.endsWith('.png') ? 'image/png' : 'image/jpeg';
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (!bytes.length || bytes.length > PROFILE_MAX_IMAGE_BYTES) {
+    throw new Error(`BlobTooLarge: ${assetPath} (${bytes.length} bytes)`);
+  }
+  return { mimeType, bytes };
+}
+
+async function bestEffortPdsCrawl(stub, origin) {
+  try {
+    const ident = await stub.getIdentity(origin);
+    if (Number(ident?.connectedSubscribers || 0) > 0) {
+      return { requested: false, reason: 'relay-subscribed', connectedSubscribers: ident.connectedSubscribers };
+    }
+    return { requested: true, ...(await stub.requestCrawl(origin)) };
+  } catch (err) {
+    return { requested: true, ok: false, error: String(err?.message || err) };
+  }
+}
 
 function renderAtprotoErrorPage(err) {
   const html = `<!doctype html>
@@ -225,7 +272,7 @@ function renderAdminDashboard(identity, env) {
   .btn.accent{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.danger{background:#fff;border-color:#e5b3ae;color:var(--bad)}
   .btn:disabled{opacity:.55;cursor:not-allowed}
-  input[type=search],input[type=text],input[type=email],textarea,select{
+  input[type=search],input[type=text],input[type=email],input[type=number],textarea,select{
     font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--fg);
   }
   .badge{display:inline-block;padding:2px 8px;border-radius:999px;font:600 11px/1.3 var(--mono);text-transform:uppercase;background:#f1efe9;color:var(--muted)}
@@ -235,6 +282,7 @@ function renderAdminDashboard(identity, env) {
   .badge.bounced,.badge.failed,.badge.deleted{background:#fdecea;color:var(--bad)}
   .badge.new{background:#ffeae3;color:var(--accent)}
   .badge.posted{background:#e7f6ec;color:var(--ok)}
+  .badge.queued{background:#e6f0ff;color:#0a5bd8}
   .badge.posting{background:#fff5df;color:var(--warn)}
   .badge.seeded{background:#f1efe9;color:var(--muted)}
   .badge.bsky{background:#e6f0ff;color:#0a5bd8}
@@ -260,6 +308,13 @@ function renderAdminDashboard(identity, env) {
   dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0;font-size:13.5px}
   dl.kv dt{color:var(--muted);font:600 11px/1.9 var(--mono);text-transform:uppercase;letter-spacing:.04em}
   dl.kv dd{margin:0;word-break:break-all}
+  .bsky-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;margin:8px 0 12px}
+  .bsky-banner{aspect-ratio:3/1;background:#161514;width:100%;overflow:hidden}
+  .bsky-banner img{width:100%;height:100%;object-fit:cover;display:block}
+  .bsky-card-body{padding:0 16px 14px}
+  .bsky-avatar-wrap{width:78px;height:78px;border-radius:50%;border:4px solid #fff;margin-top:-39px;background:#161514;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#eeebe5;font:700 20px/1 var(--mono);position:relative}
+  .bsky-avatar-wrap img{width:100%;height:100%;object-fit:cover;display:block}
+  .bsky-bio{white-space:pre-wrap;margin:6px 0 0;font-size:13.5px}
 </style>
 </head>
 <body>
@@ -362,13 +417,30 @@ function renderAdminDashboard(identity, env) {
         <span class="muted" id="pds-crawl-meta"></span>
       </div>
       <h3 style="margin-top:12px">Profile</h3>
+      <div class="bsky-card" id="pds-profile-card">
+        <div class="bsky-banner"><img id="pds-preview-banner" alt="Profile banner" hidden></div>
+        <div class="bsky-card-body">
+          <div class="bsky-avatar-wrap"><span id="pds-preview-initials">HC</span><img id="pds-preview-avatar" alt="Profile avatar" hidden></div>
+          <div style="margin-top:6px"><strong id="pds-preview-name">HTML-in-canvas</strong> <span class="muted" id="pds-preview-handle">@${escHtml(new URL(cfg.siteOrigin).hostname)}</span></div>
+          <p class="bsky-bio" id="pds-preview-bio"></p>
+        </div>
+      </div>
+      <div class="row" style="margin:6px 0 10px">
+        <button type="button" class="btn accent" id="btn-pds-apply-defaults">Apply site artwork &amp; bio</button>
+        <input type="file" id="pds-avatar-file" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" class="btn light" id="btn-pds-avatar-upload">Upload avatar</button>
+        <input type="file" id="pds-banner-file" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" class="btn light" id="btn-pds-banner-upload">Upload banner</button>
+        <button type="button" class="btn danger" id="btn-pds-avatar-clear">Clear avatar</button>
+        <button type="button" class="btn danger" id="btn-pds-banner-clear">Clear banner</button>
+      </div>
       <div class="row" style="margin:6px 0">
         <input type="text" id="pds-display-name" maxlength="64" placeholder="Display name" autocomplete="off" style="flex:1;min-width:220px">
       </div>
       <div class="row" style="margin:6px 0">
         <textarea id="pds-description" maxlength="256" rows="3" placeholder="Bio / description" style="flex:1;min-width:220px;font:inherit"></textarea>
       </div>
-      <div class="row"><button type="button" class="btn accent" id="btn-pds-profile">Save profile</button></div>
+      <div class="row"><button type="button" class="btn dark" id="btn-pds-profile">Save profile text</button></div>
     </div>
     <details class="atp-box" id="atp-advanced">
     <summary><strong>Advanced: publish to an external ATProto account instead</strong></summary>
@@ -400,6 +472,41 @@ function renderAdminDashboard(identity, env) {
       </div>
     </div>
     </details>
+    <div class="atp-box" id="bsky-cadence">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <h3>Posting cadence</h3>
+        <span class="badge" id="bsky-cadence-badge">Loading…</span>
+      </div>
+      <p class="muted" id="bsky-cadence-meta" style="margin:0 0 10px"></p>
+      <div class="row">
+        <label class="row" style="gap:6px;font-size:13px">Posts / slot <input type="number" id="bsky-max-per-run" min="1" max="10" value="1" style="width:72px"></label>
+        <label class="row" style="gap:6px;font-size:13px">Min gap (h) <input type="number" id="bsky-min-gap" min="0" max="48" value="6" style="width:72px"></label>
+        <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="bsky-paused"> Pause auto-posting</label>
+        <button type="button" class="btn dark" id="btn-bsky-cadence-save">Save cadence</button>
+        <span class="muted">Cron slots 10:15 &amp; 18:15 UTC · 6h gap = 2/day · 20h = 1/day</span>
+      </div>
+    </div>
+    <div class="atp-box" id="bsky-backfill">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h3>Fill pending queue from existing demos</h3>
+        <span class="muted" id="bsky-backfill-meta"></span>
+      </div>
+      <div class="row">
+        <select id="bsky-queue-strategy" aria-label="Queue order">
+          <option value="newest">Newest seeded</option>
+          <option value="random">Random mix</option>
+          <option value="oldest">Oldest seeded</option>
+        </select>
+        <select id="bsky-queue-group" aria-label="Demo group">
+          <option value="">All groups</option>
+        </select>
+        <button type="button" class="btn light" id="btn-bsky-q-10">Queue +10</button>
+        <button type="button" class="btn light" id="btn-bsky-q-25">Queue +25</button>
+        <button type="button" class="btn dark" id="btn-bsky-q-all">Queue all seeded</button>
+        <button type="button" class="btn light" id="btn-bsky-q-shuffle">Shuffle queue</button>
+        <button type="button" class="btn danger" id="btn-bsky-q-clear">Clear queued</button>
+      </div>
+    </div>
     <div class="row" style="margin-bottom:12px">
       <button type="button" class="btn light" id="btn-bsky-seed">Seed baseline</button>
       <button type="button" class="btn light" id="btn-bsky-dry">Dry-run preview</button>
@@ -409,6 +516,7 @@ function renderAdminDashboard(identity, env) {
       <input type="text" id="bsky-href" list="bsky-demos" placeholder="/demo-path/" style="flex:1;min-width:220px">
       <datalist id="bsky-demos"></datalist>
       <button type="button" class="btn light" id="btn-bsky-href-dry">Preview demo</button>
+      <button type="button" class="btn light" id="btn-bsky-href-queue">Queue demo</button>
       <button type="button" class="btn dark" id="btn-bsky-href-post">Post demo</button>
     </div>
     <div class="split">
@@ -783,6 +891,35 @@ let bskyPending = [];
 let atpState = null;
 let pdsProfileLoaded = false;
 
+function renderPdsProfile(res) {
+  const prof = res.profile || {};
+  const av = $('#pds-preview-avatar');
+  const ini = $('#pds-preview-initials');
+  if (res.avatarUrl) {
+    av.src = res.avatarUrl;
+    av.hidden = false;
+    ini.hidden = true;
+  } else {
+    av.removeAttribute('src');
+    av.hidden = true;
+    ini.hidden = false;
+  }
+  const bn = $('#pds-preview-banner');
+  if (res.bannerUrl) {
+    bn.src = res.bannerUrl;
+    bn.hidden = false;
+  } else {
+    bn.removeAttribute('src');
+    bn.hidden = true;
+  }
+  const elName = $('#pds-display-name');
+  const elDesc = $('#pds-description');
+  if (document.activeElement !== elName && (!pdsProfileLoaded || res.profile)) elName.value = prof.displayName || '';
+  if (document.activeElement !== elDesc && (!pdsProfileLoaded || res.profile)) elDesc.value = prof.description || '';
+  $('#pds-preview-name').textContent = prof.displayName || elName.value || 'HTML-in-canvas';
+  $('#pds-preview-bio').textContent = prof.description || elDesc.value || '';
+}
+
 function renderPds(data) {
   const p = data.selfHosted;
   if (!p) {
@@ -796,6 +933,7 @@ function renderPds(data) {
   }
   $('#pds-title').textContent = 'Self-hosted ATProto micro-PDS (' + (p.active ? 'Active' : 'Standby: an external account is publishing') + ')';
   $('#pds-badges').innerHTML = '<span class="badge ' + (p.active ? 'posted' : 'seeded') + '">@' + esc(p.handle) + '</span> <span class="badge bsky">' + esc(p.did) + '</span>';
+  $('#pds-preview-handle').textContent = '@' + (p.handle || '');
   const d = data.domainDid || {};
   const warn = $('#pds-warning');
   warn.hidden = !(d.did && d.did !== p.did);
@@ -815,11 +953,7 @@ function renderPds(data) {
   $('#pds-details').innerHTML = rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
   if (!pdsProfileLoaded) {
     pdsProfileLoaded = true;
-    api('/api/admin/pds').then((res) => {
-      const prof = res.profile || {};
-      if (!$('#pds-display-name').value) $('#pds-display-name').value = prof.displayName || '';
-      if (!$('#pds-description').value) $('#pds-description').value = prof.description || '';
-    }).catch(() => { pdsProfileLoaded = false; });
+    api('/api/admin/pds').then((res) => renderPdsProfile(res)).catch(() => { pdsProfileLoaded = false; });
   }
 }
 
@@ -837,22 +971,94 @@ $('#btn-pds-crawl').addEventListener('click', async (e) => {
     btn.disabled = false;
   }
 });
-$('#btn-pds-profile').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  btn.disabled = true;
+$('#pds-display-name').addEventListener('input', () => {
+  $('#pds-preview-name').textContent = $('#pds-display-name').value || 'HTML-in-canvas';
+});
+$('#pds-description').addEventListener('input', () => {
+  $('#pds-preview-bio').textContent = $('#pds-description').value;
+});
+async function savePdsProfile(body, btn, okMsg) {
+  if (btn) btn.disabled = true;
   try {
-    const res = await api('/api/admin/pds/profile', {
-      method: 'POST',
-      body: JSON.stringify({ displayName: $('#pds-display-name').value, description: $('#pds-description').value }),
-    });
-    toast('Profile committed (rev ' + res.rev + ')');
+    const res = await api('/api/admin/pds/profile', { method: 'POST', body: JSON.stringify(body) });
+    renderPdsProfile(res);
+    toast(okMsg || ('Profile committed (rev ' + res.rev + ')'));
     await loadBluesky();
   } catch (err) {
     toast(err.message);
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
   }
+}
+$('#btn-pds-profile').addEventListener('click', (e) => savePdsProfile({ displayName: $('#pds-display-name').value, description: $('#pds-description').value }, e.currentTarget));
+$('#btn-pds-apply-defaults').addEventListener('click', (e) => {
+  if (!confirm('Commit the site avatar, 3:1 banner artwork and curated bio to the self-hosted repo (and ping the Bluesky relay)?')) return;
+  savePdsProfile({ applyDefaults: true }, e.currentTarget, 'Applied site artwork & bio');
 });
+$('#btn-pds-avatar-clear').addEventListener('click', (e) => savePdsProfile({ clearAvatar: true }, e.currentTarget, 'Cleared avatar'));
+$('#btn-pds-banner-clear').addEventListener('click', (e) => savePdsProfile({ clearBanner: true }, e.currentTarget, 'Cleared banner'));
+async function prepareProfileImage(file, slot) {
+  const isAvatar = slot === 'avatar';
+  const targetW = isAvatar ? 1000 : 1500;
+  const targetH = isAvatar ? 1000 : 500;
+  const bmp = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#161514';
+    ctx.fillRect(0, 0, targetW, targetH);
+    const srcRatio = bmp.width / bmp.height;
+    const dstRatio = targetW / targetH;
+    let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+    if (srcRatio > dstRatio) {
+      sw = Math.round(bmp.height * dstRatio);
+      sx = Math.round((bmp.width - sw) / 2);
+    } else if (srcRatio < dstRatio) {
+      sh = Math.round(bmp.width / dstRatio);
+      sy = Math.round((bmp.height - sh) / 2);
+    }
+    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    for (const q of [0.9, 0.82, 0.72]) {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', q));
+      if (blob && blob.size <= 950000) return blob;
+    }
+    throw new Error('Could not fit image under 1 MB');
+  } finally {
+    if (bmp.close) bmp.close();
+  }
+}
+function bindImageUpload(btnSel, fileSel, slot) {
+  const btn = $(btnSel);
+  const input = $(fileSel);
+  btn.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    btn.disabled = true;
+    try {
+      const blob = await prepareProfileImage(file, slot);
+      const res = await fetch('/api/admin/pds/profile/image?slot=' + encodeURIComponent(slot), {
+        method: 'POST',
+        headers: { 'content-type': 'image/jpeg' },
+        body: blob,
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: res.statusText }));
+      if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
+      renderPdsProfile(data);
+      toast('Updated ' + slot + ' (' + Math.round(blob.size / 1024) + ' KB)');
+      await loadBluesky();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+bindImageUpload('#btn-pds-avatar-upload', '#pds-avatar-file', 'avatar');
+bindImageUpload('#btn-pds-banner-upload', '#pds-banner-file', 'banner');
 
 function renderAtproto(data) {
   atpState = data;
@@ -980,17 +1186,33 @@ async function loadBluesky() {
       : ' <span class="muted">Connect via ATProto OAuth below, or set <code>npx wrangler secret put BLUESKY_HANDLE</code> + <code>npx wrangler secret put BLUESKY_APP_PASSWORD</code></span>');
   renderAtproto(data);
   const c = data.counts || {};
-  $('#bsky-meta').textContent = 'Cron ' + data.cron + ' UTC · max ' + data.maxPerRun + '/run · ' + (c.posted || 0) + ' posted, ' + (c.seeded || 0) + ' baseline, ' + (c.failed || 0) + ' failed, ' + (c.posting || 0) + ' in flight · ' + data.totalDemos + ' demos indexed' + (data.baselineSeeded ? '' : ' · baseline not seeded yet (first cron run seeds it and posts nothing)') + ' · PDS ' + data.pds;
+  const cad = data.cadence || {};
+  $('#bsky-meta').textContent = 'Cron ' + data.cron + ' UTC · max ' + (cad.maxPerRun || data.maxPerRun) + '/slot · ' + (c.posted || 0) + ' posted, ' + (c.queued || 0) + ' queued, ' + (c.seeded || 0) + ' baseline, ' + (c.failed || 0) + ' failed, ' + (c.posting || 0) + ' in flight · ' + data.totalDemos + ' demos indexed' + (data.baselineSeeded ? '' : ' · baseline not seeded yet (first cron run seeds it and posts nothing)') + ' · PDS ' + data.pds;
+  const cadBadge = $('#bsky-cadence-badge');
+  cadBadge.className = 'badge ' + (cad.paused ? 'failed' : 'posted');
+  cadBadge.textContent = cad.paused ? 'Paused' : ('~' + (cad.postsPerDay || 0) + '/day · ' + (cad.maxPerRun || 1) + '/slot');
+  $('#bsky-cadence-meta').textContent = 'Slots ' + ((cad.slotsUtc || ['10:15', '18:15']).join(' & ')) + ' UTC · min gap ' + (cad.minGapHours ?? 6) + 'h' + (cad.lastPostedAt ? ' · last posted ' + fmtDate(cad.lastPostedAt) : '') + (cad.nextSlotAt ? ' · next auto-post ' + fmtDate(cad.nextSlotAt) : (cad.paused ? ' · auto-posting paused' : '')) + (cad.runwayDays ? ' · ~' + cad.runwayDays + ' day(s) runway' : '');
+  const elMax = $('#bsky-max-per-run');
+  if (document.activeElement !== elMax) elMax.value = String(cad.maxPerRun || 1);
+  const elGap = $('#bsky-min-gap');
+  if (document.activeElement !== elGap) elGap.value = String(cad.minGapHours ?? 6);
+  const elPaused = $('#bsky-paused');
+  if (document.activeElement !== elPaused) elPaused.checked = Boolean(cad.paused);
+  $('#bsky-backfill-meta').textContent = (c.seeded || 0) + ' seeded demo(s) available · ' + (c.queued || 0) + ' queued';
+  const grpSel = $('#bsky-queue-group');
+  const prevGrp = grpSel.value;
+  grpSel.innerHTML = '<option value="">All groups (' + (c.seeded || 0) + ' seeded)</option>' + (data.groups || []).map((g) => '<option value="' + esc(g.id) + '">' + esc(g.title) + ' (' + g.seeded + ' seeded / ' + g.total + ')</option>').join('');
+  if ([...grpSel.options].some((o) => o.value === prevGrp)) grpSel.value = prevGrp;
   $('#bsky-demos').innerHTML = (data.demos || []).map((d) => '<option value="' + esc(d.href) + '">' + esc(d.title + ' (' + d.status + ')') + '</option>').join('');
-  $('#bsky-pending-count').textContent = '(' + (data.pendingCount || 0) + ')';
+  $('#bsky-pending-count').textContent = (data.pendingCount || 0) > bskyPending.length ? '(showing ' + bskyPending.length + ' of ' + data.pendingCount + ')' : '(' + (data.pendingCount || 0) + ')';
   $('#bsky-pending-body').innerHTML = bskyPending.length
     ? bskyPending.map((p, i) => '<tr>' +
         '<td><a href="#bluesky" data-bsky-preview="' + i + '"><strong>' + esc(p.title) + '</strong></a><div class="muted"><code>' + esc(p.href) + '</code>' + (p.error ? ' · ' + esc(p.error) : '') + '</div></td>' +
         '<td>' + esc(p.added || '—') + '</td>' +
         '<td><span class="badge ' + esc(p.status) + '">' + esc(p.status) + '</span>' + (p.attempts ? ' <span class="muted">×' + p.attempts + '</span>' : '') + '</td>' +
-        '<td><button type="button" class="btn dark" data-bsky-post="' + esc(p.href) + '"' + (data.configured ? '' : ' disabled') + '>Post now</button></td>' +
+        '<td style="white-space:nowrap">' + (p.status === 'queued' ? '<button type="button" class="btn light" data-bsky-dequeue="' + esc(p.href) + '" style="margin-right:6px">Remove</button>' : '') + '<button type="button" class="btn dark" data-bsky-post="' + esc(p.href) + '"' + (data.configured ? '' : ' disabled') + '>Post now</button></td>' +
       '</tr>').join('')
-    : '<tr><td colspan="4" class="muted">' + (data.baselineSeeded ? 'No pending demos. New demos appear here after the next deploy.' : 'Baseline not seeded yet.') + '</td></tr>';
+    : '<tr><td colspan="4" class="muted">' + (data.baselineSeeded ? 'No pending demos. Queue existing demos above or wait for new demos on deploy.' : 'Baseline not seeded yet.') + '</td></tr>';
   const hist = data.history || [];
   $('#bsky-history-body').innerHTML = hist.length
     ? hist.map((h) => '<tr>' +
@@ -1049,13 +1271,66 @@ $('#btn-bsky-seed').addEventListener('click', async () => {
 });
 $('#btn-bsky-dry').addEventListener('click', (e) => bskyPublish({ dryRun: true, limit: 3 }, e.currentTarget));
 $('#btn-bsky-next').addEventListener('click', (e) => {
-  if (!confirm('Publish the oldest pending demo to Bluesky now?')) return;
+  if (!confirm('Publish the next pending demo to Bluesky now?')) return;
   bskyPublish({ limit: 1 }, e.currentTarget);
 });
 $('#btn-bsky-href-dry').addEventListener('click', (e) => {
   const href = $('#bsky-href').value.trim();
   if (!href) return toast('Enter a demo path like /topo-card/');
   bskyPublish({ href, dryRun: true }, e.currentTarget);
+});
+async function bskyQueueAction(body, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify(body) });
+    if (body.action === 'clear') toast('Returned ' + (res.dequeuedCount || 0) + ' demo(s) to baseline');
+    else if (body.action === 'dequeue') toast('Removed ' + (res.href || 'demo') + ' from queue');
+    else if (body.action === 'shuffle') toast('Shuffled ' + (res.shuffledCount || 0) + ' queued demo(s)');
+    else if (res.alreadyQueued) toast('Already in the pending queue');
+    else toast('Queued ' + (res.queuedCount || 0) + ' demo(s) (' + (res.remainingSeeded ?? '?') + ' seeded left)');
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+$('#btn-bsky-cadence-save').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/bluesky/cadence', {
+      method: 'POST',
+      body: JSON.stringify({
+        paused: $('#bsky-paused').checked,
+        maxPerRun: Number($('#bsky-max-per-run').value),
+        minGapHours: Number($('#bsky-min-gap').value),
+      }),
+    });
+    const cad = res.cadence || {};
+    toast(cad.paused ? 'Auto-posting paused' : ('Cadence saved (~' + (cad.postsPerDay || 0) + '/day)'));
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#btn-bsky-q-10').addEventListener('click', (e) => bskyQueueAction({ action: 'enqueue', count: 10, strategy: $('#bsky-queue-strategy').value, group: $('#bsky-queue-group').value }, e.currentTarget));
+$('#btn-bsky-q-25').addEventListener('click', (e) => bskyQueueAction({ action: 'enqueue', count: 25, strategy: $('#bsky-queue-strategy').value, group: $('#bsky-queue-group').value }, e.currentTarget));
+$('#btn-bsky-q-all').addEventListener('click', (e) => {
+  if (!confirm('Queue every remaining seeded demo (in the selected group) for gradual cadence posting?')) return;
+  bskyQueueAction({ action: 'enqueue', count: 'all', strategy: $('#bsky-queue-strategy').value, group: $('#bsky-queue-group').value }, e.currentTarget);
+});
+$('#btn-bsky-q-shuffle').addEventListener('click', (e) => bskyQueueAction({ action: 'shuffle' }, e.currentTarget));
+$('#btn-bsky-q-clear').addEventListener('click', (e) => {
+  if (!confirm('Return all queued demos back to baseline (seeded)? Already posted demos are untouched.')) return;
+  bskyQueueAction({ action: 'clear' }, e.currentTarget);
+});
+$('#btn-bsky-href-queue').addEventListener('click', (e) => {
+  const href = $('#bsky-href').value.trim();
+  if (!href) return toast('Enter a demo path like /topo-card/');
+  bskyQueueAction({ action: 'enqueue', href }, e.currentTarget);
 });
 $('#btn-bsky-href-post').addEventListener('click', (e) => {
   const href = $('#bsky-href').value.trim();
@@ -1069,6 +1344,11 @@ $('#bsky-pending-body').addEventListener('click', (e) => {
     e.preventDefault();
     const p = bskyPending[Number(prev.dataset.bskyPreview)];
     if (p) showBskyPreview({ previews: [{ href: p.href, ...p.preview }] });
+    return;
+  }
+  const deq = e.target.closest('[data-bsky-dequeue]');
+  if (deq) {
+    bskyQueueAction({ action: 'dequeue', href: deq.dataset.bskyDequeue }, deq);
     return;
   }
   const btn = e.target.closest('[data-bsky-post]');
@@ -1241,6 +1521,45 @@ export async function handleAdmin(request, env, ctx, url) {
     return jsonRes(await seedBlueskyBaseline(env));
   }
 
+  if (path === '/api/admin/bluesky/queue' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const action = String(body.action || 'enqueue');
+    if (action === 'enqueue') {
+      const res = await enqueueBlueskyDemos(env, {
+        href: typeof body.href === 'string' ? body.href : '',
+        count: body.count,
+        strategy: body.strategy,
+        group: typeof body.group === 'string' ? body.group : '',
+      });
+      return jsonRes(res, res.status || (res.ok ? 200 : 400));
+    }
+    if (action === 'dequeue') {
+      const res = await dequeueBlueskyDemos(env, { href: typeof body.href === 'string' ? body.href : '' });
+      return jsonRes(res, res.status || 200);
+    }
+    if (action === 'clear') {
+      return jsonRes(await dequeueBlueskyDemos(env, { all: true }));
+    }
+    if (action === 'shuffle') {
+      return jsonRes(await shuffleBlueskyQueue(env));
+    }
+    return jsonRes({ ok: false, error: `Unknown queue action: ${action}` }, 400);
+  }
+
+  if (path === '/api/admin/bluesky/cadence' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const patch = {};
+    if (body.paused !== undefined) patch.paused = body.paused;
+    if (body.maxPerRun !== undefined) patch.maxPerRun = body.maxPerRun;
+    if (body.minGapHours !== undefined) patch.minGapHours = body.minGapHours;
+    if (!Object.keys(patch).length) return jsonRes({ ok: false, error: 'Send paused, maxPerRun, or minGapHours' }, 400);
+    try {
+      return jsonRes({ ok: true, cadence: await setBlueskyCadence(env, patch) });
+    } catch (err) {
+      return jsonRes({ ok: false, error: err?.message || 'Invalid cadence' }, err?.status || 400);
+    }
+  }
+
   // Self-hosted micro-PDS (src/pds-do.js) over Durable Object RPC.
   if (path === '/api/admin/pds' || path.startsWith('/api/admin/pds/')) {
     const stub = pdsStub(env);
@@ -1249,7 +1568,14 @@ export async function handleAdmin(request, env, ctx, url) {
     try {
       if (path === '/api/admin/pds' && request.method === 'GET') {
         const [identity, profile] = await Promise.all([stub.getIdentity(origin), stub.getProfile(origin)]);
-        return jsonRes({ ok: true, identity, profile });
+        return jsonRes({
+          ok: true,
+          identity,
+          profile,
+          avatarUrl: profileBlobUrl(identity.did, profile?.avatar),
+          bannerUrl: profileBlobUrl(identity.did, profile?.banner),
+          defaults: { ...recommendedProfile(identity.handle), avatarPath: DEFAULT_AVATAR_PATH, bannerPath: DEFAULT_BANNER_PATH },
+        });
       }
       if (path === '/api/admin/pds/crawl' && request.method === 'POST') {
         const body = await request.json().catch(() => ({}));
@@ -1259,11 +1585,66 @@ export async function handleAdmin(request, env, ctx, url) {
       if (path === '/api/admin/pds/profile' && request.method === 'POST') {
         const body = await request.json().catch(() => ({}));
         const patch = {};
-        if (typeof body.displayName === 'string') patch.displayName = body.displayName;
-        if (typeof body.description === 'string') patch.description = body.description;
-        if (!Object.keys(patch).length) return jsonRes({ ok: false, error: 'Send displayName and/or description' }, 400);
+        if (body.applyDefaults) {
+          const rec = recommendedProfile(new URL(origin).hostname);
+          patch.displayName = typeof body.displayName === 'string' ? body.displayName : rec.displayName;
+          patch.description = typeof body.description === 'string' ? body.description : rec.description;
+          const [avatar, banner] = await Promise.all([
+            loadSiteAssetImage(env, DEFAULT_AVATAR_PATH),
+            loadSiteAssetImage(env, DEFAULT_BANNER_PATH),
+          ]);
+          patch.avatar = avatar;
+          patch.banner = banner;
+        } else {
+          if (typeof body.displayName === 'string') patch.displayName = body.displayName;
+          if (typeof body.description === 'string') patch.description = body.description;
+          if (body.clearAvatar) patch.avatar = null;
+          else if (body.useDefaultAvatar) patch.avatar = await loadSiteAssetImage(env, DEFAULT_AVATAR_PATH);
+          if (body.clearBanner) patch.banner = null;
+          else if (body.useDefaultBanner) patch.banner = await loadSiteAssetImage(env, DEFAULT_BANNER_PATH);
+        }
+        if (!Object.keys(patch).length) {
+          return jsonRes({ ok: false, error: 'Send displayName, description, image flags, or applyDefaults: true' }, 400);
+        }
         const res = await stub.updateProfile(origin, patch);
-        return jsonRes({ ok: true, ...res });
+        const crawl = body.requestCrawl === false ? null : await bestEffortPdsCrawl(stub, origin);
+        return jsonRes({
+          ok: true,
+          ...res,
+          avatarUrl: profileBlobUrl(res.did, res.profile?.avatar),
+          bannerUrl: profileBlobUrl(res.did, res.profile?.banner),
+          ...(crawl ? { crawl } : {}),
+        });
+      }
+      if (path === '/api/admin/pds/profile/image' && request.method === 'POST') {
+        const slot = url.searchParams.get('slot') || '';
+        if (slot !== 'avatar' && slot !== 'banner') {
+          return jsonRes({ ok: false, error: 'Query ?slot=avatar or ?slot=banner is required' }, 400);
+        }
+        const mime = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!PROFILE_ALLOWED_MIMES.includes(mime)) {
+          return jsonRes({ ok: false, error: 'Content-Type must be image/jpeg or image/png' }, 400);
+        }
+        const declared = Number(request.headers.get('content-length') || 0);
+        if (declared > PROFILE_MAX_IMAGE_BYTES) {
+          return jsonRes({ ok: false, error: `BlobTooLarge: max ${PROFILE_MAX_IMAGE_BYTES} bytes` }, 400);
+        }
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (!bytes.length) return jsonRes({ ok: false, error: 'InvalidRecord: empty image body' }, 400);
+        if (bytes.length > PROFILE_MAX_IMAGE_BYTES) {
+          return jsonRes({ ok: false, error: `BlobTooLarge: max ${PROFILE_MAX_IMAGE_BYTES} bytes` }, 400);
+        }
+        const res = await stub.updateProfile(origin, { [slot]: { mimeType: mime, bytes } });
+        const crawl = await bestEffortPdsCrawl(stub, origin);
+        return jsonRes({
+          ok: true,
+          slot,
+          ...res,
+          blob: res.profile?.[slot] || null,
+          avatarUrl: profileBlobUrl(res.did, res.profile?.avatar),
+          bannerUrl: profileBlobUrl(res.did, res.profile?.banner),
+          crawl,
+        });
       }
     } catch (err) {
       const message = String(err?.message || err);

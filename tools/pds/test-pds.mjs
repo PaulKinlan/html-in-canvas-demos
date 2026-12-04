@@ -317,7 +317,7 @@ async function runTests() {
   // One PDS shared by most tests (like production: a single "primary" object).
   const H = await makePds({ SITE_ORIGIN: SITE });
   const pds = H.pds;
-  const env = (extra = {}) => ({ REPORTS: DB, ASSETS: makeAssets(REAL_DIGEST), SITE_ORIGIN: SITE, ATPROTO_PDS: H.binding, ADMIN_TOKEN: ADMIN, ...extra });
+  const env = (extra = {}) => ({ REPORTS: DB, ASSETS: makeAssets(REAL_DIGEST), SITE_ORIGIN: SITE, ATPROTO_PDS: H.binding, ADMIN_TOKEN: ADMIN, BLUESKY_MIN_GAP_HOURS: '0', ...extra });
   const get = async (p, e = env(), init = {}) => {
     const res = await quiet(() => worker.fetch(new Request(`${SITE}${p}`, init), e, { waitUntil() {} }));
     return res;
@@ -857,7 +857,7 @@ async function runTests() {
     assert.equal(data.selfHosted.active, true);
     assert.ok(data.selfHosted.recordsCount > 1);
     const html = await (await admin('/admin/')).text();
-    for (const needle of ['Self-hosted ATProto micro-PDS (Active)', '@html-in-canvas.page', 'did:web:html-in-canvas.page', 'btn-pds-crawl', 'requestCrawl', 'pds-display-name', 'pds-description', 'btn-pds-profile', '/.well-known/did.json', 'com.atproto.repo.describeRepo', 'com.atproto.sync.listRepos', 'Advanced: publish to an external ATProto account instead', 'Connect via ATProto OAuth', 'btn-bsky-seed', 'btn-bsky-dry', 'btn-bsky-next']) {
+    for (const needle of ['Self-hosted ATProto micro-PDS (Active)', '@html-in-canvas.page', 'did:web:html-in-canvas.page', 'btn-pds-crawl', 'requestCrawl', 'pds-display-name', 'pds-description', 'btn-pds-profile', 'pds-profile-card', 'btn-pds-apply-defaults', 'btn-pds-avatar-upload', 'btn-pds-banner-upload', '/.well-known/did.json', 'com.atproto.repo.describeRepo', 'com.atproto.sync.listRepos', 'Advanced: publish to an external ATProto account instead', 'Connect via ATProto OAuth', 'btn-bsky-seed', 'btn-bsky-dry', 'btn-bsky-next']) {
       assert.ok(html.includes(needle), `dashboard has ${needle}`);
     }
     assert.ok(!/not configured/i.test(html), 'no "Not configured" warning');
@@ -905,7 +905,7 @@ async function runTests() {
     res = await admin('/api/admin/pds/profile', { method: 'POST', body: '{}' });
     assert.equal(res.status, 400);
     // Auth required.
-    for (const [p, method] of [['/api/admin/pds', 'GET'], ['/api/admin/pds/crawl', 'POST'], ['/api/admin/pds/profile', 'POST']]) {
+    for (const [p, method] of [['/api/admin/pds', 'GET'], ['/api/admin/pds/crawl', 'POST'], ['/api/admin/pds/profile', 'POST'], ['/api/admin/pds/profile/image?slot=avatar', 'POST']]) {
       const r = await quiet(() => worker.fetch(new Request(`${SITE}${p}`, { method, body: method === 'POST' ? '{}' : undefined }), env(), {}));
       assert.equal(r.status, 401, `${p} requires admin auth`);
     }
@@ -913,6 +913,98 @@ async function runTests() {
     data = await (await admin('/api/admin/bluesky', {}, env({ BLUESKY_PUBLISHER_MODE: 'external', BLUESKY_HANDLE: 'paul.example', BLUESKY_APP_PASSWORD: 'a-b-c-d' }))).json();
     assert.equal(data.mode, 'app-password');
     assert.equal(data.selfHosted.active, false);
+  });
+
+  await test('profile studio: apply site artwork (avatar + banner blobs) & bio, custom upload, validation & clear', async () => {
+    const crawlCalls = [];
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url) === 'https://bsky.network/xrpc/com.atproto.sync.requestCrawl') {
+        crawlCalls.push(JSON.parse(init.body));
+        return Response.json({});
+      }
+      throw new Error(`network not allowed: ${url}`);
+    };
+    const diskAvatar = new Uint8Array(readFileSync(path.join(PUBLIC, 'shared/atproto-avatar.jpg')));
+    const diskBanner = new Uint8Array(readFileSync(path.join(PUBLIC, 'shared/atproto-banner.jpg')));
+    assert.ok(diskAvatar.length > 0 && diskAvatar.length < 1_000_000);
+    assert.ok(diskBanner.length > 0 && diskBanner.length < 1_000_000);
+
+    const before = await pds.getIdentity(SITE);
+    let res = await admin('/api/admin/pds/profile', { method: 'POST', body: JSON.stringify({ applyDefaults: true }) });
+    let data = await res.json();
+    seenBodies.push(JSON.stringify(data));
+    assert.equal(res.status, 200, JSON.stringify(data));
+    assert.equal(data.profile.displayName, 'HTML-in-canvas');
+    assert.ok(data.profile.description.includes('290+'));
+    assert.equal(data.profile.avatar.$type, 'blob');
+    assert.equal(data.profile.avatar.mimeType, 'image/jpeg');
+    assert.equal(data.profile.banner.$type, 'blob');
+    assert.equal(data.profile.banner.mimeType, 'image/jpeg');
+    assert.ok(data.avatarUrl.includes(data.profile.avatar.ref.$link));
+    assert.ok(data.bannerUrl.includes(data.profile.banner.ref.$link));
+    assert.equal(crawlCalls.length, 1);
+
+    // Fetch committed blobs back over XRPC sync.getBlob and check exact bytes + DAG-CBOR CID links in firehose.
+    const gotAv = await getBytes(`/xrpc/com.atproto.sync.getBlob?did=${DID}&cid=${data.profile.avatar.ref.$link}`);
+    assert.equal(gotAv.res.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(gotAv.bytes, diskAvatar);
+    const gotBn = await getBytes(`/xrpc/com.atproto.sync.getBlob?did=${DID}&cid=${data.profile.banner.ref.$link}`);
+    assert.deepEqual(gotBn.bytes, diskBanner);
+
+    const last = frameOf(new Uint8Array(H.sql.exec('SELECT frame FROM firehose_events ORDER BY seq DESC LIMIT 1').toArray()[0].frame)).body;
+    await verifyCommitFrame(last, Cid.fromString(before.dataCid), before.publicKeyMultibase);
+    const recBlock = decodeDagCborExact(decodeCar(last.blocks).blocks.get(data.results[0].cid));
+    assert.ok(recBlock.avatar.ref instanceof Cid && recBlock.banner.ref instanceof Cid, 'avatar and banner refs are DAG-CBOR CID links');
+
+    // Custom upload replaces only avatar, preserving banner and text.
+    const customPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    res = await quiet(() =>
+      worker.fetch(
+        new Request(`${SITE}/api/admin/pds/profile/image?slot=avatar`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${ADMIN}`, 'content-type': 'image/png' },
+          body: customPng,
+        }),
+        env(),
+        { waitUntil() {} },
+      ),
+    );
+    data = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(data));
+    assert.equal(data.profile.avatar.mimeType, 'image/png');
+    assert.equal(data.profile.banner.ref.$link, recBlock.banner.ref.toString(), 'banner preserved');
+    assert.equal(data.profile.displayName, 'HTML-in-canvas');
+
+    // Validation failures on image upload.
+    for (const [label, q, ct, body] of [
+      ['bad slot', 'slot=logo', 'image/jpeg', new Uint8Array([1, 2, 3])],
+      ['bad mime', 'slot=avatar', 'image/svg+xml', new Uint8Array([1, 2, 3])],
+      ['empty body', 'slot=avatar', 'image/jpeg', new Uint8Array(0)],
+      ['too big', 'slot=banner', 'image/jpeg', new Uint8Array(1_000_001)],
+    ]) {
+      const bad = await quiet(() =>
+        worker.fetch(
+          new Request(`${SITE}/api/admin/pds/profile/image?${q}`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${ADMIN}`, 'content-type': ct },
+            body,
+          }),
+          env(),
+          { waitUntil() {} },
+        ),
+      );
+      assert.equal(bad.status, 400, label);
+    }
+
+    // Clear avatar & banner removes them while keeping bio intact.
+    res = await admin('/api/admin/pds/profile', { method: 'POST', body: JSON.stringify({ clearAvatar: true, clearBanner: true }) });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.profile.avatar, undefined);
+    assert.equal(data.profile.banner, undefined);
+    assert.equal(data.avatarUrl, null);
+    assert.equal(data.bannerUrl, null);
+    assert.equal(data.profile.displayName, 'HTML-in-canvas');
   });
 
   await test('private signing key is never exposed (RPC, HTTP, admin API, firehose, CARs)', async () => {

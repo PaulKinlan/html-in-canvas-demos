@@ -149,12 +149,14 @@ function envFor(digest = REAL_DIGEST, extra = {}) {
     BLUESKY_HANDLE: 'html-in-canvas.page',
     BLUESKY_APP_PASSWORD: 'abcd-efgh-ijkl-mnop',
     BLUESKY_PDS: `${PDS}/`,
+    BLUESKY_MIN_GAP_HOURS: '0',
     ...extra,
   };
 }
 async function resetLedger() {
   await quiet(() => bsky.seedBlueskyBaseline({ REPORTS: DB, ASSETS: makeAssets({ pages: [] }) })); // ensures schema
   DB.sqlite.exec('DELETE FROM bluesky_posts');
+  DB.sqlite.prepare("DELETE FROM app_secrets WHERE key = 'bluesky_cadence'").run();
 }
 const rows = () => DB.sqlite.prepare('SELECT * FROM bluesky_posts ORDER BY href').all().map((r) => ({ ...r }));
 const row = (href) => {
@@ -479,18 +481,22 @@ await test('createRecord network failure/timeout (no HTTP status): row stays pos
   assert.equal(row('/zz-http/').status, 'failed');
 });
 
-await test('cron honours BLUESKY_MAX_PER_RUN (default 3), oldest added first', async () => {
+await test('cron honours BLUESKY_MAX_PER_RUN (default 1), oldest added first', async () => {
   await resetLedger();
   await quiet(() => bsky.seedBlueskyBaseline(envFor()));
   const extra = [5, 1, 4, 2, 3].map((i) => ({ href: `/cap-${i}/`, title: `Cap ${i}`, added: `2026-12-1${i}`, blurb: `Cap demo ${i}.` }));
   const calls = mockPds();
   const env = envFor(withNewDemos(...extra));
   const res = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
-  assert.deepEqual(res.posted.map((p) => p.href), ['/cap-1/', '/cap-2/', '/cap-3/']);
+  assert.deepEqual(res.posted.map((p) => p.href), ['/cap-1/']);
   assert.equal(calls.createSession.length, 1, 'one session per run');
-  assert.equal(calls.createRecord.length, 3);
-  const res2 = await quiet(() => bsky.runBlueskyPublish(envFor(withNewDemos(...extra), { BLUESKY_MAX_PER_RUN: '1' }), { trigger: 'cron' }));
-  assert.deepEqual(res2.posted.map((p) => p.href), ['/cap-4/']);
+  assert.equal(calls.createRecord.length, 1);
+  const res2 = await quiet(() => bsky.runBlueskyPublish(envFor(withNewDemos(...extra), { BLUESKY_MAX_PER_RUN: '3' }), { trigger: 'cron' }));
+  assert.deepEqual(res2.posted.map((p) => p.href), ['/cap-2/', '/cap-3/', '/cap-4/']);
+  assert.equal(calls.createSession.length, 2, 'one session per batch');
+  assert.equal(calls.createRecord.length, 4);
+  const res3 = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.deepEqual(res3.posted.map((p) => p.href), ['/cap-5/']);
 });
 
 await test('dryRun returns exact text, graphemes, byte facets and embed without touching ATProto or D1', async () => {
@@ -502,7 +508,9 @@ await test('dryRun returns exact text, graphemes, byte facets and embed without 
   const bulk = await bsky.runBlueskyPublish(env, { trigger: 'cron', dryRun: true });
   assert.equal(bulk.dryRun, true);
   assert.equal(bulk.pendingCount, 2);
-  assert.deepEqual(bulk.previews.map((p) => p.href), ['/momotaro/', '/zz-new-b/']);
+  assert.deepEqual(bulk.previews.map((p) => p.href), ['/momotaro/']);
+  const bulk2 = await bsky.runBlueskyPublish(env, { trigger: 'cron', dryRun: true, limit: 2 });
+  assert.deepEqual(bulk2.previews.map((p) => p.href), ['/momotaro/', '/zz-new-b/']);
   const p = bulk.previews[0];
   assert.equal(p.text, bsky.composePost(NEW_A, env).text);
   assert.ok(p.graphemes <= 300);
@@ -548,7 +556,7 @@ await test('unconfigured credentials skip gracefully', async () => {
   assert.equal(net.length, 0);
 });
 
-await test('scheduled(): digest only on "0 9 * * 1", Bluesky on "15 */2 * * *"', async () => {
+await test('scheduled(): digest only on "0 9 * * 1", Bluesky on "15 10,18 * * *"', async () => {
   await resetLedger();
   noNetwork();
   const run = async (cron) => {
@@ -559,11 +567,11 @@ await test('scheduled(): digest only on "0 9 * * 1", Bluesky on "15 */2 * * *"',
     });
     return waits.length;
   };
-  assert.equal(await run('15 */2 * * *'), 1, 'bluesky cron schedules only the publisher');
+  assert.equal(await run('15 10,18 * * *'), 1, 'bluesky cron schedules only the publisher');
   assert.equal(await run('0 9 * * 1'), 1, 'weekly cron schedules only the digest');
   assert.equal(await run(undefined), 2, 'no cron string runs both');
   const cfg = readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8');
-  assert.match(cfg, /"crons": \["0 9 \* \* 1", "15 \*\/2 \* \* \*"\]/);
+  assert.match(cfg, /"crons": \["0 9 \* \* 1", "15 10,18 \* \* \*"\]/);
   assert.match(cfg, /"triggers": \{ "crons": \[\] \}/, 'remote env keeps no crons');
 });
 
@@ -1282,7 +1290,7 @@ await test('admin dashboard renders the ATProto panel (connect, disconnect, doma
   noNetwork();
   const env = { ...envFor(), ADMIN_TOKEN: ADMIN };
   const html = await (await adminCall(env, '/admin/')).text();
-  for (const needle of ['id="atproto"', 'Connect via ATProto OAuth', 'e.g. paul.kinlan.me or https://bsky.social', 'btn-atp-disconnect', 'atp-did-input', 'btn-atp-did-prefill', '/.well-known/atproto-did', 'btn-bsky-seed', 'btn-bsky-dry', 'bsky-pending-body', 'bsky-history-body', 'btn-bsky-href-post']) {
+  for (const needle of ['id="atproto"', 'Connect via ATProto OAuth', 'e.g. paul.kinlan.me or https://bsky.social', 'btn-atp-disconnect', 'atp-did-input', 'btn-atp-did-prefill', '/.well-known/atproto-did', 'btn-bsky-seed', 'btn-bsky-dry', 'bsky-pending-body', 'bsky-history-body', 'btn-bsky-href-post', 'bsky-cadence', 'bsky-max-per-run', 'bsky-min-gap', 'bsky-paused', 'btn-bsky-cadence-save', 'bsky-backfill', 'bsky-queue-strategy', 'bsky-queue-group', 'btn-bsky-q-10', 'btn-bsky-q-25', 'btn-bsky-q-all', 'btn-bsky-q-shuffle', 'btn-bsky-q-clear', 'btn-bsky-href-queue']) {
     assert.ok(html.includes(needle), `dashboard has ${needle}`);
   }
   const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
@@ -1356,6 +1364,157 @@ await test("self-hosted PDS is the default publisher when ATPROTO_PDS is bound: 
   const ident = await H.pds.getIdentity(SITE);
   assert.equal(ident.postsCount, 1);
   assert.ok(!JSON.stringify(ident).includes('"d"'), 'identity never exposes the private key');
+});
+
+await test('backfill queue: enqueue seeded demos (newest/oldest/random/group/all), shuffle, dequeue & priority order', async () => {
+  await resetLedger();
+  const calls = mockPds();
+  const digest = {
+    generatedAt: '2026-12-04',
+    pages: [
+      { href: '/a-old/', title: 'A Old', added: '2026-10-01', group: '3d', groupTitle: '3D & XR', blurb: 'Old 3D.' },
+      { href: '/b-mid/', title: 'B Mid', added: '2026-11-01', group: 'motion', groupTitle: 'Motion', blurb: 'Mid motion.' },
+      { href: '/c-new/', title: 'C New', added: '2026-12-01', group: '3d', groupTitle: '3D & XR', blurb: 'New 3D.' },
+      { href: '/d-latest/', title: 'D Latest', added: '2026-12-04', group: 'forms', groupTitle: 'Forms', blurb: 'Latest forms.' },
+    ],
+    elsewhere: [],
+  };
+  const env = { ...envFor(digest), ADMIN_TOKEN: ADMIN };
+
+  // Empty ledger: enqueueing seeds the baseline first and queues only the requested count.
+  const qRes = await quiet(() => bsky.enqueueBlueskyDemos(env, { count: 2, strategy: 'newest' }));
+  assert.equal(qRes.ok, true, JSON.stringify(qRes));
+  assert.equal(qRes.queuedCount, 2);
+  assert.deepEqual(qRes.hrefs, ['/d-latest/', '/c-new/']);
+  assert.equal(qRes.remainingSeeded, 2);
+  assert.equal(row('/a-old/').status, 'seeded');
+  assert.equal(row('/b-mid/').status, 'seeded');
+  assert.deepEqual(
+    (await bsky.pendingDemos(env, digest)).map((p) => p.page.href),
+    ['/d-latest/', '/c-new/'],
+    'newest strategy preserves enqueue FIFO order in pending queue',
+  );
+
+  // Brand-new unrecorded demo takes priority ahead of queued backfill items.
+  const withBrandNew = { ...digest, pages: [...digest.pages, NEW_A] };
+  assert.deepEqual(
+    (await bsky.pendingDemos(env, withBrandNew)).map((p) => p.page.href),
+    ['/momotaro/', '/d-latest/', '/c-new/'],
+  );
+
+  // Group filter queues only matching seeded demos.
+  const gRes = await quiet(() => bsky.enqueueBlueskyDemos(env, { count: 'all', group: '3d', strategy: 'oldest' }));
+  assert.equal(gRes.queuedCount, 1);
+  assert.deepEqual(gRes.hrefs, ['/a-old/']);
+  assert.equal(row('/b-mid/').status, 'seeded');
+
+  // Shuffle keeps the same queued set and never touches seeded/posted rows.
+  const shuf = await quiet(() => bsky.shuffleBlueskyQueue(env));
+  assert.equal(shuf.ok, true);
+  assert.equal(shuf.shuffledCount, 3);
+  assert.equal(rows().filter((r) => r.status === 'queued').length, 3);
+  assert.equal(row('/b-mid/').status, 'seeded');
+
+  // Admin queue API: auth check, single dequeue, clear, single enqueue, errors.
+  const unauth = await worker.fetch(new Request(`${SITE}/api/admin/bluesky/queue`, { method: 'POST', body: '{}' }), env, {});
+  assert.equal(unauth.status, 401);
+
+  let r = await adminCall(env, '/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify({ action: 'dequeue', href: '/a-old/' }) });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).dequeuedCount, 1);
+  assert.equal(row('/a-old/').status, 'seeded');
+
+  r = await adminCall(env, '/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify({ action: 'clear' }) });
+  assert.equal((await r.json()).dequeuedCount, 2);
+  assert.equal((await bsky.pendingDemos(env, digest)).length, 0);
+
+  // Enqueue oldest 1, publish once via cron -> leaves other 3 seeded demos untouched.
+  r = await adminCall(env, '/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify({ action: 'enqueue', count: 1, strategy: 'oldest' }) });
+  assert.deepEqual((await r.json()).hrefs, ['/a-old/']);
+  const pub = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.deepEqual(pub.posted.map((p) => p.href), ['/a-old/']);
+  assert.equal(row('/a-old/').status, 'posted');
+  assert.equal(rows().filter((x) => x.status === 'seeded').length, 3);
+  assert.equal(calls.createRecord.length, 1);
+
+  // Already-posted -> 409; unknown -> 404; random enqueue remaining 3 seeded -> 3 queued.
+  r = await adminCall(env, '/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify({ action: 'enqueue', href: '/a-old/' }) });
+  assert.equal(r.status, 409);
+  r = await adminCall(env, '/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify({ action: 'enqueue', href: '/nope/' }) });
+  assert.equal(r.status, 404);
+  r = await adminCall(env, '/api/admin/bluesky/queue', { method: 'POST', body: JSON.stringify({ action: 'enqueue', count: 10, strategy: 'random' }) });
+  assert.equal((await r.json()).queuedCount, 3);
+});
+
+await test('cadence pacing: default 2/day (1/slot, 6h minGap), cooldown skip, pause & admin API', async () => {
+  await resetLedger();
+  const calls = mockPds();
+  // Real defaults: omit BLUESKY_MIN_GAP_HOURS override from envFor.
+  const env = { ...envFor(REAL_DIGEST, { BLUESKY_MIN_GAP_HOURS: undefined }), ADMIN_TOKEN: ADMIN };
+  const def = await bsky.getBlueskyCadence(env);
+  assert.deepEqual([def.paused, def.maxPerRun, def.minGapHours, def.postsPerDay], [false, 1, 6, 2]);
+
+  await quiet(() => bsky.seedBlueskyBaseline(env));
+  await quiet(() => bsky.enqueueBlueskyDemos(env, { count: 3, strategy: 'newest' }));
+
+  // First cron run posts 1 queued item.
+  const first = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(first.posted.length, 1);
+
+  // Immediate second cron run skips cleanly for cooldown with zero network calls.
+  const cool = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(cool.ok, true);
+  assert.equal(cool.skipped, 'cadence_cooldown');
+  assert.ok(cool.nextEligibleAt > Date.now());
+  assert.equal(calls.createRecord.length, 1);
+
+  // Once minGapHours has elapsed, next cron run posts the 2nd item.
+  DB.sqlite.prepare("UPDATE bluesky_posts SET posted_at = ? WHERE status = 'posted'").run(Date.now() - 6 * 3600_000 - 1000);
+  const second = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(second.posted.length, 1);
+  assert.equal(calls.createRecord.length, 2);
+
+  // Pausing via admin API blocks cron but allows manual publish.
+  const unauth = await worker.fetch(new Request(`${SITE}/api/admin/bluesky/cadence`, { method: 'POST', body: '{}' }), env, {});
+  assert.equal(unauth.status, 401);
+  const bad = await adminCall(env, '/api/admin/bluesky/cadence', { method: 'POST', body: JSON.stringify({ maxPerRun: 99 }) });
+  assert.equal(bad.status, 400);
+
+  let cadRes = await adminCall(env, '/api/admin/bluesky/cadence', {
+    method: 'POST',
+    body: JSON.stringify({ paused: true, maxPerRun: 2, minGapHours: 20 }),
+  });
+  assert.equal(cadRes.status, 200);
+  const cadData = (await cadRes.json()).cadence;
+  assert.deepEqual([cadData.paused, cadData.maxPerRun, cadData.minGapHours, cadData.postsPerDay], [true, 2, 20, 2]);
+
+  const pausedCron = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(pausedCron.skipped, 'paused');
+  assert.equal(calls.createRecord.length, 2);
+
+  // Manual publish works even while cron cadence is paused.
+  const manual = await adminCall(env, '/api/admin/bluesky/publish', { method: 'POST', body: JSON.stringify({ limit: 1 }) });
+  assert.equal(manual.status, 200);
+  assert.equal((await manual.json()).posted.length, 1);
+  assert.equal(calls.createRecord.length, 3);
+
+  // Slot predictor checks: 09:00Z + recent post at 08:00Z with 6h gap skips 10:15Z -> picks 18:15Z.
+  const slot1 = bsky.nextBlueskySlotAt({
+    now: Date.UTC(2026, 11, 5, 9, 0, 0),
+    lastPostedAt: Date.UTC(2026, 11, 5, 8, 0, 0),
+    minGapHours: 6,
+    paused: false,
+    pendingCount: 5,
+  });
+  assert.equal(slot1, Date.UTC(2026, 11, 5, 18, 15, 0));
+  assert.equal(bsky.estimatedPostsPerDay(1, 20), 1);
+
+  // Status endpoint exposes counts.queued, cadence, groups.
+  const st = await (await adminCall(env, '/api/admin/bluesky')).json();
+  assert.equal(st.cadence.paused, true);
+  assert.ok(Array.isArray(st.groups) && st.groups.length > 0);
+  assert.equal(typeof st.counts.queued, 'number');
 });
 
 const failed = results.filter((r) => !r.ok);

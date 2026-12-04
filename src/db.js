@@ -83,8 +83,8 @@ const SCHEMA = [
      created_at INTEGER NOT NULL
    )`,
   // Bluesky auto-publishing ledger (src/bluesky.js). One row per demo href.
-  // status: 'seeded' (baseline, never auto-posted) | 'posting' (claimed, in flight)
-  //       | 'posted' | 'failed' (retryable).
+  // status: 'seeded' (baseline, never auto-posted) | 'queued' (backfill queue, auto-posted on cadence)
+  //       | 'posting' (claimed, in flight) | 'posted' | 'failed' (retryable).
   `CREATE TABLE IF NOT EXISTS bluesky_posts (
      href TEXT PRIMARY KEY,
      title TEXT NOT NULL,
