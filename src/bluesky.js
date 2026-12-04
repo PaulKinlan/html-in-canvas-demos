@@ -3,17 +3,23 @@
 // ledger (bluesky_posts) that seeds a baseline on first run and atomically claims
 // each demo before any external call so overlapping cron/admin runs never double-post.
 //
-// Auth, in order:
-//  1. ATProto OAuth 2.1 session connected from /admin/ (src/atproto-oauth.js; DPoP-bound tokens in
-//     D1 atproto_sessions, refreshed automatically, posts go straight to the account's own PDS).
-//  2. Fallback App Password secrets (npx wrangler secret put ...): BLUESKY_HANDLE, BLUESKY_APP_PASSWORD.
-//     When BLUESKY_PDS is unset the handle is resolved (DNS/HTTPS -> DID doc) to find its real PDS.
-// Optional vars: BLUESKY_PDS, BLUESKY_MAX_PER_RUN (default 3),
+// Publisher modes, in order:
+//  1. External account, when an ATProto OAuth session is connected from /admin/ or
+//     BLUESKY_PUBLISHER_MODE="external":
+//     a. ATProto OAuth 2.1 session (src/atproto-oauth.js; DPoP-bound tokens in D1 atproto_sessions,
+//        refreshed automatically, posts go straight to the account's own PDS).
+//     b. Fallback App Password secrets (npx wrangler secret put ...): BLUESKY_HANDLE, BLUESKY_APP_PASSWORD.
+//        When BLUESKY_PDS is unset the handle is resolved (DNS/HTTPS -> DID doc) to find its real PDS.
+//  2. Otherwise (the default): 'self-hosted-pds', the site's own did:web micro-PDS in the ATPROTO_PDS
+//     Durable Object (src/pds-do.js). Blobs + records are committed straight into its signed repo and
+//     the relay is asked to crawl when nobody is subscribed to the firehose yet.
+// Optional vars: BLUESKY_PUBLISHER_MODE, BLUESKY_PDS, BLUESKY_MAX_PER_RUN (default 3),
 // BLUESKY_MAX_ATTEMPTS (default 5; cron stops retrying a failed demo after this many).
 
 import { ensureMailSchema } from './db.js';
 import { loadManifest, mailConfig } from './digest.js';
 import { getActiveOAuthSession, getAtprotoStatus, openOAuthClient, resolveIdentity } from './atproto-oauth.js';
+import { nextTid } from './atproto-cbor.js';
 
 export const BLUESKY_CRON = '15 */2 * * *';
 export const MAX_GRAPHEMES = 300;
@@ -214,7 +220,22 @@ export function blueskyConfig(env = {}) {
   };
 }
 
-/** 'oauth' when an ATProto OAuth session is connected, else 'app-password' when secrets are set, else ''. */
+export const SELF_HOSTED = 'self-hosted-pds';
+export const PDS_OBJECT_NAME = 'primary';
+
+export function wantsExternal(env = {}) {
+  return String(env.BLUESKY_PUBLISHER_MODE || '').trim().toLowerCase() === 'external';
+}
+
+/** The self-hosted micro-PDS stub (src/pds-do.js), or null when ATPROTO_PDS is not bound. */
+export function pdsStub(env = {}) {
+  return env.ATPROTO_PDS?.getByName ? env.ATPROTO_PDS.getByName(PDS_OBJECT_NAME) : null;
+}
+
+/**
+ * 'oauth' when an ATProto OAuth session is connected; else 'self-hosted-pds' when the ATPROTO_PDS
+ * binding exists (unless BLUESKY_PUBLISHER_MODE="external"); else 'app-password' when secrets are set; else ''.
+ */
 export async function authMode(env) {
   if (env.REPORTS) {
     try {
@@ -223,7 +244,17 @@ export async function authMode(env) {
       log('oauth-session-read-error', { error: String(err?.message || err) });
     }
   }
+  if (!wantsExternal(env) && pdsStub(env)) return SELF_HOSTED;
   return blueskyConfig(env).configured ? 'app-password' : '';
+}
+
+/** Session-shaped client for the self-hosted PDS (RPC into the Durable Object, no HTTP). */
+export async function openSelfHostedSession(env) {
+  const stub = pdsStub(env);
+  if (!stub) throw new Error('ATPROTO_PDS Durable Object binding is missing');
+  const origin = mailConfig(env).siteOrigin;
+  const ident = await stub.getIdentity(origin);
+  return { mode: SELF_HOSTED, did: ident.did, handle: ident.handle, pds: ident.pdsUrl, origin, stub };
 }
 
 /** App Password PDS: explicit BLUESKY_PDS, else the PDS from the handle's DID doc, else bsky.social. */
@@ -276,8 +307,9 @@ export async function createSession(env) {
   };
 }
 
-/** Auth resolution: connected ATProto OAuth session first, then the App Password fallback. */
-export async function openSession(env) {
+/** Auth resolution: connected ATProto OAuth session first, then the self-hosted PDS, then the App Password fallback. */
+export async function openSession(env, mode) {
+  if (mode === SELF_HOSTED) return openSelfHostedSession(env);
   if (env.REPORTS) {
     const client = await openOAuthClient(env, env.REPORTS);
     if (client) return client;
@@ -337,10 +369,49 @@ export function webUrlFor(session, atUri) {
   return `https://bsky.app/profile/${session.handle || session.did}/post/${rkey}`;
 }
 
+/** Self-hosted: commit the post straight into the micro-PDS repo; resolves ambiguous RPC failures by rkey. */
+async function createSelfHostedPost(session, record, state) {
+  const rkey = nextTid();
+  const collection = 'app.bsky.feed.post';
+  state.recordAttempted = true;
+  try {
+    const res = await session.stub.commitOps(session.origin, [{ action: 'create', collection, rkey, record }]);
+    const r = res?.results?.[0];
+    if (!r?.uri) throw new Error('commitOps returned no uri');
+    return { uri: r.uri, cid: r.cid || null };
+  } catch (err) {
+    // The commit is atomic inside the Durable Object: look the rkey up to learn whether it landed.
+    let found = null;
+    try {
+      found = await session.stub.getRecordInfo(session.origin, collection, rkey);
+    } catch {
+      throw err; // still ambiguous (no status): the caller marks it stuck, never auto-retried
+    }
+    if (found?.uri) return { uri: found.uri, cid: found.cid || null };
+    const definite = new Error(`self-hosted PDS commit failed: ${String(err?.message || err)}`.slice(0, 400));
+    definite.status = 500;
+    throw definite;
+  }
+}
+
 async function publishOne(env, session, page, state = {}) {
   const composed = composePost(page, env);
   const external = { ...composed.embed.external };
   const thumb = await loadThumb(env, composed.href);
+  if (session.mode === SELF_HOSTED) {
+    if (thumb.ok) external.thumb = await session.stub.putBlob(session.origin, 'image/jpeg', thumb.bytes);
+    const record = {
+      $type: 'app.bsky.feed.post',
+      text: composed.text,
+      facets: composed.facets,
+      createdAt: new Date().toISOString(),
+      langs: ['en'],
+      embed: { $type: 'app.bsky.embed.external', external },
+    };
+    const { uri, cid } = await createSelfHostedPost(session, record, state);
+    state.recordCreated = true;
+    return { composed, uri, cid, webUrl: webUrlFor(session, uri), thumbPath: thumb.ok ? thumb.path : null };
+  }
   if (thumb.ok) external.thumb = await uploadBlob(session, thumb.bytes);
   const record = {
     $type: 'app.bsky.feed.post',
@@ -530,7 +601,7 @@ export async function runBlueskyPublish(env, options = {}) {
     // Never let a manual post on an empty ledger disable the baseline guard for later cron runs.
     if (rowCount === 0) await seedBlueskyBaseline(env, manifest);
     const allowed = force ? ['seeded', 'failed', 'posted', 'posting'] : ['seeded', 'failed'];
-    const outcome = await claimAndPublish(env, [{ page }], 1, allowed);
+    const outcome = await claimAndPublish(env, [{ page }], 1, allowed, mode);
     return { ok: outcome.failed.length === 0 && outcome.stuck.length === 0 && outcome.posted.length === 1, trigger, ...outcome };
   }
 
@@ -552,11 +623,11 @@ export async function runBlueskyPublish(env, options = {}) {
   }
   if (!candidates.length) return { ok: true, trigger, action: 'nothing_pending', posted: [], failed: [], stuck: [] };
 
-  const outcome = await claimAndPublish(env, candidates, limit, ['failed']);
+  const outcome = await claimAndPublish(env, candidates, limit, ['failed'], mode);
   return { ok: outcome.failed.length === 0 && outcome.stuck.length === 0, trigger, action: 'published', pendingCount: candidates.length, ...outcome };
 }
 
-async function claimAndPublish(env, candidates, limit, allowed) {
+async function claimAndPublish(env, candidates, limit, allowed, mode) {
   const db = env.REPORTS;
   const posted = [];
   const failed = [];
@@ -573,7 +644,7 @@ async function claimAndPublish(env, candidates, limit, allowed) {
     const state = { recordAttempted: false, recordCreated: false };
     let result = null;
     try {
-      session ??= await openSession(env);
+      session ??= await openSession(env, mode);
       result = await publishOne(env, session, page, state);
     } catch (err) {
       const message = String(err?.message || err);
@@ -615,7 +686,21 @@ async function claimAndPublish(env, candidates, limit, allowed) {
     log('posted', { href: page.href, atUri: result.uri });
   }
   const firstError = stuck[0]?.error || failed[0]?.error;
-  return { posted, failed, stuck, skipped, ...(firstError ? { error: firstError } : {}) };
+  const crawl = session?.mode === SELF_HOSTED && posted.length ? await maybeRequestCrawl(session) : null;
+  return { posted, failed, stuck, skipped, ...(crawl ? { crawl } : {}), ...(firstError ? { error: firstError } : {}) };
+}
+
+/** Best effort: when no relay is subscribed to the firehose, ask the relay to (re)crawl this PDS. */
+async function maybeRequestCrawl(session) {
+  try {
+    const ident = await session.stub.getIdentity(session.origin);
+    if (Number(ident?.connectedSubscribers || 0) > 0) return { requested: false, reason: 'relay-subscribed', connectedSubscribers: ident.connectedSubscribers };
+    const res = await session.stub.requestCrawl(session.origin);
+    return { requested: true, ok: Boolean(res?.ok), status: res?.status || null, error: res?.error || null };
+  } catch (err) {
+    log('request-crawl-error', { error: String(err?.message || err) });
+    return { requested: true, ok: false, error: String(err?.message || err) };
+  }
 }
 
 /** Admin dashboard payload. */
@@ -642,14 +727,27 @@ export async function getBlueskyStatus(env) {
   const baselineSeeded = (allRows.results || []).length > 0;
   const atproto = await getAtprotoStatus(env);
   const oauth = atproto.oauth;
-  const mode = oauth.connected ? 'oauth' : cfg.configured ? 'app-password' : '';
+  const stub = pdsStub(env);
+  let selfHosted = null;
+  if (stub) {
+    try {
+      selfHosted = { available: true, ...(await stub.getIdentity(mailConfig(env).siteOrigin)) };
+    } catch (err) {
+      selfHosted = { available: false, error: String(err?.message || err) };
+    }
+  }
+  const mode = oauth.connected ? 'oauth' : !wantsExternal(env) && selfHosted?.available ? SELF_HOSTED : cfg.configured ? 'app-password' : '';
+  selfHosted && (selfHosted.active = mode === SELF_HOSTED);
+  const labels = { oauth: 'ATProto OAuth (DPoP)', 'app-password': 'App Password', [SELF_HOSTED]: 'Self-hosted ATProto micro-PDS' };
   return {
     configured: Boolean(mode),
     mode,
-    modeLabel: mode === 'oauth' ? 'ATProto OAuth (DPoP)' : mode === 'app-password' ? 'App Password' : 'Unconfigured',
-    handle: oauth.connected ? oauth.handle : cfg.handle,
-    did: oauth.connected ? oauth.did : null,
-    pds: oauth.connected ? oauth.pdsUrl : cfg.pds || 'auto (resolved from BLUESKY_HANDLE)',
+    modeLabel: labels[mode] || 'Unconfigured',
+    handle: oauth.connected ? oauth.handle : mode === SELF_HOSTED ? selfHosted.handle : cfg.handle,
+    did: oauth.connected ? oauth.did : mode === SELF_HOSTED ? selfHosted.did : null,
+    pds: oauth.connected ? oauth.pdsUrl : mode === SELF_HOSTED ? selfHosted.pdsUrl : cfg.pds || 'auto (resolved from BLUESKY_HANDLE)',
+    publisherModeVar: env.BLUESKY_PUBLISHER_MODE || null,
+    selfHosted,
     oauth,
     appPassword: {
       configured: cfg.configured,

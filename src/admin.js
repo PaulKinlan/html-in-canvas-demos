@@ -22,7 +22,7 @@ import {
   sendEmailViaBinding,
   sendTestDigest,
 } from './digest.js';
-import { getBlueskyStatus, runBlueskyPublish, seedBlueskyBaseline } from './bluesky.js';
+import { getBlueskyStatus, pdsStub, runBlueskyPublish, seedBlueskyBaseline } from './bluesky.js';
 import { disconnectOAuth, finishOAuthCallback, getAtprotoStatus, getDomainDid, setDomainDid, startOAuthConnect } from './atproto-oauth.js';
 
 function renderAtprotoErrorPage(err) {
@@ -342,7 +342,38 @@ function renderAdminDashboard(identity, env) {
       <div class="row" id="bsky-status"><span class="badge">Loading…</span></div>
     </div>
     <p class="muted" id="bsky-meta" style="margin:0 0 12px"></p>
-    <div class="atp-box" id="atproto">
+    <div class="atp-box" id="pds">
+      <div class="row" style="justify-content:space-between">
+        <h3 id="pds-title">Self-hosted ATProto micro-PDS (Active)</h3>
+        <div class="row" id="pds-badges"><span class="badge posted">@${escHtml(new URL(cfg.siteOrigin).hostname)}</span> <span class="badge bsky">did:web:${escHtml(new URL(cfg.siteOrigin).hostname)}</span></div>
+      </div>
+      <p class="muted" style="margin:6px 0 8px">Posts are signed and stored in this site's own repo (a SQLite Durable Object) and streamed to the Bluesky relay over <code>com.atproto.sync.subscribeRepos</code>. Handle <code>@${escHtml(new URL(cfg.siteOrigin).hostname)}</code>, identity <code>did:web:${escHtml(new URL(cfg.siteOrigin).hostname)}</code>; no external account or password is needed.</p>
+      <p class="muted" id="pds-warning" style="margin:0 0 8px" hidden></p>
+      <div class="row" style="margin:0 0 6px;gap:10px;font-size:13px">
+        <a href="/.well-known/atproto-did" target="_blank" rel="noopener"><code>/.well-known/atproto-did</code></a>
+        <a href="/.well-known/did.json" target="_blank" rel="noopener"><code>/.well-known/did.json</code></a>
+        <a href="/xrpc/com.atproto.repo.describeRepo?repo=did:web:${escHtml(new URL(cfg.siteOrigin).hostname)}" target="_blank" rel="noopener"><code>describeRepo</code></a>
+        <a href="/xrpc/com.atproto.sync.listRepos" target="_blank" rel="noopener"><code>listRepos</code></a>
+        <a href="https://bsky.app/profile/${escHtml(new URL(cfg.siteOrigin).hostname)}" target="_blank" rel="noopener">bsky.app profile</a>
+      </div>
+      <dl class="kv" id="pds-details"><dt>Repo</dt><dd class="muted">Loading…</dd></dl>
+      <div class="row" style="margin-bottom:10px">
+        <button type="button" class="btn dark" id="btn-pds-crawl">Ping Bluesky Relay (<code>requestCrawl</code>)</button>
+        <span class="muted" id="pds-crawl-meta"></span>
+      </div>
+      <h3 style="margin-top:12px">Profile</h3>
+      <div class="row" style="margin:6px 0">
+        <input type="text" id="pds-display-name" maxlength="64" placeholder="Display name" autocomplete="off" style="flex:1;min-width:220px">
+      </div>
+      <div class="row" style="margin:6px 0">
+        <textarea id="pds-description" maxlength="256" rows="3" placeholder="Bio / description" style="flex:1;min-width:220px;font:inherit"></textarea>
+      </div>
+      <div class="row"><button type="button" class="btn accent" id="btn-pds-profile">Save profile</button></div>
+    </div>
+    <details class="atp-box" id="atp-advanced">
+    <summary><strong>Advanced: publish to an external ATProto account instead</strong></summary>
+    <p class="muted" style="margin:8px 0">Connecting an OAuth account (or setting <code>BLUESKY_PUBLISHER_MODE="external"</code> with App Password secrets) switches publishing away from the self-hosted PDS. Publishing a DID below overrides the self-hosted <code>did:web</code> at <code>/.well-known/atproto-did</code>.</p>
+    <div id="atproto">
       <div class="row" style="justify-content:space-between">
         <h3>ATProto account</h3>
         <div class="row" id="atp-mode"><span class="badge">Loading…</span></div>
@@ -368,6 +399,7 @@ function renderAdminDashboard(identity, env) {
         <button type="button" class="btn danger" id="btn-atp-did-clear">Clear</button>
       </div>
     </div>
+    </details>
     <div class="row" style="margin-bottom:12px">
       <button type="button" class="btn light" id="btn-bsky-seed">Seed baseline</button>
       <button type="button" class="btn light" id="btn-bsky-dry">Dry-run preview</button>
@@ -749,12 +781,85 @@ async function refreshAll() {
 
 let bskyPending = [];
 let atpState = null;
+let pdsProfileLoaded = false;
+
+function renderPds(data) {
+  const p = data.selfHosted;
+  if (!p) {
+    $('#pds-title').textContent = 'Self-hosted ATProto micro-PDS';
+    $('#pds-details').innerHTML = '<dt>Repo</dt><dd class="muted">The ATPROTO_PDS Durable Object binding is missing from this deployment.</dd>';
+    return;
+  }
+  if (!p.available) {
+    $('#pds-details').innerHTML = '<dt>Repo</dt><dd class="muted">' + esc(p.error || 'unavailable') + '</dd>';
+    return;
+  }
+  $('#pds-title').textContent = 'Self-hosted ATProto micro-PDS (' + (p.active ? 'Active' : 'Standby: an external account is publishing') + ')';
+  $('#pds-badges').innerHTML = '<span class="badge ' + (p.active ? 'posted' : 'seeded') + '">@' + esc(p.handle) + '</span> <span class="badge bsky">' + esc(p.did) + '</span>';
+  const d = data.domainDid || {};
+  const warn = $('#pds-warning');
+  warn.hidden = !(d.did && d.did !== p.did);
+  if (!warn.hidden) warn.innerHTML = 'Note: <code>/.well-known/atproto-did</code> currently serves the override <code>' + esc(d.did) + '</code>' + (d.source === 'env' ? ' (ATPROTO_DID var)' : '') + ', so <code>@' + esc(p.handle) + '</code> will not verify for the self-hosted repo until it is cleared (Advanced, below).';
+  const crawl = p.lastCrawlAt ? fmtDate(p.lastCrawlAt) + ' · ' + esc(p.lastCrawlStatus || '') + (p.lastCrawlError ? ' · ' + esc(p.lastCrawlError) : '') : 'never';
+  const rows = [
+    ['DID', '<code>' + esc(p.did) + '</code>'],
+    ['PDS', esc(p.pdsUrl)],
+    ['Signing key', '<code>' + esc(p.publicKeyMultibase) + '</code>'],
+    ['Rev', '<code>' + esc(p.rev) + '</code>'],
+    ['Commit', '<code>' + esc(p.commitCid) + '</code>'],
+    ['Records', esc(p.recordsCount) + ' (' + esc(p.postsCount || 0) + ' posts)'],
+    ['Blobs', esc(p.blobsCount)],
+    ['Firehose', 'seq ' + esc(p.firehoseSeq || 0) + ' · ' + esc(p.connectedSubscribers) + ' subscriber(s)'],
+    ['Last relay crawl', crawl],
+  ];
+  $('#pds-details').innerHTML = rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
+  if (!pdsProfileLoaded) {
+    pdsProfileLoaded = true;
+    api('/api/admin/pds').then((res) => {
+      const prof = res.profile || {};
+      if (!$('#pds-display-name').value) $('#pds-display-name').value = prof.displayName || '';
+      if (!$('#pds-description').value) $('#pds-description').value = prof.description || '';
+    }).catch(() => { pdsProfileLoaded = false; });
+  }
+}
+
+$('#btn-pds-crawl').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/pds/crawl', { method: 'POST', body: '{}' });
+    $('#pds-crawl-meta').textContent = (res.ok ? 'Relay accepted: ' : 'Relay said: ') + (res.status || '') + (res.error ? ' · ' + res.error : '');
+    toast(res.ok ? 'Asked ' + res.relay + ' to crawl ' + res.hostname : 'requestCrawl failed: ' + (res.error || res.status));
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#btn-pds-profile').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/pds/profile', {
+      method: 'POST',
+      body: JSON.stringify({ displayName: $('#pds-display-name').value, description: $('#pds-description').value }),
+    });
+    toast('Profile committed (rev ' + res.rev + ')');
+    await loadBluesky();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 function renderAtproto(data) {
   atpState = data;
   const o = data.oauth || {};
-  const modeCls = data.mode === 'oauth' ? 'posted' : data.mode === 'app-password' ? 'bsky' : 'failed';
-  $('#atp-mode').innerHTML = '<span class="badge ' + modeCls + '">' + esc(data.modeLabel || 'Unconfigured') + '</span>' + (o.connected ? ' <span class="badge bsky">@' + esc(o.handle) + '</span>' : '');
+  const modeCls = data.mode === 'oauth' ? 'posted' : data.mode === 'app-password' ? 'bsky' : 'seeded';
+  if (data.mode === 'oauth' || data.mode === 'app-password' || location.hash === '#atproto') $('#atp-advanced').open = true;
+  $('#atp-mode').innerHTML = '<span class="badge ' + modeCls + '">' + esc(data.mode === 'oauth' || data.mode === 'app-password' ? data.modeLabel : 'Not in use') + '</span>' + (o.connected ? ' <span class="badge bsky">@' + esc(o.handle) + '</span>' : '');
   $('#atp-connected').hidden = !o.connected;
   $('#atp-connect').hidden = Boolean(o.connected);
   if (o.connected) {
@@ -867,7 +972,8 @@ function showBskyPreview(data) {
 async function loadBluesky() {
   const data = await api('/api/admin/bluesky');
   bskyPending = data.pending || [];
-  const modeCls = data.mode === 'oauth' ? 'posted' : data.mode === 'app-password' ? 'bsky' : 'failed';
+  const modeCls = data.mode === 'oauth' || data.mode === 'self-hosted-pds' ? 'posted' : data.mode === 'app-password' ? 'bsky' : 'failed';
+  renderPds(data);
   $('#bsky-status').innerHTML = '<span class="badge ' + modeCls + '">' + esc(data.modeLabel || 'Unconfigured') + '</span>' +
     (data.configured
       ? ' <span class="badge bsky">@' + esc(data.handle) + '</span>'
@@ -1133,6 +1239,37 @@ export async function handleAdmin(request, env, ctx, url) {
 
   if (path === '/api/admin/bluesky/seed' && request.method === 'POST') {
     return jsonRes(await seedBlueskyBaseline(env));
+  }
+
+  // Self-hosted micro-PDS (src/pds-do.js) over Durable Object RPC.
+  if (path === '/api/admin/pds' || path.startsWith('/api/admin/pds/')) {
+    const stub = pdsStub(env);
+    if (!stub) return jsonRes({ ok: false, error: 'ATPROTO_PDS Durable Object binding is missing' }, 503);
+    const origin = cfg.siteOrigin;
+    try {
+      if (path === '/api/admin/pds' && request.method === 'GET') {
+        const [identity, profile] = await Promise.all([stub.getIdentity(origin), stub.getProfile(origin)]);
+        return jsonRes({ ok: true, identity, profile });
+      }
+      if (path === '/api/admin/pds/crawl' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const relay = typeof body.relay === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(body.relay) ? body.relay : undefined;
+        return jsonRes(await stub.requestCrawl(origin, relay));
+      }
+      if (path === '/api/admin/pds/profile' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const patch = {};
+        if (typeof body.displayName === 'string') patch.displayName = body.displayName;
+        if (typeof body.description === 'string') patch.description = body.description;
+        if (!Object.keys(patch).length) return jsonRes({ ok: false, error: 'Send displayName and/or description' }, 400);
+        const res = await stub.updateProfile(origin, patch);
+        return jsonRes({ ok: true, ...res });
+      }
+    } catch (err) {
+      const message = String(err?.message || err);
+      return jsonRes({ ok: false, error: message }, /^(Invalid|Record|BlobTooLarge)/.test(message) ? 400 : 500);
+    }
+    return jsonRes({ ok: false, error: 'Not found' }, 404);
   }
 
   // ATProto OAuth (src/atproto-oauth.js). The callback is admin-only too: Cloudflare Access

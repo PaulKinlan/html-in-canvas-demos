@@ -5,6 +5,7 @@
 // a static-assets shim over ./public, a mocked ATProto PDS on globalThis.fetch, and a mocked
 // ATProto "world" (DoH, plc.directory, did:web, PDS, authorization server) that verifies every
 // client_assertion and DPoP proof with crypto.subtle.verify().
+// The self-hosted micro-PDS (src/pds-do.js) runs on the Workers shims from tools/pds/test-pds.mjs.
 //   node tools/bluesky/test.mjs
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,6 +18,9 @@ const { DatabaseSync } = await import('node:sqlite');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
+// `cloudflare:workers` (DurableObject), WebSocketPair and 101 responses for src/pds-do.js; must precede src imports.
+const pdsHarness = await import(path.join(ROOT, 'tools/pds/test-pds.mjs'));
+pdsHarness.installWorkerShims();
 const bsky = await import(path.join(ROOT, 'src/bluesky.js'));
 const oauth = await import(path.join(ROOT, 'src/atproto-oauth.js'));
 const worker = (await import(path.join(ROOT, 'src/index.js'))).default;
@@ -188,7 +192,7 @@ async function test(name, fn) {
 const origLog = console.log;
 const quiet = async (fn) => {
   console.log = (...a) => {
-    if (typeof a[0] === 'string' && (a[0].startsWith('{"src":"bluesky"') || a[0].startsWith('{"src":"atproto-oauth"'))) return;
+    if (typeof a[0] === 'string' && (a[0].startsWith('{"src":"bluesky"') || a[0].startsWith('{"src":"atproto-oauth"') || a[0].startsWith('{"src":"pds"'))) return;
     origLog(...a);
   };
   try {
@@ -911,7 +915,10 @@ await test('public /oauth/client-metadata.json + /oauth/jwks.json: schema, open 
   assert.equal((await publicGet(env, '/oauth/jwks.json', { method: 'POST' })).status, 405);
   assert.equal((await publicGet(env, '/oauth/other')).status, 404);
   const cfg = readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8');
-  assert.match(cfg, /"run_worker_first": \["\/admin", "\/admin\/\*", "\/api\/\*", "\/oauth\/\*", "\/\.well-known\/atproto-did"\]/);
+  assert.match(cfg, /"run_worker_first": \["\/admin", "\/admin\/\*", "\/api\/\*", "\/xrpc\/\*", "\/oauth\/\*", "\/\.well-known\/did\.json", "\/\.well-known\/atproto-did"\]/);
+  // Self-hosted micro-PDS: v1 (Room) kept, v2 adds AtprotoPds; bound at top level and in env.remote.
+  assert.match(cfg, /\{ "tag": "v1", "new_sqlite_classes": \["Room"\] \},\s*\{ "tag": "v2", "new_sqlite_classes": \["AtprotoPds"\] \}/);
+  assert.equal(cfg.match(/\{ "name": "ATPROTO_PDS", "class_name": "AtprotoPds" \}/g).length, 2);
 });
 
 await test('client_assertion + DPoP JWTs verify with crypto.subtle.verify (ES256, raw P1363)', async () => {
@@ -1284,6 +1291,71 @@ await test('admin dashboard renders the ATProto panel (connect, disconnect, doma
   assert.equal(unauth.status, 403, 'callback is behind admin auth');
   const unauthConnect = await worker.fetch(new Request(`${SITE}/api/admin/atproto/connect`, { method: 'POST', body: '{}' }), env, {});
   assert.equal(unauthConnect.status, 401);
+});
+
+// ================================================================ self-hosted did:web micro-PDS publisher
+await test("self-hosted PDS is the default publisher when ATPROTO_PDS is bound: no external calls, did:web post, D1 ledger", async () => {
+  await resetLedger();
+  DB.sqlite.prepare(`DELETE FROM app_secrets WHERE key = 'atproto_domain_did'`).run();
+  const H = await pdsHarness.makePds({ SITE_ORIGIN: SITE });
+  const crawl = [];
+  const other = [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url) === 'https://bsky.network/xrpc/com.atproto.sync.requestCrawl') {
+      crawl.push(JSON.parse(init.body));
+      return Response.json({});
+    }
+    other.push(String(url));
+    throw new Error(`network not allowed: ${url}`);
+  };
+  const withPds = (digest, extra = {}) => ({ ...envFor(digest, extra), ATPROTO_PDS: H.binding, ADMIN_TOKEN: ADMIN });
+  // Even with App Password secrets present, the bound PDS wins unless BLUESKY_PUBLISHER_MODE="external".
+  assert.equal(await bsky.authMode(withPds(REAL_DIGEST)), 'self-hosted-pds');
+  assert.equal(await bsky.authMode(withPds(REAL_DIGEST, { BLUESKY_PUBLISHER_MODE: 'external' })), 'app-password');
+  assert.equal(await bsky.authMode(envFor()), 'app-password', 'no binding: unchanged App Password behaviour');
+  const seeded = await quiet(() => bsky.runBlueskyPublish(withPds(REAL_DIGEST), { trigger: 'cron' }));
+  assert.equal(seeded.action, 'seeded_baseline');
+  const env = withPds(withNewDemos(NEW_A));
+  const res = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.posted.length, 1);
+  assert.deepEqual(other, [], 'no createSession/uploadBlob/createRecord: everything stays in the Durable Object');
+  assert.deepEqual(crawl, [{ hostname: 'html-in-canvas.page' }], 'relay asked to crawl (no firehose subscribers yet)');
+  const r = row('/momotaro/');
+  assert.equal(r.status, 'posted');
+  assert.match(r.at_uri, /^at:\/\/did:web:html-in-canvas\.page\/app\.bsky\.feed\.post\/[2-7a-z]{13}$/);
+  assert.equal(r.web_url, `https://bsky.app/profile/html-in-canvas.page/post/${r.at_uri.split('/').pop()}`);
+  assert.match(r.cid, /^bafyrei/);
+  // The record is served by the public XRPC route with the social.jpg thumb as a blob ref.
+  const rkey = r.at_uri.split('/').pop();
+  const got = await (await publicGet(env, `/xrpc/com.atproto.repo.getRecord?repo=did:web:html-in-canvas.page&collection=app.bsky.feed.post&rkey=${rkey}`)).json();
+  assert.equal(got.cid, r.cid);
+  assertFacetsExact(got.value.text, got.value.facets, 'https://html-in-canvas.page/momotaro/');
+  assert.equal(got.value.embed.external.thumb.$type, 'blob');
+  assert.match(got.value.embed.external.thumb.ref.$link, /^bafkrei/);
+  assert.equal(got.value.embed.external.thumb.mimeType, 'image/jpeg');
+  // Domain handle + DID document come from the PDS.
+  assert.equal(await (await publicGet(env, '/.well-known/atproto-did')).text(), 'did:web:html-in-canvas.page');
+  const doc = await (await publicGet(env, '/.well-known/did.json')).json();
+  assert.equal(doc.service[0].serviceEndpoint, SITE);
+  assert.match(doc.verificationMethod[0].publicKeyMultibase, /^zDn/);
+  // Admin status: active self-hosted mode, never "Unconfigured".
+  const status = await (await adminCall(env, '/api/admin/bluesky')).json();
+  assert.equal(status.mode, 'self-hosted-pds');
+  assert.equal(status.configured, true);
+  assert.equal(status.handle, 'html-in-canvas.page');
+  assert.equal(status.did, 'did:web:html-in-canvas.page');
+  assert.equal(status.history[0].web_url, r.web_url);
+  const html = await (await adminCall(env, '/admin/')).text();
+  assert.ok(html.includes('Self-hosted ATProto micro-PDS (Active)'));
+  assert.ok(!/not configured/i.test(html));
+  // Baseline guard + atomic claim still hold.
+  const again = await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'cron' }));
+  assert.equal(again.action, 'nothing_pending');
+  assert.equal((await quiet(() => bsky.runBlueskyPublish(env, { trigger: 'manual', href: '/momotaro/' }))).status, 409);
+  const ident = await H.pds.getIdentity(SITE);
+  assert.equal(ident.postsCount, 1);
+  assert.ok(!JSON.stringify(ident).includes('"d"'), 'identity never exposes the private key');
 });
 
 const failed = results.filter((r) => !r.ok);

@@ -5,14 +5,15 @@
   "name": "html-in-canvas-demos",
   "compatibility_date": "2026-11-01",
   // Static files are served first; only Worker-first routes (/admin, /api/*, the public ATProto
-  // OAuth client metadata/JWKS under /oauth/* and /.well-known/atproto-did) and missing paths reach fetch().
+  // OAuth client metadata/JWKS under /oauth/*, and the self-hosted micro-PDS: /xrpc/*,
+  // /.well-known/did.json, /.well-known/atproto-did) and missing paths reach fetch().
   "main": "src/index.js",
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/oauth/*", "/.well-known/atproto-did"]
+    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/xrpc/*", "/oauth/*", "/.well-known/did.json", "/.well-known/atproto-did"]
   },
   // Weekly digest cron: Monday 09:00 UTC (sends at most once per week, only on changes).
   // Bluesky auto-publish cron: every 2 hours at :15 (src/bluesky.js; max BLUESKY_MAX_PER_RUN posts per run,
@@ -35,10 +36,17 @@
     // BLUESKY_PDS is deliberately unset: the App Password fallback resolves BLUESKY_HANDLE to its real PDS.
   },
   // Cross-context demos: relay rooms (WebRTC signalling) and Workers AI.
+  // ATPROTO_PDS: the self-hosted did:web ATProto micro-PDS (src/pds-do.js, one SQLite DO named "primary").
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "ATPROTO_PDS", "class_name": "AtprotoPds" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["AtprotoPds"] }
+  ],
   "ai": { "binding": "AI" },
   // Crash reports, mailing list subscribers, weekly digest runs and inbound ideas: src/*.js.
   // The id names the database and is not a credential.
@@ -66,7 +74,10 @@
         "ACCESS_AUD": "cb4403d29ece9772fb26ccb39c5d32aa6bb6fd05e329251c75ef9b33f83635d0"
       },
       "durable_objects": {
-        "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+        "bindings": [
+          { "name": "ROOMS", "class_name": "Room" },
+          { "name": "ATPROTO_PDS", "class_name": "AtprotoPds" }
+        ]
       },
       "ai": { "binding": "AI" },
       "d1_databases": [{ "binding": "REPORTS", "database_name": "html-in-canvas-reports", "database_id": "e65679c5-3d56-4d92-9ebe-1128d7184917" }]
@@ -79,5 +90,8 @@
   //   BLUESKY_HANDLE (e.g. html-in-canvas.page) and BLUESKY_APP_PASSWORD (a Bluesky app password,
   //     never the account password): optional fallback for src/bluesky.js. The preferred auth is
   //     "Connect via ATProto OAuth" in /admin/ (src/atproto-oauth.js; tokens + keys live in D1).
-  //   ATPROTO_DID (optional): DID served at /.well-known/atproto-did; overrides the /admin/ setting.
+  //   ATPROTO_DID (optional): DID served at /.well-known/atproto-did; overrides the /admin/ setting and the
+  //     self-hosted PDS's did:web (only set it when publishing to an external account).
+  // Optional vars: BLUESKY_PUBLISHER_MODE="external" (publish via OAuth/App Password instead of the
+  //   self-hosted PDS), SKIP_RELAY_CRAWL (tests: never call the relay's requestCrawl).
 }
