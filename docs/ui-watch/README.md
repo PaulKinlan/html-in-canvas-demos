@@ -18,34 +18,37 @@ Read these every week. The list grows: add a source when a run finds a good one,
 
 | Source | What it has | How to read it |
 |---|---|---|
-| https://memorabl.es/explore/interface and https://memorabl.es/inspiration/best-ui-design-2026 | Hand-picked interface work, each credited and linked to the original | Plain fetch. A work page (`/work/<slug>`) has the description, the original link and `datePublished` in its JSON-LD |
+| https://memorabl.es/explore/interface and https://memorabl.es/inspiration/best-ui-design-2026 | Hand-picked interface work, each credited and linked to the original | Plain fetch. A work page (`/work/<slug>`) has the description, creator, original link and `datePublished` in its `@graph` JSON-LD (or `sitemap-works.xml`) |
 | https://raw.githubusercontent.com/GoogleChromeLabs/css-web-ui-demos/main/html-in-canvas/awesome-html-in-canvas.md | Chrome's list of HTML-in-canvas demos by other people, and the frameworks that support the API | Plain fetch. Compare with last week's copy |
+| https://api.github.com/repos/GoogleChromeLabs/css-web-ui-demos/commits?path=html-in-canvas | Commits touching `chrome.dev/html-in-canvas/` and the awesome list | GitHub JSON API. Surfaces updates between runs |
+| https://api.github.com/repos/WICG/html-in-canvas/issues?state=all&sort=updated | Origin-trial and framework feedback issues on the spec repository | GitHub JSON API. Surfaces third-party libraries and demos before HN or curated lists |
+| https://underglass.dev/ and https://underglass.dev/sitemap.xml | Experimental WebGPU React and Vue adapter for HTML-in-canvas, with live gallery | Plain fetch on the gallery and sitemap; source commits on `RaananW/underglass` |
 | https://html-in-canvas.dev/demos/ | En Dash's gallery of HTML-in-canvas demos with source | Plain fetch |
-| https://canvasui.dev/components | CanvasUI, a component library built on the API. New components are marked | Plain fetch |
+| https://canvasui.dev/components | CanvasUI, a component library built on the API. New components are marked | Plain fetch plus `DavidHDev/canvas-ui` GitHub commits API |
 | https://chrome.dev/html-in-canvas/ | Chrome's own demos | Plain fetch |
 | https://hn.algolia.com/api/v1/search_by_date?query=%22html-in-canvas%22&tags=story | Hacker News stories about the API, newest first | JSON. Parse with `strict=False` |
-| https://open-ui.org/ and `https://www.w3.org/YYYY/MM/DD-openui-minutes.html` | Open UI proposals (each explainer has a "Last Updated" date) and the minutes of the Thursday call | Plain fetch. Try the last two Thursdays |
-| `https://chromestatus.com/api/v0/features?milestone=N` | What ships in each Chrome milestone | JSON after the `)]}'` prefix |
-| https://tympanus.net/codrops/ and https://tympanus.net/codrops/hub/all/codrops/ | Codrops articles and demos | Refuses a plain fetch (403). Load it in the headless browser |
+| https://open-ui.org/ and `https://www.w3.org/YYYY/MM/DD-openui-minutes.html` | Open UI proposals (each explainer has a "Last Updated" date) and the minutes of the Thursday call | Plain fetch plus `openui/open-ui` GitHub commits API for explainer changes |
+| `https://chromestatus.com/api/v0/features?milestone=N` | What ships in each Chrome milestone | JSON after the `)]}'` prefix; read features from `features_by_type` |
+| https://tympanus.net/codrops/feed/ | Codrops articles and demos | RSS (`200` on plain fetch; `/codrops/` HTML returns `403` without a browser) |
 | https://css-tricks.com/feed/, https://frontendmasters.com/blog/feed/, https://www.smashingmagazine.com/feed/, https://www.bram.us/feed/ | Articles on new CSS and HTML | RSS |
-| https://dev.to/alvaromontoro | "10 Cool CodePen Demos", monthly | Headless browser |
-| https://60fps.design/ | Mobile and web interaction clips | Plain fetch |
-| https://detail.design/ | Annotated UI and motion details | Plain fetch |
-| https://www.hoverstat.es/ | Experimental web interactions and shaders | Plain fetch |
-| https://godly.website/ | Curated gallery of interactive web sites | Plain fetch |
-| https://gl-transitions.com/ | Open-source GLSL transition shaders | Plain fetch |
-| https://rive.app/community/ | State-machine UI and vector motion files | Plain fetch |
-| https://www.interfaceingame.com/ | Game HUDs, menus and screen transitions | Plain fetch |
-| https://rauno.me/craft | Rauno Freiberg's interaction prototypes | Plain fetch |
+| https://dev.to/feed/alvaromontoro | "10 Cool CodePen Demos", monthly, and CSS articles | RSS (`200` on plain fetch; no headless browser needed) |
+| https://60fps.design/sitemap.xml | Mobile and web interaction clips, 52 named `/snippets/`, `/motion/`, and `/mcp` | Sitemap XML (homepage is a 1.8 MB Framer shell with no plain HTML links) |
+| https://detail.design/sitemap.xml | Annotated UI and motion details (132 English `/detail/` pages) | Sitemap XML and individual `/detail/<slug>` pages (homepage lists only 12) |
+| https://www.hoverstat.es/ | Experimental web interactions and shaders | Plain fetch (`/features/<slug>/` links; click through to inspect controls) |
+| https://godly.website/ | Curated gallery of interactive web sites | Client-side SPA shell (`sitemap.xml` has no `<loc>` entries). Load in headless browser |
+| https://api.github.com/repos/gl-transitions/gl-transitions/commits | Open-source GLSL transition shaders | GitHub commits API (`gl-transitions.com` is an empty SPA shell) |
+| https://rive.app/community/ | State-machine UI and vector motion files | SPA shell; `curl` returns `200`, while older Python SSL rejects TLS. Load in headless browser |
+| https://www.interfaceingame.com/ | Game HUDs, menus and screen transitions | Plain fetch (`/games/` and `/screenshots/`; no sitemap) |
+| https://rauno.me/craft | Rauno Freiberg's interaction prototypes | Plain fetch or `rauno.me/sitemap-0.xml` |
 | https://emilkowal.ski/ | UI animation notes and components | Plain fetch |
 | Web search | Anything else: "html-in-canvas", `drawElementImage`, new component libraries, CSS Working Group resolutions | Search for the current month by name |
 
 Not covered here:
 
-- https://ui-feed.dev/. The thread "Rebuild ui-feed demos in canvas" works through that site. Mention it only when it adds a kind of control it didn't have.
-- X, Dribbble and Vimeo posts can't be opened from the cloud container. When the original is one of those, the report says the description comes from the site that featured it.
-- https://www.designspells.com/, https://refs.gallery/, https://www.gameuidatabase.com/ and https://www.shadertoy.com/ block plain fetches (403 or 429). Check them in a normal browser when looking for micro-interactions, game UI or shaders.
-- `github.com` pages for other people's repositories are refused in the container. `raw.githubusercontent.com` works.
+- https://ui-feed.dev/. Plain fetches succeed directly from macOS (69 component pages), and the thread "Rebuild ui-feed demos in canvas" works through that site. Mention it only when it adds a kind of control it didn't have.
+- X, Dribbble and Vimeo posts can't be opened directly by plain fetch. When the original is one of those, the report says the description comes from the site that featured it.
+- https://www.designspells.com/ (429), https://refs.gallery/ (429), https://www.gameuidatabase.com/ (403) and https://www.shadertoy.com/ (403) block plain fetches. Check them in a normal browser when looking for micro-interactions, game UI or shaders.
+- Direct `github.com` HTML pages for other people's repositories can be blocked in restricted containers; `api.github.com` and `raw.githubusercontent.com` work reliably.
 
 ## How a find is judged
 
