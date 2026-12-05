@@ -389,7 +389,7 @@ async function runTests() {
     const profile = await pds.getProfile(SITE);
     assert.equal(profile.$type, 'app.bsky.actor.profile');
     assert.equal(profile.displayName, 'HTML-in-canvas experiments');
-    assert.equal(profile.description, `Live experiments pushing the HTML-in-canvas API: WebGL, WebGPU, Three.js, forms and native-style UI primitives. https://${HOST}`);
+    assert.equal(profile.description, `Live HTML-in-canvas experiments by @paul.kinlan.me: WebGL, WebGPU, Three.js, forms and native-style UI primitives. https://${HOST}`);
     // Idempotent fast path: same identity, no new commit.
     const again = await pds.getIdentity('https://some-other-host.workers.dev');
     assert.equal(again.did, DID, 'DID pinned to SITE_ORIGIN, not the request host');
@@ -936,6 +936,8 @@ async function runTests() {
     assert.equal(res.status, 200, JSON.stringify(data));
     assert.equal(data.profile.displayName, 'HTML-in-canvas');
     assert.ok(data.profile.description.includes('290+'));
+    assert.ok(data.profile.description.includes('@paul.kinlan.me'));
+    assert.ok([...data.profile.description].length <= 256);
     assert.equal(data.profile.avatar.$type, 'blob');
     assert.equal(data.profile.avatar.mimeType, 'image/jpeg');
     assert.equal(data.profile.banner.$type, 'blob');

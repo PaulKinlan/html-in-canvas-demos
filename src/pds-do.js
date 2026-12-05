@@ -42,13 +42,13 @@ const NSID_RE = /^[a-zA-Z]([a-zA-Z0-9-]{0,62})?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,62}
 const RKEY_RE = /^[a-zA-Z0-9._:~-]{1,512}$/;
 
 export function defaultProfileDescription(hostname) {
-  return `Live experiments pushing the HTML-in-canvas API: WebGL, WebGPU, Three.js, forms and native-style UI primitives. https://${hostname}`;
+  return `Live HTML-in-canvas experiments by @paul.kinlan.me: WebGL, WebGPU, Three.js, forms and native-style UI primitives. https://${hostname}`;
 }
 
 export function recommendedProfile(hostname) {
   return {
     displayName: 'HTML-in-canvas',
-    description: `What happens when the DOM can go anywhere a pixel can?\n\n290+ live Chrome experiments putting real HTML into 2D, WebGL & WebGPU canvases — shaders, 3D UI, glass lenses & interactive forms.\n\nhttps://${hostname}`,
+    description: `What happens when the DOM can go anywhere a pixel can?\n\n290+ live Chrome experiments by @paul.kinlan.me putting real HTML into 2D, WebGL & WebGPU canvases — shaders, 3D UI, glass lenses & forms.\n\nhttps://${hostname}`,
   };
 }
 
