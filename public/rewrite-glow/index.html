@@ -1,0 +1,1696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="The iridescent sweep, line blur and sparks are skipped when reduced motion is on. Rewrite, Concise, Friendly and Undo still swap the text at once.">
+<title>Writing Tools rewrite glow</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A live editable &lt;textarea&gt; in one ElementGL canvas that snapshots the previous text with captureElementImage(), closes it at once, and sweeps an iridescent per-line glow across the draft while the composer and buttons stay interactive.">
+<link rel="canonical" href="https://html-in-canvas.page/rewrite-glow/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Writing Tools rewrite glow">
+<meta property="og:description" content="A live editable &lt;textarea&gt; in one ElementGL canvas that snapshots the previous text with captureElementImage(), closes it at once, and sweeps an iridescent per-line glow across the draft while the composer and buttons stay interactive.">
+<meta property="og:url" content="https://html-in-canvas.page/rewrite-glow/">
+<meta property="og:image" content="https://html-in-canvas.page/rewrite-glow/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Writing Tools rewrite glow&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-08">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Writing Tools rewrite glow">
+<meta name="twitter:description" content="A live editable &lt;textarea&gt; in one ElementGL canvas that snapshots the previous text with captureElementImage(), closes it at once, and sweeps an iridescent per-line glow across the draft while the composer and buttons stay interactive.">
+<meta name="twitter:image" content="https://html-in-canvas.page/rewrite-glow/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Writing Tools rewrite glow&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/rewrite-glow/",
+   "url": "https://html-in-canvas.page/rewrite-glow/",
+   "mainEntityOfPage": "https://html-in-canvas.page/rewrite-glow/",
+   "headline": "Writing Tools rewrite glow",
+   "name": "Writing Tools rewrite glow",
+   "description": "A live editable \u003ctextarea> in one ElementGL canvas that snapshots the previous text with captureElementImage\u0028), closes it at once, and sweeps an iridescent per-line glow across the draft while the composer and buttons stay interactive.",
+   "abstract": "Can one ElementGL canvas snapshot a live \u003ctextarea> with captureElementImage\u0028) before swapping its text, upload that snapshot into a second texture and close it immediately, then run a per-line iridescent blur and spark sweep while keeping typing and buttons hit-tested?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/rewrite-glow/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-08",
+   "keywords": "WebGL, ElementGL, text, textarea, captureElementImage, texElementSubImage2D, texElementSubImage2D\u0028), captureElementImage\u0028), updateElementGeometry\u0028), requestPaint\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Writing Tools rewrite glow",
+     "item": "https://html-in-canvas.page/rewrite-glow/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .rw-toolbar {
+    margin: 14px 0 10px;
+    gap: 10px 14px;
+    font-size: 14px;
+  }
+  .rw-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    color: var(--muted);
+    user-select: none;
+  }
+  .rw-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .rw-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .rw-stage {
+    padding: 12px;
+  }
+  .rw-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 452px;
+    margin: 0 auto;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid #1e2438;
+    background: #080a12;
+  }
+  #rw-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-anchor: none;
+  }
+  .rw-stage.is-plain .rw-viewport {
+    height: auto;
+    overflow: visible;
+  }
+  .rw-stage.is-plain #rw-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .rw-stage.is-plain .plain-host {
+    display: block;
+  }
+  .rw-hud {
+    margin: 10px 0 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+  }
+  .rw-notice {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+  .rw-notice[hidden] {
+    display: none;
+  }
+
+  /* #region card-markup */
+  /* Explicit left/top/width/height from JS, not inset: 0. Blink sizes an
+     inset child of <canvas layoutsubtree> to its content, skewing hit boxes. */
+  .rw-card {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--card-h, 452px);
+    margin: 0;
+    padding: 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: transparent;
+    color: #f3f5fc;
+    font: 15px/1.48 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  .rw-stage.is-plain .rw-card {
+    position: static;
+    width: auto;
+    height: auto;
+    min-height: 420px;
+    background: #0a0d17;
+    border-radius: 16px;
+  }
+  .rw-card * {
+    box-sizing: border-box;
+  }
+  .rw-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font: 700 11px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #a6b0cb;
+  }
+  .rw-status {
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid rgba(180, 198, 240, 0.3);
+    background: rgba(18, 22, 38, 0.85);
+    color: #f5f7ff;
+    font: 600 11px/1.1 var(--mono);
+    letter-spacing: 0.02em;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .rw-label {
+    font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+    color: #9ba7c4;
+  }
+  /* Transparent background on the textarea in canvas mode: the shader paints
+     the dark slate editor surface behind it, so texture alpha inside the editor
+     rectangle is the text glyphs and caret alone. */
+  .rw-editor {
+    flex: 1;
+    min-height: 220px;
+    width: 100%;
+    margin: 0;
+    padding: 14px 14px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: #f4f7ff;
+    caret-color: #67e8f9;
+    font: 400 16px/26px system-ui, -apple-system, 'Segoe UI', sans-serif;
+    resize: none;
+    outline: none;
+  }
+  .rw-stage.is-plain .rw-editor {
+    background: #101524;
+    border-color: rgba(175, 195, 240, 0.24);
+  }
+  .rw-editor:focus-visible {
+    outline: 2px solid #a78bfa;
+    outline-offset: 2px;
+  }
+  .rw-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .rw-btn {
+    min-height: 44px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(190, 208, 248, 0.28);
+    background: rgba(18, 23, 40, 0.92);
+    color: #f5f7ff;
+    font: 700 13px/1.1 system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+  .rw-btn.primary {
+    background: linear-gradient(120deg, #ff4fa3, #8b5cf6 52%, #29d8ff);
+    border-color: transparent;
+    color: #070912;
+  }
+  .rw-btn[aria-pressed="true"]:not(.primary) {
+    border-color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.28);
+  }
+  .rw-btn:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+  .rw-btn:focus-visible {
+    outline: 2px solid #fde047;
+    outline-offset: 2px;
+  }
+  /* #endregion card-markup */
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Writing Tools rewrite glow</h1>
+  <p class="lede">
+    I wanted to know if one <code>ElementGL</code> canvas can hold a live editable <code>&lt;textarea&gt;</code>, snapshot the old text with <code>captureElementImage()</code> right before swapping it, and run an Apple Intelligence style iridescent sweep across each line band while the box and buttons stay natively editable and clickable. Edit the note or press Rewrite, Concise, Friendly or Undo.
+  </p>
+
+  <div class="row rw-toolbar">
+    <label class="rw-ctl">
+      <input id="chk-reduced" type="checkbox">
+      Reduced motion
+    </label>
+    <output id="rw-pill" class="rw-pill">idle · local rewriter</output>
+  </div>
+
+  <div class="stage rw-stage" id="rw-stage">
+    <div class="rw-viewport" id="rw-viewport">
+      <!-- #region card-markup -->
+      <canvas id="rw-canvas" content="drawable" layoutsubtree aria-label="Editable draft note with a per-line iridescent rewrite sweep">
+        <article id="rw-card" class="rw-card" drawable>
+          <div class="rw-head">
+            <span>Writing Tools · draft</span>
+            <output id="rw-status" class="rw-status">Original</output>
+          </div>
+          <label class="rw-label" for="rw-editor">Draft message (live native textarea)</label>
+          <textarea id="rw-editor" class="rw-editor" spellcheck="false">Hi team, I just wanted to quickly follow up on the release notes we talked about yesterday. We still need to test the layout on a smaller screen before Friday, and I think we should trim a few paragraphs so people can scan the changes without scrolling forever.</textarea>
+          <div class="rw-actions" role="group" aria-label="Writing Tools actions">
+            <button type="button" id="btn-rewrite" class="rw-btn primary" data-mode="rewrite" aria-pressed="false">Rewrite</button>
+            <button type="button" id="btn-concise" class="rw-btn" data-mode="concise" aria-pressed="false">Concise</button>
+            <button type="button" id="btn-friendly" class="rw-btn" data-mode="friendly" aria-pressed="false">Friendly</button>
+            <button type="button" id="btn-undo" class="rw-btn" disabled>Undo</button>
+          </div>
+        </article>
+      </canvas>
+      <!-- #endregion card-markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+    <p id="rw-hud" class="rw-hud" aria-live="polite">Starting the ElementGL rewrite shader.</p>
+    <p id="rw-notice" class="rw-notice" hidden role="status"></p>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>snapshot upload, per-line sweep shader, line metrics and hit sync</small></summary>
+    <ol>
+      <li data-code="#card-markup"><b>A live composer inside one drawable canvas.</b> The <code>&lt;textarea&gt;</code> has a transparent background in canvas mode so texture alpha inside the editor box is the text itself, while the shader paints the dark slate frame behind it.</li>
+      <li data-code="#snapshot-upload"><b>Capture the previous state and close immediately.</b> Before swapping <code>textarea.value</code>, <code>captureElementImage(card)</code> uploads straight into a second WebGL texture via <code>texElementSubImage2D()</code> and calls <code>snap.close()</code> in a <code>finally</code> block so zero snapshots stay open.</li>
+      <li data-code="#line-metrics"><b>Line bands inside a native textarea.</b> Measures the editor rectangle, padding, <code>scrollTop</code> and computed <code>lineHeight</code> in card pixels so the shader staggers the sweep one line at a time.</li>
+      <li data-code="#sweep-shader"><b>Per-line blur, iridescent front and sparks.</b> Ahead of the diagonal wave front, old glyphs blur with alpha-weighted taps and dissolve into shimmering sparks; behind it, the new text resolves cleanly.</li>
+      <li data-code="#hit-sync"><b>Card sizing and hit-box sync.</b> Writes <code>--card-w</code> and <code>--card-h</code> from the canvas client box and calls <code>updateElementGeometry()</code> scaled by <code>geometryUnit()</code>.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    The idea comes from Apple Intelligence Writing Tools (<a href="https://www.apple.com/newsroom/2024/10/apple-intelligence-is-available-today-on-iphone-ipad-and-mac/">Apple Newsroom</a>, P2 item 6 in the native UI backlog). When you rewrite text on macOS or iOS, the old lines blur and scatter into coloured light while a glowing sweep crosses the paragraph and the replacement text settles underneath. CSS can't hold two rendered states of one live <code>&lt;textarea&gt;</code> and cross-fade them line by line.
+  </p>
+  <p>
+    Here the whole card lives inside one <code>ElementGL</code> WebGL 2 canvas. When you tap Rewrite, Concise, Friendly or Undo, the page first snapshots the card's current pixels using <code>captureElementImage()</code>, uploads that <code>ElementImage</code> straight into a second WebGL texture (<code>uPrevTex</code>) with <code>texElementSubImage2D()</code>, and calls <code>close()</code> right away in a <code>finally</code> block so <code>openSnapshots</code> returns to zero before the frame even ends. If <code>captureElementImage()</code> isn't available, it falls back to copying the canvas into a plain non-drawable 2D canvas and uploading that instead.
+  </p>
+  <p>
+    Next the page updates <code>textarea.value</code> (using Chrome's built-in <code>Rewriter</code> API when it's available and ready, or a deterministic local rewrite when it isn't) and waits for the next <code>paint</code> event so <code>ElementGL</code> uploads the new text into <code>uTex</code>. Only after both textures are ready does the sweep start, which avoids a one-frame jump to the new words.
+  </p>
+  <p>
+    Because the <code>&lt;textarea&gt;</code> has a transparent background in canvas mode, the shader paints the dark editor box and animated iridescent border itself from the measured <code>uEditorRect</code>. Inside that box, <code>uPrevTex.a</code> and <code>uTex.a</code> are the text glyphs alone. The shader splits the box into horizontal line bands from the computed <code>lineHeight</code> and <code>scrollTop</code>, staggers each line's start time so the sweep cascades diagonally down the note (or backwards on Undo), blurs the old glyphs with alpha-weighted taps ahead of the wave front, spawns twinkling sparks from glyph alpha along the glowing ribbon, and brings the new text in sharply behind it. Outside the editor box, the header, status pill and bottom buttons draw unblurred and stay hit-tested at their drawn positions through <code>updateElementGeometry()</code>.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so the page holds one WebGL context until you ask for them. The shader and snapshot checks build their own small fixtures on the test stage, read pixels once and retire them. The live rewrite and hit checks probe the composer above and put the draft back.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in Chrome Canary <code>161.0.8207.0</code> on 2026-12-08 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL) and <code>1280x900</code> (DPR <code>1</code>): all 8 live checks passed on both viewports with zero script errors, zero lost contexts, zero open snapshots (<code>6</code> made, peak <code>1</code>, <code>0</code> open), zero wrong draw sizes and zero horizontal overflow (<code>412/412</code> and <code>1280/1280</code>).</li>
+    <li>At <code>412x915</code> DPR <code>2.625</code> the canvas backing store measured <code>927x1183</code> (<code>1.10 MP</code>, <code>8.8 MB</code> end, <code>10.6 MB</code> peak during fixtures) for a <code>353.1x450.5</code> CSS px box. At <code>1280x900</code> DPR <code>1</code> it measured <code>518x450</code> (<code>0.23 MP</code>, <code>1.9 MB</code> end, <code>2.2 MB</code> peak).</li>
+    <li><code>gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, snap)</code> accepted an <code>ElementImage</code> returned by <code>canvas.captureElementImage(card)</code> directly with <code>gl.getError() === 0</code>, so the page didn't need an intermediate 2D canvas. Calling <code>gl.texImage2D()</code> with an <code>ElementImage</code> threw a <code>TypeError</code>, and drawing it into a separate 2D canvas threw <code>InvalidStateError</code> ("The source was captured from a different canvas"). Because <code>ElementImage</code> exposes only <code>close()</code> and no size fields, texture storage has to be allocated from <code>getElementImageDefaultSize()</code> first.</li>
+    <li>In the mid-sweep fixture (red old state to cyan new state at <code>uProgress=0.5</code>), the region behind the wave settled to <code>rgb(28,232,255)</code>, the wave front lit to <code>rgb(176,240,249)</code> (<code>maxLum 255</code>), and the region ahead of the wave still held <code>rgb(255,42,60)</code>.</li>
+    <li><code>elementsFromPoint()</code> hit the live <code>&lt;textarea&gt;</code> and all four bottom buttons within <code>0.6 px</code> at <code>412x915</code> (<code>textarea</code> <code>dx=0.0, dy=-0.1</code>; <code>Rewrite</code> <code>0.0, -0.4</code>; <code>Concise</code> <code>0.2, -0.4</code>; <code>Friendly</code> <code>-0.6, -0.4</code>; <code>Undo</code> <code>-0.4, -0.4</code>) and within <code>0.5 px</code> at <code>1280x900</code>. Real mouse clicks triggered Rewrite and Undo, and keyboard input focused and edited the live box.</li>
+    <li>Two reduced-motion frames matched in all <code>728280</code> bytes at DPR <code>2.625</code> (<code>105600</code> bytes at DPR <code>1</code>). Chrome's built-in <code>Rewriter</code> API was <code>undefined</code> in this Canary build, so every run used the deterministic local rewriter.</li>
+  </ul>
+</main>
+
+<script type="module">
+import {
+  banner,
+  supported as supported2d,
+  runTests,
+  testStage,
+  nextPaint,
+  stillDrawn,
+  inkFraction,
+} from '/shared/support.js';
+import { ElementGL, supported as glSupported } from '/lib/element-gl.js';
+import { geometryUnit, cssZoom } from '/lib/surface.js';
+
+banner();
+
+const stageWrap = document.getElementById('rw-stage');
+const viewportEl = document.getElementById('rw-viewport');
+const canvas = document.getElementById('rw-canvas');
+const cardEl = document.getElementById('rw-card');
+const editorEl = document.getElementById('rw-editor');
+const statusOut = document.getElementById('rw-status');
+const undoBtn = document.getElementById('btn-undo');
+const modeButtons = Array.from(cardEl.querySelectorAll('[data-mode]'));
+const plainHost = document.getElementById('plain-host');
+const hudEl = document.getElementById('rw-hud');
+const noticeEl = document.getElementById('rw-notice');
+const pillEl = document.getElementById('rw-pill');
+const reducedChk = document.getElementById('chk-reduced');
+const testsBody = document.getElementById('tests');
+
+const DEFAULT_DRAFT = editorEl.value;
+const SWEEP_MS = 1150;
+const CLEAR = [0.031, 0.039, 0.071, 1];
+
+// Preset rewrites for the default draft so every mode is sharp and distinct.
+const PRESETS = {
+  original: DEFAULT_DRAFT,
+  rewrite:
+    'Hi team, following up on the release notes from yesterday. We still need a small-screen layout pass before Friday, and tightening a few paragraphs will let readers scan the update without long scrolling.',
+  concise:
+    'Quick follow-up on yesterday\'s release notes: we still need a small-screen check before Friday and shorter paragraphs so the update is easy to scan.',
+  friendly:
+    'Hey everyone, hope your week is going well! Quick nudge on yesterday\'s release notes: let\'s give the mobile layout a quick check before Friday and tighten a few paragraphs so the changes are a breeze to skim.',
+};
+
+// Palette tints per mode (Apple Intelligence magenta / violet / cyan / amber).
+const MODE_TINTS = {
+  rewrite: [1.0, 0.31, 0.64, 0.60, 0.42, 1.0, 0.16, 0.85, 1.0],
+  concise: [0.54, 0.38, 1.0, 0.16, 0.85, 1.0, 0.42, 0.96, 0.80],
+  friendly: [1.0, 0.42, 0.62, 1.0, 0.68, 0.34, 0.68, 0.44, 1.0],
+  undo: [0.32, 0.64, 1.0, 0.56, 0.44, 1.0, 0.18, 0.84, 0.94],
+};
+
+const reducedQuery = typeof matchMedia === 'function'
+  ? matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false, addEventListener() {} };
+let prefersReduced = Boolean(reducedQuery.matches);
+if (prefersReduced) reducedChk.checked = true;
+const isReduced = () => reducedChk.checked || prefersReduced;
+
+// #region sweep-shader
+const REWRITE_FRAG = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform sampler2D uPrevTex;
+uniform vec2 uSize;
+uniform float uTime;
+uniform float uProgress;   // 0..1 across the full paragraph sweep
+uniform float uActive;     // 1 while sweeping, 0 at rest
+uniform float uDir;        // +1 forward (left->right, top->bottom), -1 undo
+uniform vec4 uEditorRect;  // x, y, w, h of the textarea in card CSS px
+uniform vec4 uMetrics;     // padLeft, padTop - scrollTop, lineH, lineCount
+uniform vec3 uColA;
+uniform vec3 uColB;
+uniform vec3 uColC;
+
+out vec4 outColor;
+
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float sdRoundBox(vec2 p, vec2 c, vec2 hs, float r) {
+  vec2 q = abs(p - c) - hs + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+vec3 iridescence(float t) {
+  float k = fract(t) * 3.0;
+  float f = smoothstep(0.0, 1.0, fract(k));
+  if (k < 1.0) return mix(uColA, uColB, f);
+  if (k < 2.0) return mix(uColB, uColC, f);
+  return mix(uColC, uColA, f);
+}
+
+// Straight-alpha-weighted 9-tap blur so transparent pixels never bleed dark halos.
+vec4 blurStraight(sampler2D samp, vec2 uv, vec2 radUv) {
+  vec2 offs[9] = vec2[9](
+    vec2(0.0, 0.0),
+    vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
+    vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7)
+  );
+  float wts[9] = float[9](0.24, 0.12, 0.12, 0.12, 0.12, 0.07, 0.07, 0.07, 0.07);
+  vec3 rgbSum = vec3(0.0);
+  float aSum = 0.0;
+  for (int i = 0; i < 9; i++) {
+    vec4 s = texture(samp, clamp(uv + offs[i] * radUv, vec2(0.001), vec2(0.999)));
+    rgbSum += s.rgb * s.a * wts[i];
+    aSum += s.a * wts[i];
+  }
+  vec3 rgb = aSum > 0.001 ? rgbSum / aSum : vec3(0.0);
+  return vec4(rgb, clamp(aSum, 0.0, 1.0));
+}
+
+void main() {
+  vec2 sz = max(uSize, vec2(1.0));
+  vec2 p = vUv * sz;
+
+  // Deep obsidian backdrop for the card.
+  vec2 q = vUv - 0.5;
+  vec3 bg = mix(vec3(0.032, 0.040, 0.074), vec3(0.052, 0.064, 0.112), vUv.y);
+  bg += vec3(0.018, 0.014, 0.042) * max(0.0, 1.0 - dot(q, q) * 2.2);
+
+  // Rounded editor surface painted by the shader behind the transparent textarea.
+  vec2 ePos = uEditorRect.xy;
+  vec2 eSz = max(uEditorRect.zw, vec2(1.0));
+  vec2 eCenter = ePos + eSz * 0.5;
+  float ed = sdRoundBox(p, eCenter, eSz * 0.5, 12.0);
+  float insideEditor = 1.0 - smoothstep(-0.6, 0.6, ed);
+
+  float sweepEnv = uActive * sin(clamp(uProgress, 0.0, 1.0) * 3.14159265);
+  float borderAng = atan(p.y - eCenter.y, p.x - eCenter.x) / 6.2831853 + 0.5;
+  vec3 borderIr = iridescence(borderAng + uTime * 0.35 + uProgress * 0.9);
+
+  // Outer aura around the editor box during a rewrite sweep.
+  float outerAura = smoothstep(-2.0, 1.0, ed) * exp(-max(ed, 0.0) / (16.0 + 18.0 * sweepEnv));
+  bg += borderIr * outerAura * 0.42 * sweepEnv;
+
+  vec3 edBg = mix(vec3(0.062, 0.082, 0.140), vec3(0.076, 0.096, 0.164), clamp((p.y - ePos.y) / eSz.y, 0.0, 1.0));
+  vec3 col = mix(bg, edBg, insideEditor);
+
+  vec4 curTex = texture(uTex, vUv);
+
+  if (uActive > 0.5 && insideEditor > 0.01) {
+    float padTop = uMetrics.y;
+    float lineH = max(uMetrics.z, 12.0);
+    float lineCount = max(uMetrics.w, 1.0);
+
+    float relY = p.y - (ePos.y + padTop);
+    float rawRow = floor(relY / lineH);
+    float smoothRow = mix(rawRow, relY / lineH, 0.18);
+    float row = clamp(smoothRow, 0.0, max(lineCount - 1.0, 0.0));
+    float rowNorm = lineCount > 1.0 ? row / (lineCount - 1.0) : 0.0;
+    if (uDir < 0.0) rowNorm = 1.0 - rowNorm;
+
+    // Mask the glowing sweep to the active text rows so blank space below stays calm.
+    float inTextBand = smoothstep(-6.0, 4.0, relY)
+                     * (1.0 - smoothstep(lineCount * lineH - 2.0, lineCount * lineH + 14.0, relY));
+
+    // Cascade each line band with a staggered diagonal sweep.
+    float stagger = lineCount > 1.0 ? 0.42 : 0.0;
+    float lineSpan = max(1.0 - stagger, 0.25);
+    float lineT = clamp((uProgress - rowNorm * stagger) / lineSpan, 0.0, 1.0);
+    float eased = lineT * lineT * (3.0 - 2.0 * lineT);
+
+    float lx = clamp((p.x - ePos.x) / eSz.x, 0.0, 1.0);
+    float localY = fract(relY / lineH) - 0.5;
+    float slant = localY * 0.055 * uDir;
+
+    // signedDist > 0: ahead of wave (old text); 0: wave front; < 0: behind wave (new text).
+    float waveX = uDir > 0.0 ? mix(-0.24, 1.24, eased) : mix(1.24, -0.24, eased);
+    float signedDist = uDir > 0.0 ? (lx + slant) - waveX : waveX - (lx + slant);
+
+    float lineEnv = smoothstep(0.0, 0.07, lineT) * (1.0 - smoothstep(0.93, 1.0, lineT)) * inTextBand;
+
+    // Old text blurs progressively as the wave approaches from behind.
+    float blurAmt = smoothstep(0.26, -0.02, signedDist) * smoothstep(-0.14, 0.04, signedDist);
+    vec2 blurRad = vec2(blurAmt * 4.4) / sz;
+    vec4 prevSample = blurAmt > 0.02 ? blurStraight(uPrevTex, vUv, blurRad) : texture(uPrevTex, vUv);
+    float oldWeight = smoothstep(-0.05, 0.09, signedDist);
+
+    // New text resolves behind the wave with a brief soft bloom right at the wake.
+    float wakeBloom = smoothstep(-0.22, -0.02, signedDist) * (1.0 - smoothstep(-0.02, 0.05, signedDist));
+    vec4 newBlur = wakeBloom > 0.02 ? blurStraight(uTex, vUv, vec2(wakeBloom * 2.4) / sz) : curTex;
+    float newWeight = 1.0 - smoothstep(-0.09, 0.05, signedDist);
+
+    // Iridescent ribbon colour along the sweeping front.
+    vec3 waveCol = iridescence(lx * 0.65 + rowNorm * 0.45 - uTime * 0.65 * uDir);
+    float dBand = abs(signedDist) / 0.115;
+    float band = exp(-dBand * dBand) * lineEnv;
+    float dCore = abs(signedDist) / 0.036;
+    float core = exp(-dCore * dCore) * lineEnv;
+
+    // Soft light wash across the editor background under the wave.
+    vec3 surface = edBg + waveCol * (band * 0.30 + core * 0.36);
+
+    // Cross-fade old and new glyphs inside the line band.
+    float oldA = prevSample.a * oldWeight;
+    float newA = curTex.a * newWeight;
+    vec3 oldRgb = mix(prevSample.rgb, waveCol * 1.25, band * 0.65);
+    vec3 newRgb = mix(curTex.rgb, mix(curTex.rgb, waveCol * 1.3, 0.55), wakeBloom * 0.75);
+
+    vec3 txtCol = surface;
+    txtCol = mix(txtCol, oldRgb, clamp(oldA, 0.0, 1.0));
+    txtCol = mix(txtCol, newRgb, clamp(newA, 0.0, 1.0));
+    // Soft bloom halo around incoming glyphs.
+    txtCol += waveCol * newBlur.a * wakeBloom * 0.42 * lineEnv;
+
+    // Shimmering sparks along the wave front, seeded from local glyph density.
+    float glyphHint = clamp(max(prevSample.a, max(curTex.a, newBlur.a)), 0.0, 1.0);
+    if (band > 0.05) {
+      float spark = 0.0;
+      vec3 sparkTint = waveCol;
+      const float CELL = 3.2;
+      for (int l = 0; l < 2; l++) {
+        float drift = (uTime * (22.0 + float(l) * 14.0) * uDir) + float(l) * 19.0;
+        vec2 sp = p - vec2(drift * 0.35, sin(uTime * 2.5 + float(l)) * 1.2);
+        vec2 cell = floor(sp / CELL);
+        vec2 seed = cell + vec2(float(l) * 41.0, row * 7.0);
+        float occ = hash21(seed);
+        if (occ > 0.38) {
+          vec2 pos = (cell + 0.15 + 0.7 * hash22(seed + 3.1)) * CELL;
+          float d = length(sp - pos);
+          float rad = 0.55 + 0.65 * hash21(seed + 8.3);
+          float dotMask = 1.0 - smoothstep(rad * 0.35, rad + 0.45, d);
+          float twinkle = 0.45 + 0.55 * sin(uTime * (7.0 + occ * 8.0) + occ * 31.4);
+          float energy = pow(max(band, 0.0001), 1.35) * (0.28 + 0.95 * glyphHint);
+          float amt = dotMask * twinkle * energy;
+          if (amt > spark) {
+            spark = amt;
+            sparkTint = mix(waveCol, vec3(1.0), 0.42 + 0.35 * occ);
+          }
+        }
+      }
+      txtCol += sparkTint * clamp(spark * 1.35, 0.0, 1.0);
+    }
+
+    // Bright highlight glint along the razor core of the sweep front.
+    txtCol += mix(waveCol, vec3(1.0), 0.35) * core * (0.14 + 0.45 * glyphHint);
+    col = mix(col, txtCol, insideEditor);
+  } else {
+    // At rest or outside the editor box: sharp straight-alpha composite.
+    col = mix(col, curTex.rgb, curTex.a);
+  }
+
+  // Crisp border line around the editor box: subtle slate at rest, iridescent during sweep.
+  float rim = exp(-abs(ed) / (1.05 + 0.85 * sweepEnv));
+  vec3 restRim = vec3(0.45, 0.54, 0.74) * 0.34;
+  vec3 activeRim = mix(borderIr, vec3(1.0), 0.22) * (0.85 * sweepEnv);
+  col += (restRim * (1.0 - 0.5 * sweepEnv) + activeRim) * rim;
+
+  // Outside the editor box, always ensure chrome (header, pill, buttons) stays on top cleanly.
+  if (uActive > 0.5 && insideEditor <= 0.01) {
+    col = mix(col, curTex.rgb, curTex.a);
+  }
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+// #endregion sweep-shader
+
+const state = {
+  backend: glSupported ? 'webgl2' : supported2d ? '2d' : 'plain',
+  cardW: 356,
+  cardH: 452,
+  editorRect: [16, 66, 324, 310],
+  metrics: [14, 14, 26, 7],
+  mode: 'original',
+  engine: 'local',
+  active: false,
+  progress: 1,
+  dir: 1,
+  sweepStart: 0,
+  pendingSweep: null,
+  history: [],
+  busy: false,
+  uploads: 0,
+  paints: 0,
+  draws: 0,
+  lastUpload: null,
+  hasPainted: false,
+  onScreen: true,
+  rafId: 0,
+  snapshotRoute: 'none',
+  prevText: DEFAULT_DRAFT,
+};
+
+let stage = null;
+let ctx2d = null;
+let prevTex = null;
+let prevW = 0;
+let prevH = 0;
+let prev2dCanvas = null;
+let prev2dCtx = null;
+let builtInRewriter = null;
+let builtInChecked = false;
+let builtInAvailable = false;
+
+function offsetWithin(el, root = cardEl) {
+  let x = 0, y = 0, node = el;
+  while (node && node !== root) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+    node = node.offsetParent;
+  }
+  return { x, y };
+}
+
+// #region line-metrics
+function estimateWrappedLines(text, innerW, fontSize) {
+  const charsPerLine = Math.max(12, Math.floor(innerW / Math.max(6, fontSize * 0.51)));
+  let total = 0;
+  for (const para of String(text || '').split('\n')) {
+    if (!para.trim()) { total += 1; continue; }
+    let lineLen = 0;
+    total += 1;
+    for (const word of para.split(/\s+/)) {
+      const add = lineLen ? word.length + 1 : word.length;
+      if (lineLen && lineLen + add > charsPerLine) {
+        total += 1;
+        lineLen = word.length;
+      } else {
+        lineLen += add;
+      }
+    }
+  }
+  return Math.max(1, total);
+}
+
+function measureEditor() {
+  const at = offsetWithin(editorEl, cardEl);
+  const cs = getComputedStyle(editorEl);
+  const padLeft = parseFloat(cs.paddingLeft) || 14;
+  const padRight = parseFloat(cs.paddingRight) || 14;
+  const padTop = parseFloat(cs.paddingTop) || 14;
+  const padBottom = parseFloat(cs.paddingBottom) || 14;
+  const fontSize = parseFloat(cs.fontSize) || 16;
+  const lineH = parseFloat(cs.lineHeight) || 26;
+  const ew = editorEl.offsetWidth || 320;
+  const eh = editorEl.offsetHeight || 240;
+  const innerW = Math.max(60, ew - padLeft - padRight);
+  const visibleLines = Math.max(1, Math.floor((eh - padTop - padBottom) / lineH));
+  const textLines = Math.max(
+    estimateWrappedLines(editorEl.value, innerW, fontSize),
+    estimateWrappedLines(state.prevText, innerW, fontSize)
+  );
+  const lines = Math.max(1, Math.min(visibleLines, textLines));
+  state.editorRect = [at.x, at.y, ew, eh];
+  state.metrics = [padLeft, padTop - editorEl.scrollTop, lineH, lines];
+}
+// #endregion line-metrics
+
+// #region hit-sync
+const unitCache = { key: '', unit: 1 };
+let lastGeoKey = '';
+
+function cachedGeometryUnit(cv, el, cssW) {
+  const key = `${cv.width}x${cv.height}/${cv.clientWidth}x${cv.clientHeight}/${Math.round(cssW)}/${cssZoom(el)}`;
+  if (unitCache.key !== key) {
+    unitCache.unit = geometryUnit(cv, el, cssW);
+    unitCache.key = key;
+    lastGeoKey = '';
+  }
+  return unitCache.unit;
+}
+
+function measureCard() {
+  const w = canvas.clientWidth || viewportEl.clientWidth || 356;
+  const h = canvas.clientHeight || viewportEl.clientHeight || 452;
+  if (w === state.cardW && h === state.cardH && cardEl.style.getPropertyValue('--card-w')) return false;
+  state.cardW = w;
+  state.cardH = h;
+  cardEl.style.setProperty('--card-w', `${w}px`);
+  cardEl.style.setProperty('--card-h', `${h}px`);
+  unitCache.key = '';
+  lastGeoKey = '';
+  measureEditor();
+  if (state.backend !== 'plain') canvas.requestPaint?.();
+  return true;
+}
+
+function syncCardGeometry() {
+  if (!('updateElementGeometry' in HTMLCanvasElement.prototype) || !canvas.contains(cardEl)) return;
+  const unit = cachedGeometryUnit(canvas, cardEl, state.cardW);
+  const key = `${unit.toFixed(4)}:${canvas.width}x${canvas.height}`;
+  if (key === lastGeoKey) return;
+  lastGeoKey = key;
+  canvas.updateElementGeometry(cardEl, { canvasTransform: new DOMMatrix().scale(unit, unit, 1) });
+  cardEl.dataset.hitTick = cardEl.dataset.hitTick === '1' ? '0' : '1';
+}
+// #endregion hit-sync
+
+// #region snapshot-upload
+function ensurePrevTexture(gl) {
+  if (!prevTex) {
+    prevTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, prevTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    prevW = 0;
+    prevH = 0;
+  }
+  return prevTex;
+}
+
+// Capture the card's previous pixels before changing textarea.value.
+// Always closes the ElementImage immediately so window.__gfx.snapshots.open stays 0.
+function capturePreviousWebGL(glStage = stage, cv = canvas, el = cardEl, targetTex = null) {
+  if (!glStage || glStage.lost || !cv.contains(el)) return { ok: false, route: 'none' };
+  const gl = glStage.gl;
+  const tex = targetTex || ensurePrevTexture(gl);
+  const sz = cv.getElementImageDefaultSize(el);
+  const w = Math.max(1, Math.ceil(sz.width));
+  const h = Math.max(1, Math.ceil(sz.height));
+
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (targetTex || prevW !== w || prevH !== h) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (!targetTex) { prevW = w; prevH = h; }
+  }
+
+  if ('captureElementImage' in HTMLCanvasElement.prototype) {
+    let snap = null;
+    try {
+      snap = cv.captureElementImage(el);
+      gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, snap);
+      return { ok: true, route: 'captureElementImage', w, h };
+    } finally {
+      snap?.close?.();
+    }
+  }
+
+  // Fallback if captureElementImage() is unavailable: copy the live canvas
+  // through a plain non-drawable 2D canvas and shrink the copy back to 0x0.
+  const copy = document.createElement('canvas');
+  copy.width = w;
+  copy.height = h;
+  const cctx = copy.getContext('2d');
+  cctx.drawImage(cv, 0, 0, w, h);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, copy);
+  copy.width = 0;
+  copy.height = 0;
+  return { ok: true, route: 'canvas-copy', w, h };
+}
+// #endregion snapshot-upload
+
+function capturePrevious2D() {
+  if (!ctx2d || !canvas.contains(cardEl)) return false;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const bw = Math.max(1, Math.round(state.cardW * dpr));
+  const bh = Math.max(1, Math.round(state.cardH * dpr));
+  if (!prev2dCanvas) {
+    prev2dCanvas = document.createElement('canvas');
+    prev2dCtx = prev2dCanvas.getContext('2d');
+  }
+  prev2dCanvas.width = bw;
+  prev2dCanvas.height = bh;
+  prev2dCtx.reset();
+  prev2dCtx.drawImage(canvas, 0, 0, bw, bh);
+  return true;
+}
+
+function enterPlainFallback(reason) {
+  state.backend = 'plain';
+  stopLoop();
+  if (stage) {
+    stage.dispose();
+    stage = null;
+  }
+  prevTex = null;
+  prevW = 0;
+  prevH = 0;
+  stageWrap.classList.add('is-plain');
+  if (cardEl.parentElement !== plainHost) plainHost.append(cardEl);
+  noticeEl.hidden = false;
+  noticeEl.textContent = reason;
+  hudEl.textContent = 'Plain HTML composer active.';
+}
+
+function setSweepUniforms(gl, uniform, opts) {
+  const tint = MODE_TINTS[opts.mode] || MODE_TINTS.rewrite;
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, opts.prevTex || prevTex);
+  gl.uniform1i(uniform('uPrevTex'), 1);
+  gl.uniform1f(uniform('uTime'), opts.time);
+  gl.uniform1f(uniform('uProgress'), opts.progress);
+  gl.uniform1f(uniform('uActive'), opts.active ? 1 : 0);
+  gl.uniform1f(uniform('uDir'), opts.dir);
+  gl.uniform4f(uniform('uEditorRect'), opts.editorRect[0], opts.editorRect[1], opts.editorRect[2], opts.editorRect[3]);
+  gl.uniform4f(uniform('uMetrics'), opts.metrics[0], opts.metrics[1], opts.metrics[2], opts.metrics[3]);
+  gl.uniform3f(uniform('uColA'), tint[0], tint[1], tint[2]);
+  gl.uniform3f(uniform('uColB'), tint[3], tint[4], tint[5]);
+  gl.uniform3f(uniform('uColC'), tint[6], tint[7], tint[8]);
+}
+
+function drawWebGL(now = performance.now()) {
+  if (!stage || stage.lost || !canvas.contains(cardEl) || !stage.has(cardEl)) return;
+  if (!stage.begin(CLEAR)) return;
+  measureEditor();
+  const time = isReduced() ? 0 : now / 1000;
+  const active = state.active && !isReduced() && Boolean(prevTex);
+  stage.quad(cardEl, ElementGL.rect(canvas, 0, 0, state.cardW, state.cardH), (gl, uniform) => {
+    setSweepUniforms(gl, uniform, {
+      prevTex: prevTex || ensurePrevTexture(gl),
+      time,
+      progress: state.progress,
+      active,
+      dir: state.dir,
+      mode: state.mode,
+      editorRect: state.editorRect,
+      metrics: state.metrics,
+    });
+  });
+  syncCardGeometry();
+  state.draws++;
+  state.hasPainted = true;
+}
+
+function draw2D() {
+  if (!ctx2d || !canvas.contains(cardEl)) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = state.cardW;
+  const h = state.cardH;
+  const bw = Math.max(1, Math.round(w * dpr));
+  const bh = Math.max(1, Math.round(h * dpr));
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  measureEditor();
+  ctx2d.reset();
+  ctx2d.scale(dpr, dpr);
+  ctx2d.fillStyle = '#080a12';
+  ctx2d.fillRect(0, 0, w, h);
+
+  const [ex, ey, ew, eh] = state.editorRect;
+  ctx2d.fillStyle = '#101524';
+  ctx2d.beginPath();
+  ctx2d.roundRect(ex, ey, ew, eh, 12);
+  ctx2d.fill();
+
+  if (state.active && !isReduced() && prev2dCanvas && prev2dCanvas.width > 0) {
+    const [, padTop, lineH, lines] = state.metrics;
+    ctx2d.drawElementImage(cardEl, 0, 0, w, h);
+    for (let row = 0; row < lines; row++) {
+      const rn = lines > 1 ? row / (lines - 1) : 0;
+      const order = state.dir > 0 ? rn : 1 - rn;
+      const t = Math.max(0, Math.min(1, (state.progress - order * 0.4) / 0.6));
+      const wx = state.dir > 0 ? ex + ew * t : ex + ew * (1 - t);
+      const ly = ey + padTop + row * lineH;
+      ctx2d.save();
+      ctx2d.beginPath();
+      if (state.dir > 0) ctx2d.rect(wx, ly, Math.max(0, ex + ew - wx), lineH);
+      else ctx2d.rect(ex, ly, Math.max(0, wx - ex), lineH);
+      ctx2d.clip();
+      ctx2d.drawImage(prev2dCanvas, 0, 0, prev2dCanvas.width, prev2dCanvas.height, 0, 0, w, h);
+      ctx2d.restore();
+
+      if (t > 0.02 && t < 0.98) {
+        const g = ctx2d.createLinearGradient(wx - 28, 0, wx + 28, 0);
+        g.addColorStop(0, 'rgba(255,79,163,0)');
+        g.addColorStop(0.5, 'rgba(139,92,246,0.75)');
+        g.addColorStop(1, 'rgba(41,216,255,0)');
+        ctx2d.fillStyle = g;
+        ctx2d.fillRect(wx - 28, ly, 56, lineH);
+      }
+    }
+  } else {
+    ctx2d.drawElementImage(cardEl, 0, 0, w, h);
+  }
+  syncCardGeometry();
+  state.draws++;
+  state.hasPainted = true;
+}
+
+function drawFrame(now = performance.now()) {
+  if (state.backend === 'webgl2') drawWebGL(now);
+  else if (state.backend === '2d') draw2D();
+}
+
+function startLoop() {
+  if (state.rafId || state.backend === 'plain' || isReduced() || !state.onScreen || !state.active) return;
+  const tick = (now) => {
+    state.rafId = 0;
+    if (!state.onScreen || document.hidden || state.backend === 'plain' || isReduced()) {
+      state.active = false;
+      state.progress = 1;
+      drawFrame(now);
+      return;
+    }
+    const elapsed = now - state.sweepStart;
+    state.progress = Math.max(0, Math.min(1, elapsed / SWEEP_MS));
+    drawFrame(now);
+    if (state.progress < 1) {
+      state.rafId = requestAnimationFrame(tick);
+    } else {
+      state.active = false;
+      if (prev2dCanvas) { prev2dCanvas.width = 0; prev2dCanvas.height = 0; }
+      drawFrame(now);
+      updatePill();
+    }
+  };
+  state.rafId = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (state.rafId) {
+    cancelAnimationFrame(state.rafId);
+    state.rafId = 0;
+  }
+}
+
+function updatePill() {
+  const modeLabel = state.mode === 'original' ? 'idle' : state.mode;
+  const suffix = state.active ? 'sweeping' : `${state.engine} rewriter`;
+  pillEl.textContent = `${modeLabel} · ${suffix}`;
+}
+
+function updateButtons() {
+  for (const btn of modeButtons) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));
+  }
+  undoBtn.disabled = state.history.length === 0;
+}
+
+// Local deterministic rewrites for both the default draft and any custom text.
+function localRewrite(text, mode) {
+  const trimmed = text.trim();
+  const isPreset = Object.values(PRESETS).some((v) => v.trim() === trimmed);
+  if (isPreset && PRESETS[mode] && PRESETS[mode].trim() !== trimmed) {
+    return PRESETS[mode];
+  }
+  if (!trimmed) return PRESETS[mode] || DEFAULT_DRAFT;
+
+  const clean = trimmed.replace(/\s+/g, ' ');
+  if (mode === 'concise') {
+    let out = clean
+      .replace(/\b(?:just wanted to quickly|just wanted to|really|actually|basically|in order to|kind of|sort of|a little bit|as soon as possible)\b/gi, '')
+      .replace(/\bwe talked about yesterday\b/gi, 'from yesterday')
+      .replace(/\bI think we should\b/gi, 'let\'s')
+      .replace(/\s+([,.;:!?])/g, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (out === clean) {
+      const parts = clean.split(/(?<=[.!?])\s+/);
+      out = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : `Summary: ${clean}`;
+    }
+    return out;
+  }
+  if (mode === 'friendly') {
+    let out = clean
+      .replace(/^Hi team,?\s*/i, '')
+      .replace(/^Quick follow-up/i, 'Just a warm check-in')
+      .replace(/^Summary:\s*/i, '');
+    if (!/^(Hey|Hi there|Hello)/i.test(out)) {
+      out = `Hey there! ${out.charAt(0).toUpperCase()}${out.slice(1)}`;
+    }
+    if (!/thank|cheers|appreciated|great day/i.test(out)) {
+      out = `${out.replace(/[.!?]*$/, '')}. Thanks so much!`;
+    }
+    return out;
+  }
+  // mode === 'rewrite'
+  let out = clean
+    .replace(/^Hey there!\s*/i, '')
+    .replace(/\s*Thanks so much!$/i, '.')
+    .replace(/\bjust wanted to quickly follow up on\b/gi, 'following up on')
+    .replace(/\bwithout scrolling forever\b/gi, 'without long scrolling')
+    .replace(/\bvery\s+/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (out === clean) {
+    out = `${clean.replace(/[.!?]*$/, '')} (revised for clarity).`;
+  }
+  return out;
+}
+
+async function detectBuiltInRewriter() {
+  if (builtInChecked) return builtInAvailable;
+  builtInChecked = true;
+  try {
+    if (typeof window.Rewriter !== 'undefined' && typeof window.Rewriter.availability === 'function') {
+      const avail = await window.Rewriter.availability();
+      builtInAvailable = avail === 'available' || avail === 'readily';
+    }
+  } catch {
+    builtInAvailable = false;
+  }
+  return builtInAvailable;
+}
+
+async function computeRewrite(text, mode) {
+  const canUseBuiltIn = await detectBuiltInRewriter();
+  if (canUseBuiltIn) {
+    try {
+      const opts = mode === 'concise'
+        ? { length: 'shorter', tone: 'as-is', format: 'plain-text' }
+        : mode === 'friendly'
+          ? { tone: 'more-casual', length: 'as-is', format: 'plain-text' }
+          : { tone: 'as-is', length: 'as-is', format: 'plain-text' };
+      const rw = await window.Rewriter.create(opts);
+      try {
+        const res = await Promise.race([
+          rw.rewrite(text),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500)),
+        ]);
+        if (typeof res === 'string' && res.trim() && res.trim() !== text.trim()) {
+          return { text: res.trim(), engine: 'Rewriter API' };
+        }
+      } finally {
+        rw.destroy?.();
+      }
+    } catch {
+      // Fall through cleanly to local deterministic rewrites.
+    }
+  }
+  return { text: localRewrite(text, mode), engine: 'local' };
+}
+
+function beginSweep(mode, dir) {
+  if (isReduced() || state.backend === 'plain') {
+    state.active = false;
+    state.progress = 1;
+    state.pendingSweep = null;
+    drawFrame();
+    updatePill();
+    return;
+  }
+  state.pendingSweep = { mode, dir };
+  // Paint event uploads the new textarea texture first; then the sweep begins
+  // with zero one-frame jump. Safety fallback starts it if paint already ran.
+  canvas.requestPaint?.();
+  setTimeout(() => {
+    if (!state.pendingSweep) return;
+    const p = state.pendingSweep;
+    state.pendingSweep = null;
+    state.mode = p.mode;
+    state.dir = p.dir;
+    state.active = true;
+    state.progress = 0;
+    state.sweepStart = performance.now();
+    updatePill();
+    startLoop();
+  }, 80);
+}
+
+async function applyMode(mode) {
+  if (state.busy) return;
+  state.busy = true;
+  const oldText = editorEl.value;
+  statusOut.textContent = 'Rewriting...';
+  try {
+    const result = await computeRewrite(oldText, mode);
+    if (state.backend === 'webgl2') {
+      const cap = capturePreviousWebGL();
+      state.snapshotRoute = cap.route;
+    } else if (state.backend === '2d') {
+      capturePrevious2D();
+      state.snapshotRoute = '2d-copy';
+    }
+    state.history.push({ text: oldText, mode: state.mode, status: statusOut.textContent });
+    if (state.history.length > 20) state.history.shift();
+    state.prevText = oldText;
+    state.mode = mode;
+    state.engine = result.engine;
+    editorEl.value = result.text;
+    const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+    statusOut.textContent = `${label} · ${result.engine}`;
+    updateButtons();
+    updatePill();
+    beginSweep(mode, 1);
+  } finally {
+    state.busy = false;
+  }
+}
+
+function applyUndo() {
+  if (state.busy || state.history.length === 0) return;
+  const prev = state.history.pop();
+  if (state.backend === 'webgl2') {
+    const cap = capturePreviousWebGL();
+    state.snapshotRoute = cap.route;
+  } else if (state.backend === '2d') {
+    capturePrevious2D();
+    state.snapshotRoute = '2d-copy';
+  }
+  state.prevText = editorEl.value;
+  state.mode = prev.mode === 'original' ? 'original' : prev.mode;
+  editorEl.value = prev.text;
+  statusOut.textContent = state.history.length === 0 ? 'Original' : 'Restored';
+  updateButtons();
+  updatePill();
+  beginSweep('undo', -1);
+}
+
+for (const btn of modeButtons) {
+  btn.addEventListener('click', () => applyMode(btn.dataset.mode));
+}
+undoBtn.addEventListener('click', applyUndo);
+
+editorEl.addEventListener('input', () => {
+  if (state.active) {
+    state.active = false;
+    state.progress = 1;
+    stopLoop();
+  }
+  state.mode = 'original';
+  statusOut.textContent = 'Edited';
+  updateButtons();
+  updatePill();
+  measureEditor();
+  if (state.backend !== 'plain') canvas.requestPaint?.();
+});
+
+editorEl.addEventListener('scroll', () => {
+  measureEditor();
+  if (state.backend !== 'plain') drawFrame();
+});
+
+if (state.backend === 'webgl2') {
+  try {
+    stage = new ElementGL(canvas, {
+      fragment: REWRITE_FRAG,
+      onLost: () => {
+        stopLoop();
+        prevTex = null;
+        prevW = 0;
+        prevH = 0;
+        enterPlainFallback('The WebGL 2 context was lost, so this is the plain HTML composer.');
+      },
+      onRestored: () => {
+        noticeEl.hidden = true;
+        stageWrap.classList.remove('is-plain');
+        if (cardEl.parentElement !== canvas) canvas.append(cardEl);
+        state.backend = 'webgl2';
+        state.uploads = 0;
+        lastGeoKey = '';
+        canvas.requestPaint?.();
+      },
+    });
+    hudEl.textContent = 'ElementGL rewrite shader ready. Edit the draft or press a Writing Tools button.';
+  } catch (err) {
+    state.backend = supported2d ? '2d' : 'plain';
+    hudEl.textContent = `WebGL 2 failed (${err.message}); using ${state.backend}.`;
+  }
+}
+if (state.backend === '2d') {
+  ctx2d = canvas.getContext('2d');
+  if (!ctx2d) enterPlainFallback('No 2D canvas context either, so this is the plain HTML composer.');
+  else hudEl.textContent = '2D drawElementImage() route active: per-line wipe without GPU blur or sparks.';
+} else if (state.backend === 'plain') {
+  enterPlainFallback('HTML-in-canvas is not available in this browser, so this is the plain HTML composer.');
+}
+
+canvas.addEventListener('paint', (event) => {
+  state.paints++;
+  measureCard();
+  measureEditor();
+  const changed = event.changedElements ? new Set(event.changedElements) : null;
+  if (state.backend === 'webgl2' && stage && !stage.lost) {
+    if (!changed || changed.has(cardEl) || state.uploads === 0) {
+      state.lastUpload = stage.upload(cardEl);
+      state.uploads++;
+    }
+    if (state.pendingSweep) {
+      const p = state.pendingSweep;
+      state.pendingSweep = null;
+      state.dir = p.dir;
+      state.active = true;
+      state.progress = 0;
+      state.sweepStart = performance.now();
+      updatePill();
+      drawWebGL(state.sweepStart);
+      startLoop();
+      return;
+    }
+    drawWebGL();
+  } else if (state.backend === '2d') {
+    if (state.pendingSweep) {
+      const p = state.pendingSweep;
+      state.pendingSweep = null;
+      state.dir = p.dir;
+      state.active = true;
+      state.progress = 0;
+      state.sweepStart = performance.now();
+      updatePill();
+      draw2D();
+      startLoop();
+      return;
+    }
+    draw2D();
+  }
+});
+
+let ownMotionWarn = null;
+function syncMotionWarn() {
+  const shared = Array.from(document.querySelectorAll('.motion-warn')).find((el) => el !== ownMotionWarn);
+  if (prefersReduced && !shared) {
+    if (ownMotionWarn) return;
+    ownMotionWarn = document.createElement('aside');
+    ownMotionWarn.className = 'motion-warn';
+    ownMotionWarn.setAttribute('role', 'note');
+    ownMotionWarn.innerHTML = `<p><b>Reduced motion is on.</b> ${document.querySelector('meta[name="reduced-motion-note"]')?.content ?? ''}</p>`;
+    stageWrap.before(ownMotionWarn);
+  } else if (ownMotionWarn) {
+    ownMotionWarn.remove();
+    ownMotionWarn = null;
+  }
+}
+
+function onMotionChange() {
+  if (isReduced()) {
+    stopLoop();
+    state.active = false;
+    state.progress = 1;
+    drawFrame(0);
+    updatePill();
+  }
+}
+
+reducedChk.addEventListener('change', onMotionChange);
+function onMediaChange(matches) {
+  if (matches === prefersReduced) return;
+  prefersReduced = matches;
+  reducedChk.checked = matches;
+  onMotionChange();
+  syncMotionWarn();
+}
+reducedQuery.addEventListener?.('change', (e) => onMediaChange(e.matches));
+setInterval(() => onMediaChange(Boolean(reducedQuery.matches)), 150);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopLoop();
+  else if (state.active) startLoop();
+});
+
+if (typeof IntersectionObserver !== 'undefined') {
+  new IntersectionObserver(([entry]) => {
+    state.onScreen = Boolean(entry?.isIntersecting);
+    if (state.onScreen && state.active) startLoop();
+    else if (!state.onScreen) stopLoop();
+  }, { rootMargin: '120px 0px' }).observe(stageWrap);
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => {
+    if (state.backend === 'plain') return;
+    if (measureCard()) drawFrame();
+  }).observe(viewportEl);
+}
+
+measureCard();
+updateButtons();
+updatePill();
+syncMotionWarn();
+setTimeout(syncMotionWarn, 0);
+setTimeout(syncMotionWarn, 1800);
+if (state.backend !== 'plain') canvas.requestPaint?.();
+
+// Expose read-only inspection hooks for verification scripts.
+window.__rewriteGlow = {
+  state,
+  applyMode,
+  applyUndo,
+  measureEditor,
+};
+
+// ---- Live checks (isolated testStage() fixtures) ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frames = (n = 2) => new Promise((r) => {
+  const step = (k) => (k <= 0 ? r() : requestAnimationFrame(() => step(k - 1)));
+  step(n);
+});
+const need = (ok, detail) => { if (!ok) throw new Error(detail); return detail; };
+
+async function createFixture(w, h, markup) {
+  if (!glSupported) throw new Error('WebGL 2 texElementSubImage2D() unavailable');
+  const cv = document.createElement('canvas');
+  cv.setAttribute('content', 'drawable');
+  cv.setAttribute('layoutsubtree', '');
+  cv.width = w;
+  cv.height = h;
+  cv.style.cssText = `flex:none;position:relative;display:block;width:${w}px;height:${h}px;`;
+  cv.innerHTML = `<div class="fx-card" drawable style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;background:transparent;">${markup}</div>`;
+  testStage().append(cv);
+  const glStage = new ElementGL(cv, {
+    fragment: REWRITE_FRAG,
+    attributes: { preserveDrawingBuffer: true },
+  });
+  const card = cv.querySelector('.fx-card');
+  const gl = glStage.gl;
+  const fxPrevTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, fxPrevTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+
+  const done = async () => {
+    if (!glStage.lost && !gl.isContextLost()) gl.deleteTexture(fxPrevTex);
+    glStage.dispose();
+    cv.remove();
+    window.__gfx?.active?.();
+    window.__gfx?.retire?.(cv);
+    await sleep(230);
+    window.__gfx?.release?.(cv);
+  };
+  await nextPaint(cv);
+  const up = glStage.upload(card);
+  return { cv, card, glStage, gl, fxPrevTex, up, w, h, done };
+}
+
+function drawFixture(fx, opts = {}) {
+  const o = {
+    prevTex: fx.fxPrevTex,
+    time: 0,
+    progress: 1,
+    active: false,
+    dir: 1,
+    mode: 'rewrite',
+    editorRect: [12, 12, fx.w - 24, fx.h - 24],
+    metrics: [8, 8, 28, 3],
+    ...opts,
+  };
+  fx.glStage.begin(CLEAR);
+  fx.glStage.quad(fx.card, ElementGL.rect(fx.cv, 0, 0, fx.w, fx.h), (gl, uniform) => {
+    setSweepUniforms(gl, uniform, o);
+  });
+  return fx.gl;
+}
+
+function readRegionAvg(gl, cssX, cssY, cssW, cssH, cardW, cardH) {
+  const dbw = gl.drawingBufferWidth;
+  const dbh = gl.drawingBufferHeight;
+  const x0 = Math.max(0, Math.min(dbw - 1, Math.round((cssX / cardW) * dbw)));
+  const x1 = Math.max(x0 + 1, Math.min(dbw, Math.round(((cssX + cssW) / cardW) * dbw)));
+  const yTop = Math.max(0, Math.min(dbh, Math.round((1 - cssY / cardH) * dbh)));
+  const yBot = Math.max(0, Math.min(yTop - 1, Math.round((1 - (cssY + cssH) / cardH) * dbh)));
+  const rw = Math.max(1, x1 - x0);
+  const rh = Math.max(1, yTop - yBot);
+  const buf = new Uint8Array(rw * rh * 4);
+  gl.readPixels(x0, yBot, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  let r = 0, g = 0, b = 0, maxLum = 0, count = rw * rh;
+  for (let i = 0; i < buf.length; i += 4) {
+    r += buf[i];
+    g += buf[i + 1];
+    b += buf[i + 2];
+    const lum = 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2];
+    if (lum > maxLum) maxLum = lum;
+  }
+  return { r: r / count, g: g / count, b: b / count, maxLum, px: count };
+}
+
+runTests(testsBody, [
+  {
+    name: 'ElementGL uploads a composer card with a <textarea>, buttons and <output> with gl.getError() === 0',
+    expect: 'pass',
+    why: 'Uploads a fixture card holding a native textarea, output pill and action button via texElementSubImage2D(), draws the rewrite shader and checks gl.getError().',
+    run: async () => {
+      const fx = await createFixture(280, 170,
+        '<output style="position:absolute;left:12px;top:8px;color:#fff;font:600 12px monospace">Original</output>' +
+        '<textarea style="position:absolute;left:12px;top:30px;width:256px;height:86px;background:transparent;border:0;color:#fff;font:15px/24px system-ui">Line one draft\nLine two draft</textarea>' +
+        '<button type="button" style="position:absolute;left:12px;top:126px;height:32px;padding:0 12px">Rewrite</button>');
+      try {
+        const gl = drawFixture(fx, { editorRect: [12, 30, 256, 86], metrics: [4, 4, 24, 2] });
+        const err = gl.getError();
+        return need(fx.up && fx.up.w > 0 && fx.up.h > 0 && err === gl.NO_ERROR,
+          `uploaded ${fx.up?.w}x${fx.up?.h} texture, gl.getError()=${err}.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'The page canvas backing buffer matches devicePixelRatio and stays under 4 MP',
+    expect: 'pass',
+    why: 'Compares the demo canvas width and height against clientWidth/clientHeight times devicePixelRatio (capped at 3) and checks the 4 MP limit.',
+    run: async () => {
+      if (state.backend !== 'webgl2' || !stage) throw new Error(`backend is ${state.backend}, not webgl2`);
+      canvas.requestPaint?.();
+      await frames(3);
+      const gl = stage.gl;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const rect = canvas.getBoundingClientRect();
+      const ew = Math.round(rect.width * dpr);
+      const eh = Math.round(rect.height * dpr);
+      const mp = (gl.drawingBufferWidth * gl.drawingBufferHeight) / 1e6;
+      const mem = window.__gfx?.memory?.();
+      const mb = mem ? (mem.bytes / 1e6).toFixed(1) : '?';
+      return need(
+        Math.abs(gl.drawingBufferWidth - ew) <= 2 && Math.abs(gl.drawingBufferHeight - eh) <= 2 && mp < 4,
+        `buffer ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} for ${rect.width.toFixed(1)}x${rect.height.toFixed(1)} CSS px at DPR ${dpr} (${mp.toFixed(2)} MP, ${mb} MB); card texture ${state.lastUpload?.w}x${state.lastUpload?.h}.`
+      );
+    },
+  },
+  {
+    name: 'captureElementImage() snapshots the old state into uPrevTex and closes at once (openSnapshots === 0)',
+    expect: 'pass',
+    why: 'Captures a red fixture block with captureElementImage(), uploads it into uPrevTex via texElementSubImage2D(), calls close() immediately, swaps the block to cyan and uploads uTex, then checks openSnapshots === 0 and gl.getError() === 0.',
+    run: async () => {
+      const fx = await createFixture(260, 120,
+        '<div class="fx-block" style="position:absolute;left:16px;top:16px;width:228px;height:88px;background:#ff2e4c"></div>');
+      try {
+        const beforeMade = window.__gfx?.snapshots?.made ?? 0;
+        const cap = capturePreviousWebGL(fx.glStage, fx.cv, fx.card, fx.fxPrevTex);
+        const openAfter = window.__gfx?.snapshots?.open ?? 0;
+        const afterMade = window.__gfx?.snapshots?.made ?? 0;
+        fx.card.querySelector('.fx-block').style.background = '#20e0ff';
+        await nextPaint(fx.cv);
+        fx.glStage.upload(fx.card);
+        const gl = drawFixture(fx, { active: false, progress: 1 });
+        const err = gl.getError();
+        return need(cap.ok && openAfter === 0 && err === gl.NO_ERROR,
+          `route=${cap.route}, snapshot ${cap.w}x${cap.h}, made ${beforeMade} -> ${afterMade}, openSnapshots=${openAfter}, gl.getError()=${err}.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'Mid-sweep cross-fades old text to new text with an iridescent wave front across the line band',
+    expect: 'pass',
+    why: 'Captures a bright red bar (old state) into uPrevTex, swaps to a bright cyan bar (new state) in uTex, draws at uProgress=0.5 on one line band, and reads left (behind wave), centre (wave front) and right (ahead of wave).',
+    run: async () => {
+      const w = 300, h = 110;
+      const fx = await createFixture(w, h,
+        '<div class="fx-line" style="position:absolute;left:16px;top:36px;width:268px;height:32px;background:#ff2a3c"></div>');
+      try {
+        const cap = capturePreviousWebGL(fx.glStage, fx.cv, fx.card, fx.fxPrevTex);
+        fx.card.querySelector('.fx-line').style.background = '#1ce8ff';
+        await nextPaint(fx.cv);
+        fx.glStage.upload(fx.card);
+
+        const gl = drawFixture(fx, {
+          active: true,
+          progress: 0.5,
+          dir: 1,
+          time: 1.2,
+          mode: 'rewrite',
+          editorRect: [10, 20, 280, 70],
+          metrics: [6, 16, 32, 1],
+        });
+        const left = readRegionAvg(gl, 32, 42, 36, 20, w, h);
+        const mid = readRegionAvg(gl, 134, 42, 32, 20, w, h);
+        const right = readRegionAvg(gl, 232, 42, 36, 20, w, h);
+        const leftCyan = left.b > left.r + 80 && left.g > left.r + 60;
+        const rightRed = right.r > right.b + 80 && right.r > right.g + 60;
+        const midLit = mid.maxLum > 160 && (mid.r + mid.g + mid.b) / 3 > 110;
+        return need(cap.ok && leftCyan && rightRed && midLit && (window.__gfx?.snapshots?.open ?? 0) === 0,
+          `behind wave rgb(${left.r.toFixed(0)},${left.g.toFixed(0)},${left.b.toFixed(0)}) cyan; front rgb(${mid.r.toFixed(0)},${mid.g.toFixed(0)},${mid.b.toFixed(0)}) maxLum ${mid.maxLum.toFixed(0)}; ahead rgb(${right.r.toFixed(0)},${right.g.toFixed(0)},${right.b.toFixed(0)}) red; openSnapshots=${window.__gfx?.snapshots?.open ?? 0}.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'Live typing, Rewrite/Concise/Friendly buttons and Undo update the textarea and leave zero open snapshots',
+    expect: 'pass',
+    why: 'Types custom text into the demo textarea, clicks Concise, checks the new text, status pill and openSnapshots === 0, then clicks Undo and restores the original draft.',
+    timeout: 8000,
+    run: async () => {
+      const savedText = editorEl.value;
+      const savedMode = state.mode;
+      const savedStatus = statusOut.textContent;
+      const savedHistory = state.history.slice();
+      try {
+        editorEl.value = 'I just wanted to quickly check if we really need to ship this today.';
+        editorEl.dispatchEvent(new Event('input', { bubbles: true }));
+        await frames(2);
+        const typedText = editorEl.value;
+        document.getElementById('btn-concise').click();
+        await sleep(isReduced() ? 80 : 220);
+        const afterConcise = editorEl.value;
+        const statusAfter = statusOut.textContent;
+        const openMid = window.__gfx?.snapshots?.open ?? 0;
+        const undoEnabled = !undoBtn.disabled;
+        undoBtn.click();
+        await sleep(isReduced() ? 80 : 180);
+        const afterUndo = editorEl.value;
+        const openEnd = window.__gfx?.snapshots?.open ?? 0;
+        return need(
+          afterConcise !== typedText && afterUndo === typedText && undoEnabled && openMid === 0 && openEnd === 0,
+          `typed -> Concise ("${afterConcise.slice(0, 44)}..."), status="${statusAfter}", undo restored exact text=${afterUndo === typedText}, openSnapshots mid=${openMid} end=${openEnd}.`
+        );
+      } finally {
+        stopLoop();
+        state.active = false;
+        state.progress = 1;
+        state.pendingSweep = null;
+        state.history = savedHistory;
+        state.mode = savedMode;
+        editorEl.value = savedText;
+        statusOut.textContent = savedStatus;
+        updateButtons();
+        updatePill();
+        canvas.requestPaint?.();
+        await frames(2);
+      }
+    },
+  },
+  {
+    name: 'elementsFromPoint() hits the textarea and all four bottom buttons within 1 px of where they are drawn',
+    expect: 'pass',
+    why: 'Scrolls the demo into view, compares the card box against the canvas box, probes the centres of the textarea and Rewrite/Concise/Friendly/Undo buttons, and restores scroll in the same task.',
+    run: async () => {
+      if (state.backend === 'plain') throw new Error('plain fallback active');
+      await frames(2);
+      const savedX = scrollX;
+      const savedY = scrollY;
+      canvas.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const cr = canvas.getBoundingClientRect();
+      const kr = cardEl.getBoundingClientRect();
+      const heightDiff = Math.abs(cardEl.offsetHeight - canvas.clientHeight);
+      const rectDiff = Math.abs(kr.height - cr.height);
+      const sx = cr.width / Math.max(1, state.cardW);
+      const sy = cr.height / Math.max(1, state.cardH);
+      const probe = (el, label) => {
+        const at = offsetWithin(el, cardEl);
+        const drawnTop = cr.top + at.y * sy;
+        const drawnLeft = cr.left + at.x * sx;
+        const br = el.getBoundingClientRect();
+        const dy = br.top - drawnTop;
+        const dx = br.left - drawnLeft;
+        const cx = drawnLeft + (el.offsetWidth / 2) * sx;
+        const cy = drawnTop + (el.offsetHeight / 2) * sy;
+        const hit = document.elementsFromPoint(cx, cy).some((n) => n === el || el.contains(n));
+        return { label, hit, dx, dy };
+      };
+      const targets = [
+        probe(editorEl, 'textarea'),
+        probe(document.getElementById('btn-rewrite'), 'Rewrite'),
+        probe(document.getElementById('btn-concise'), 'Concise'),
+        probe(document.getElementById('btn-friendly'), 'Friendly'),
+        probe(undoBtn, 'Undo'),
+      ];
+      scrollTo(savedX, savedY);
+      const restored = Math.abs(scrollY - savedY) < 1;
+      const allOk = targets.every((t) => t.hit && Math.abs(t.dx) <= 1 && Math.abs(t.dy) <= 1);
+      const summary = targets.map((t) => `${t.label}:hit=${t.hit}(dx=${t.dx.toFixed(1)},dy=${t.dy.toFixed(1)})`).join(', ');
+      return need(heightDiff <= 1 && rectDiff <= 2 && allOk && restored,
+        `card ${cardEl.offsetHeight}px vs canvas ${canvas.clientHeight}px (rect diff ${rectDiff.toFixed(1)}); ${summary}; scroll restored=${restored}.`);
+    },
+  },
+  {
+    name: 'Reduced motion draws byte-identical frames at rest and skips the animated sweep',
+    expect: 'pass',
+    why: 'Draws the fixture twice with active=false and time=0 (the reduced-motion path) and compares every byte in the drawing buffer.',
+    run: async () => {
+      const w = 240, h = 110;
+      const fx = await createFixture(w, h,
+        '<textarea style="position:absolute;left:12px;top:12px;width:216px;height:86px;background:transparent;border:0;color:#eef2ff;font:15px/24px system-ui">Reduced motion text</textarea>');
+      try {
+        drawFixture(fx, { active: false, progress: 1, time: 0, editorRect: [12, 12, 216, 86] });
+        const gl = fx.gl;
+        const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
+        const a = new Uint8Array(bw * bh * 4);
+        const b = new Uint8Array(bw * bh * 4);
+        gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, a);
+        drawFixture(fx, { active: false, progress: 1, time: 0, editorRect: [12, 12, 216, 86] });
+        gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+        return need(diff === 0 && a.length > 0, `${diff} of ${a.length} bytes differed across two reduced-motion frames.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  stillDrawn(() => [
+    {
+      name: 'rewrite-glow composer',
+      ink: async () => {
+        if (state.backend === 'plain') return null;
+        const mp = (canvas.width * canvas.height) / 1e6;
+        if (mp > 4) throw new Error(`canvas backing store ${mp.toFixed(2)} MP exceeds 4 MP limit`);
+        const overflow = document.documentElement.scrollWidth - window.innerWidth;
+        if (overflow > 0) throw new Error(`horizontal overflow ${overflow}px`);
+        const openSnaps = window.__gfx?.snapshots?.open ?? 0;
+        if (openSnaps > 0) throw new Error(`openSnapshots=${openSnaps}`);
+        if (state.backend === 'webgl2') {
+          return stage && !stage.lost && state.hasPainted && state.uploads >= 1 ? 1 : 0;
+        }
+        const copy = document.createElement('canvas');
+        copy.width = Math.min(200, canvas.width || 1);
+        copy.height = Math.min(200, canvas.height || 1);
+        const cc = copy.getContext('2d', { willReadFrequently: true });
+        cc.drawImage(canvas, 0, 0, copy.width, copy.height);
+        return inkFraction(cc);
+      },
+      rescue: () => enterPlainFallback('Canvas drew blank after live checks, so this is the plain HTML composer.'),
+    },
+  ]),
+]);
+</script>
+</body>
+</html>

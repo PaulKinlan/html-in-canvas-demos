@@ -1,0 +1,1683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="Track shape switches and preset jumps snap in one paint when reduced motion is on, and the wavy track stays still.">
+<title>Two-thumb range from two native inputs</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<link rel="canonical" href="https://html-in-canvas.page/range-group/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Two-thumb range from two native inputs">
+<meta property="og:description" content="Two native &lt;input type=&quot;range&quot;&gt; controls in Open UI &lt;rangegroup&gt; fallback markup, drawn onto one straight, wavy or ring track in a 2D &lt;canvas layoutsubtree&gt; that routes overlapping clicks by drawing the nearer thumb last.">
+<meta property="og:url" content="https://html-in-canvas.page/range-group/">
+<meta property="og:image" content="https://html-in-canvas.page/range-group/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Two-thumb range from two native inputs&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-08">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Two-thumb range from two native inputs">
+<meta name="twitter:description" content="Two native &lt;input type=&quot;range&quot;&gt; controls in Open UI &lt;rangegroup&gt; fallback markup, drawn onto one straight, wavy or ring track in a 2D &lt;canvas layoutsubtree&gt; that routes overlapping clicks by drawing the nearer thumb last.">
+<meta name="twitter:image" content="https://html-in-canvas.page/range-group/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Two-thumb range from two native inputs&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/range-group/",
+   "url": "https://html-in-canvas.page/range-group/",
+   "mainEntityOfPage": "https://html-in-canvas.page/range-group/",
+   "headline": "Two-thumb range from two native inputs",
+   "name": "Two-thumb range from two native inputs",
+   "description": "Two native \u003cinput type=\"range\"> controls in Open UI \u003crangegroup> fallback markup, drawn onto one straight, wavy or ring track in a 2D \u003ccanvas layoutsubtree> that routes overlapping clicks by drawing the nearer thumb last.",
+   "abstract": "Can one 2D \u003ccanvas layoutsubtree> draw two native \u003cinput type=\"range\"> controls onto one straight, wavy or ring track with a lit span between them, and route overlapping hits to the nearer thumb by drawing that input last?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/range-group/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-08",
+   "keywords": "input type=range, rangegroup, Open UI, drawElementImage, hit testing, 2D canvas, drawElementImage\u0028), requestPaint\u0028), paint, elementsFromPoint\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Two-thumb range from two native inputs",
+     "item": "https://html-in-canvas.page/range-group/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<meta name="description" content="Two native &lt;input type=&quot;range&quot;&gt; controls in Open UI &lt;rangegroup&gt; fallback markup, drawn onto one straight, wavy or ring track in a 2D &lt;canvas layoutsubtree&gt;, routing overlapping clicks by drawing the nearer thumb last.">
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .rg-toolbar {
+    margin: 14px 0 10px;
+    gap: 8px 10px;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .rg-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    color: var(--muted);
+    user-select: none;
+  }
+  .rg-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .rg-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .rg-stage {
+    padding: 12px;
+  }
+  .rg-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 440px;
+    margin: 0 auto;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #1e293b;
+    background: #0c1220;
+  }
+  #rg-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-anchor: none;
+    touch-action: pan-y;
+  }
+  .rg-stage.is-plain .rg-viewport {
+    height: auto;
+    overflow: visible;
+  }
+  .rg-stage.is-plain #rg-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .rg-stage.is-plain .plain-host {
+    display: block;
+  }
+  .rg-hud {
+    margin: 10px 0 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+  }
+  .rg-notice {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+  .rg-notice[hidden] {
+    display: none;
+  }
+
+  /* #region styles */
+  /* Explicit left/top/width/height synced from the canvas box, never inset: 0.
+     Blink sizes an inset: 0 child of <canvas layoutsubtree> to its content height,
+     which skews hit testing on controls near the bottom. */
+  .rg-card {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--card-h, 440px);
+    margin: 0;
+    padding: 14px 14px 12px;
+    border: 0;
+    min-inline-size: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    background: transparent;
+    color: #eef3fb;
+    font: 14px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  .rg-stage.is-plain .rg-card {
+    position: static;
+    width: auto;
+    height: auto;
+    background: #0c1220;
+    border-radius: 14px;
+    gap: 14px;
+  }
+  .rg-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .rg-header {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 2px 2px 0;
+  }
+  .rg-head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rg-kicker {
+    font: 700 11px/1.2 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #93a6c2;
+  }
+  .rg-span-badge {
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: rgba(99, 102, 241, 0.22);
+    border: 1px solid rgba(129, 140, 248, 0.55);
+    color: #e2e8f0;
+    font: 700 11.5px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+  .rg-sub {
+    margin: 0;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+  .rg-track-slot {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+  }
+  .rg-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .rg-stage:not(.is-plain) .rg-input-row {
+    position: relative;
+  }
+  .rg-stage:not(.is-plain) .rg-out {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .rg-plain-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rg-stage.is-plain .rg-plain-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    min-width: 76px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #cbd5e1;
+  }
+  /* Both native inputs have a transparent runnable track so only the native
+     thumbs paint over the custom track drawn by the 2D context. */
+  .rg-range {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: none;
+    width: var(--track-w, 280px);
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .rg-stage.is-plain .rg-range {
+    flex: 1;
+    width: auto;
+  }
+  .rg-range:focus {
+    outline: none;
+  }
+  .rg-range::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 99px;
+    background: transparent;
+    border: 0;
+  }
+  .rg-stage.is-plain .rg-range::-webkit-slider-runnable-track {
+    background: #24324c;
+  }
+  .rg-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    margin-top: -10px;
+    border-radius: 50%;
+    border: 3px solid #0c1220;
+    cursor: grab;
+  }
+  .rg-range:active::-webkit-slider-thumb {
+    cursor: grabbing;
+  }
+  .rg-range-low::-webkit-slider-thumb {
+    background: #38bdf8;
+    box-shadow: 0 0 0 2px #e0f2fe;
+  }
+  .rg-range-high::-webkit-slider-thumb {
+    background: #fb923c;
+    box-shadow: 0 0 0 2px #ffedd5;
+  }
+  .rg-range:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px #fde047, 0 0 0 5px #0c1220;
+  }
+  .rg-out {
+    display: inline-block;
+    min-width: 46px;
+    padding: 3px 8px;
+    border-radius: 99px;
+    font: 700 12px/1.25 var(--mono);
+    text-align: center;
+    background: #131d33;
+    color: #f8fafc;
+    pointer-events: none;
+    user-select: none;
+  }
+  .rg-out-low {
+    border: 1.5px solid #38bdf8;
+  }
+  .rg-out-high {
+    border: 1.5px solid #fb923c;
+  }
+  .rg-footer {
+    display: grid;
+    gap: 8px;
+  }
+  .rg-shapes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+  }
+  .rg-shape-opt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    border-radius: 7px;
+    font: 600 13px/1 system-ui, sans-serif;
+    color: #cbd5e1;
+    cursor: pointer;
+    user-select: none;
+  }
+  .rg-shape-opt input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  .rg-shape-opt span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-height: 38px;
+    border-radius: 7px;
+    padding: 0 8px;
+  }
+  .rg-shape-opt input:checked + span {
+    background: #1e293b;
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.7);
+  }
+  .rg-shape-opt input:focus-visible + span {
+    outline: 2px solid #fde047;
+    outline-offset: -2px;
+  }
+  .rg-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .rg-btn {
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.92);
+    color: #f8fafc;
+    font: 600 13px/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .rg-btn:hover {
+    border-color: #94a3b8;
+  }
+  .rg-btn:focus-visible {
+    outline: 2px solid #fde047;
+    outline-offset: 2px;
+  }
+  /* #endregion styles */
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Two-thumb range from two native inputs</h1>
+  <p class="lede">
+    I wanted to know if one 2D <code>&lt;canvas layoutsubtree&gt;</code> can turn two native <code>&lt;input type="range"&gt;</code> controls in Open UI's <code>&lt;rangegroup&gt;</code> fallback markup into a single two-thumb control on a straight, wavy or ring track. Because both inputs share the same box, the canvas draws whichever thumb is nearer to the pointer last so its hit box takes the press.
+  </p>
+  <p>
+    After the Open UI <a href="https://open-ui.org/components/enhanced-range-input.explainer/"><code>&lt;rangegroup&gt;</code> explainer</a> and <a href="https://github.com/openui/open-ui/pull/1553">PR #1553</a> by anaskim.
+  </p>
+
+  <div class="row rg-toolbar">
+    <label class="rg-ctl">
+      <input id="chk-reduced" type="checkbox">
+      Reduced motion
+    </label>
+    <output id="rg-pill" class="rg-pill">25–75 · span 50</output>
+  </div>
+
+  <div class="stage rg-stage" id="rg-stage">
+    <div class="rg-viewport" id="rg-viewport">
+      <!-- #region markup -->
+      <canvas id="rg-canvas" content="drawable" layoutsubtree aria-label="Two-thumb pass-band range drawn on a straight, wavy or circular ring track">
+        <fieldset id="rg-card" class="rg-card">
+          <legend class="rg-sr">Band-pass filter range</legend>
+          <div id="rg-header" class="rg-header" drawable>
+            <div class="rg-head-top">
+              <span class="rg-kicker">Pass-band · &lt;rangegroup&gt;</span>
+              <span class="rg-span-badge" id="rg-span-badge">Span 50%</span>
+            </div>
+            <p class="rg-sub" id="rg-sub">25% to 75% · Low and High share one track</p>
+          </div>
+
+          <div id="rg-track-slot" class="rg-track-slot">
+            <div class="rg-input-row">
+              <label class="rg-plain-label" for="rg-low">Low cutoff</label>
+              <input type="range" id="rg-low" class="rg-range rg-range-low" drawable min="0" max="100" value="25" step="1" aria-label="Low cutoff">
+              <output id="rg-low-out" class="rg-out rg-out-low" for="rg-low" drawable>25%</output>
+            </div>
+            <div class="rg-input-row">
+              <label class="rg-plain-label" for="rg-high">High cutoff</label>
+              <input type="range" id="rg-high" class="rg-range rg-range-high" drawable min="0" max="100" value="75" step="1" aria-label="High cutoff">
+              <output id="rg-high-out" class="rg-out rg-out-high" for="rg-high" drawable>75%</output>
+            </div>
+          </div>
+
+          <div id="rg-footer" class="rg-footer" drawable>
+            <div class="rg-shapes" role="radiogroup" aria-label="Track shape">
+              <label class="rg-shape-opt"><input type="radio" name="rg-shape" id="shape-straight" value="straight" checked><span>Straight</span></label>
+              <label class="rg-shape-opt"><input type="radio" name="rg-shape" id="shape-wavy" value="wavy"><span>Wavy</span></label>
+              <label class="rg-shape-opt"><input type="radio" name="rg-shape" id="shape-ring" value="ring"><span>Ring</span></label>
+            </div>
+            <div class="rg-actions">
+              <button type="button" id="rg-collide" class="rg-btn">Collide at 50</button>
+              <button type="button" id="rg-reset" class="rg-btn">Reset 25 to 75</button>
+            </div>
+          </div>
+        </fieldset>
+      </canvas>
+      <!-- #endregion markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+    <p id="rg-hud" class="rg-hud" aria-live="polite">Starting 2D canvas...</p>
+    <p id="rg-notice" class="rg-notice" hidden role="status"></p>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>fallback markup, styles, track geometry, dynamic hit order, polar ring fallback</small></summary>
+    <ol>
+      <li data-code="#markup"><b>Fallback markup.</b> A <code>&lt;fieldset&gt;</code> holding two labelled <code>&lt;input type="range"&gt;</code> controls, two <code>&lt;output&gt;</code> badges, three shape radios and two preset buttons inside one drawable canvas.</li>
+      <li data-code="#styles"><b>Transparent tracks and sized card.</b> Both range inputs clear their runnable track so only their native thumbs paint over the custom track, and the card gets explicit <code>--card-w</code> and <code>--card-h</code> instead of <code>inset: 0</code>.</li>
+      <li data-code="#geometry"><b>Straight, wavy and ring paths.</b> One coordinate function maps a value in <code>0..1</code> onto each track shape and interpolates between them when switching shapes.</li>
+      <li data-code="#hit-order"><b>Dynamic draw order.</b> Compares the pointer to both drawn thumb positions, picks the nearer thumb (breaking ties on collision by side) and draws that input last with 5-argument <code>drawElementImage()</code>.</li>
+      <li data-code="#ring-pointer"><b>Polar ring fallback.</b> In ring mode, a pointer capture handler turns <code>atan2()</code> around the centre into a <code>0..100</code> value on the nearer input, while Tab and arrow keys stay native.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    Open UI's <code>&lt;rangegroup&gt;</code> proposal falls back to two ordinary <code>&lt;input type="range"&gt;</code> elements in a group when the browser doesn't know the new tag. That fallback is the markup inside the canvas here: a <code>&lt;fieldset&gt;</code> with two labelled range inputs, two live <code>&lt;output&gt;</code> badges, three radios for the track shape and two buttons. Without the HTML-in-canvas API, the page moves the same <code>&lt;fieldset&gt;</code> out of the canvas so you still get two working sliders.
+  </p>
+  <p>
+    In canvas mode, both range inputs hide their runnable tracks in CSS and keep their native 26 px thumbs. On every paint, the 2D context draws the track groove, tick marks and the coloured active span between the low and high values, then draws the header, footer, output badges and both native inputs with five-argument <code>drawElementImage(el, x, y, w, h)</code> in CSS pixel units.
+  </p>
+  <p>
+    Where two drawn elements overlap, Chromium routes pointer events to whichever one was drawn last (measured on <a href="/shredder/">the shredder page</a>). In straight and wavy modes, pointer movement over the canvas compares the pointer to both thumb centres and puts the nearer input last, breaking ties by side when both thumbs sit on 50. After a swap or move, toggling a data attribute on each input clears Chromium's hit-test cache.
+  </p>
+  <p>
+    That works while a mouse hovers toward a thumb, and fails on a blind first tap (such as touch with no hover) because the hit test happens before any move event can reorder the draw. The Open UI explainer also notes a sharper boundary for custom shapes: a wavy track can keep straight-line horizontal dragging by shifting each input vertically to its thumb's wave height, while a circular ring can't use linear hit testing at all. In ring mode, the canvas still draws both native thumbs on the arc, and a pointer handler maps <code>atan2()</code> around the centre to the nearer input while Tab and arrow keys stay native.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so nothing shifts or reads pixels while the page loads. The hit-routing and limit checks run on their own small fixtures in the corner of the window; the alignment, pixel and ring checks inspect this demo and restore its state.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in Chrome Canary <code>161.0.8207.0</code> on 2026-12-08 at <code>412x915</code> (DPR <code>2.625</code>) and <code>1280x900</code> (DPR <code>1</code>): all 9 live checks passed with zero JS errors, zero lost contexts, zero open snapshots, zero <code>wrongDraw</code> warnings and zero horizontal overflow on a <code>924x1150</code> canvas (<code>1.06 MP</code>, <code>4.1 MB</code>) on mobile and <code>518x438</code> (<code>0.23 MP</code>, <code>0.9 MB</code>) on desktop.</li>
+    <li>In straight mode, drawing the nearer native <code>&lt;input type="range"&gt;</code> last routes overlapping hits reliably once the pointer has hovered: <code>document.elementFromPoint()</code> returned <code>&lt;input#f-low&gt;</code> when low was drawn last and <code>&lt;input#f-high&gt;</code> when high was drawn last, including on a 50/50 collision where left of the midpoint went to low and right went to high. Live mouse drags moved low from <code>25</code> to <code>15</code> and high from <code>75</code> to <code>88</code> on both viewports.</li>
+    <li>Without prior hover, draw-order routing can't rescue a first tap: with <code>#f-high</code> drawn last, a direct hit test at low's thumb <code>(107, 64)</code> still returned <code>&lt;input#f-high&gt;</code>. On touch, the page therefore intercepts <code>pointerdown</code> when the tap is nearer the other thumb and forwards the drag.</li>
+    <li>The Open UI explainer's split between wavy and ring tracks holds up in the canvas. Shifting each native input vertically to its thumb's wave height kept straight-line hits at the crest (<code>-22 px</code>) and trough (<code>+22 px</code>), while a point <code>48 px</code> above the trough missed <code>#f-high</code> because its input box is <code>44 px</code> tall. On a ring, a translated native input stayed a horizontal strip and missed the opposite arc (returning <code>&lt;canvas&gt;</code>); the polar pointer handler mapped five target angles from <code>0</code> to <code>100</code> with <code>0</code> error and set high to <code>85%</code> on a live ring tap.</li>
+    <li>With values at <code>25</code> and <code>75</code> on the <code>412x915</code> DPR <code>2.625</code> buffer, the active span drew <code>3584</code> accent pixels inside <code>[25..75]</code> and <code>0</code> outside <code>[0..25)</code> in straight mode, <code>3904</code> off-centreline pixels in wavy mode and <code>3668</code> upper-arc pixels in ring mode.</li>
+    <li>Syncing <code>--card-w</code> and <code>--card-h</code> on the <code>&lt;fieldset&gt;</code> kept the card at <code>438px</code> against a <code>438px</code> canvas (<code>0.00px</code> rect diff). <code>elementsFromPoint()</code> hit all three shape radios and both bottom buttons with max vertical offset <code>0.08px</code> at DPR <code>2.625</code> and <code>0.00px</code> at DPR <code>1</code>. With reduced motion on, shape switches snapped in one paint and two consecutive frames matched in all <code>4250400</code> bytes.</li>
+  </ul>
+</main>
+
+<script type="module">
+  import { banner, supported, runTests, testStage, stillDrawn, inkFraction } from '/shared/support.js';
+  banner();
+
+  const $ = (id) => document.getElementById(id);
+  const stageWrap = $('rg-stage');
+  const viewportEl = $('rg-viewport');
+  const canvas = $('rg-canvas');
+  const cardEl = $('rg-card');
+  const headerEl = $('rg-header');
+  const trackSlotEl = $('rg-track-slot');
+  const lowInput = $('rg-low');
+  const highInput = $('rg-high');
+  const lowOut = $('rg-low-out');
+  const highOut = $('rg-high-out');
+  const footerEl = $('rg-footer');
+  const spanBadge = $('rg-span-badge');
+  const subEl = $('rg-sub');
+  const collideBtn = $('rg-collide');
+  const resetBtn = $('rg-reset');
+  const shapeRadios = Array.from(document.querySelectorAll('input[name="rg-shape"]'));
+  const plainHost = $('plain-host');
+  const hudEl = $('rg-hud');
+  const noticeEl = $('rg-notice');
+  const pillEl = $('rg-pill');
+  const reducedChk = $('chk-reduced');
+  const testsBody = $('tests');
+
+  const THUMB = 26;
+  const WAVE_AMP = 24;
+  const WAVE_CYCLES = 2;
+  const RING_START = (120 * Math.PI) / 180;
+  const RING_SWEEP = (300 * Math.PI) / 180;
+  const MORPH_MS = 300;
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+
+  const reducedQuery = typeof matchMedia === 'function'
+    ? matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false, addEventListener() {} };
+  let prefersReduced = Boolean(reducedQuery.matches);
+  if (prefersReduced) reducedChk.checked = true;
+  const isReduced = () => reducedChk.checked || prefersReduced;
+
+  const state = {
+    plain: false,
+    lost: false,
+    cardW: 0,
+    cardH: 0,
+    trackW: 280,
+    shape: 'straight',
+    prevShape: 'straight',
+    morph: 1,
+    morphStart: 0,
+    topThumb: 'high',
+    activeDrag: null,
+    ringDrag: null,
+    touchDrag: null,
+    wavePhase: 0,
+    lastHitKey: '',
+    paints: 0,
+    hasPainted: false,
+    visible: true,
+    rafId: 0,
+    retries: 0,
+  };
+
+  let ctx = null;
+
+  function showNotice(text) {
+    noticeEl.textContent = text;
+    noticeEl.hidden = !text;
+  }
+
+  function enterPlainFallback(reason) {
+    if (state.plain) return;
+    state.plain = true;
+    stageWrap.classList.add('is-plain');
+    plainHost.append(cardEl);
+    hudEl.textContent = reason;
+    showNotice('Plain HTML fallback active: the two native <input type="range"> controls stay usable without the canvas.');
+  }
+
+  function boxInCard(el) {
+    let x = 0;
+    let y = 0;
+    let cur = el;
+    while (cur && cur !== cardEl) {
+      x += cur.offsetLeft;
+      y += cur.offsetTop;
+      cur = cur.offsetParent;
+    }
+    return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  }
+
+  function syncSizes() {
+    if (state.plain) return false;
+    const w = canvas.clientWidth || viewportEl.clientWidth || 352;
+    const h = canvas.clientHeight || viewportEl.clientHeight || 440;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const bw = Math.max(1, Math.round(w * dpr));
+    const bh = Math.max(1, Math.round(h * dpr));
+    let changed = false;
+    if (canvas.width !== bw) { canvas.width = bw; changed = true; }
+    if (canvas.height !== bh) { canvas.height = bh; changed = true; }
+    if (w !== state.cardW || h !== state.cardH || !cardEl.style.getPropertyValue('--card-w')) {
+      state.cardW = w;
+      state.cardH = h;
+      cardEl.style.setProperty('--card-w', `${w}px`);
+      cardEl.style.setProperty('--card-h', `${h}px`);
+      changed = true;
+    }
+    const slot = boxInCard(trackSlotEl);
+    const padX = 20;
+    const tw = Math.max(180, Math.round((slot.w || (w - 28)) - padX * 2));
+    if (tw !== state.trackW) {
+      state.trackW = tw;
+      cardEl.style.setProperty('--track-w', `${tw}px`);
+      changed = true;
+    }
+    return changed;
+  }
+
+  function layoutMetrics() {
+    const slot = boxInCard(trackSlotEl);
+    const padX = 20;
+    const trackW = Math.max(180, (slot.w || (state.cardW - 28)) - padX * 2);
+    const trackX = slot.x + (slot.w - trackW) / 2;
+    const cx = slot.x + slot.w / 2;
+    const cy = slot.y + slot.h * 0.50;
+    const ringR = Math.min(slot.w * 0.34, slot.h * 0.35, 74);
+    const ringCy = cy + 6;
+    return { slot, trackX, trackW, cx, cy, ringR, ringCy };
+  }
+
+  // #region geometry
+  function thumbLocalX(t, trackW) {
+    return THUMB / 2 + clamp(t, 0, 1) * (trackW - THUMB);
+  }
+
+  function pointOnShape(shape, t, m, phase = 0) {
+    const u = clamp(t, 0, 1);
+    if (shape === 'straight') {
+      return { x: m.trackX + thumbLocalX(u, m.trackW), y: m.cy, nx: 0, ny: -1 };
+    }
+    if (shape === 'wavy') {
+      const angle = u * Math.PI * 2 * WAVE_CYCLES + phase;
+      const x = m.trackX + thumbLocalX(u, m.trackW);
+      const y = m.cy + Math.sin(angle) * WAVE_AMP;
+      const dydx = (Math.cos(angle) * WAVE_AMP * Math.PI * 2 * WAVE_CYCLES) / Math.max(1, m.trackW - THUMB);
+      const len = Math.hypot(dydx, 1);
+      return { x, y, nx: dydx / len, ny: -1 / len };
+    }
+    const a = RING_START + u * RING_SWEEP;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    return { x: m.cx + cos * m.ringR, y: m.ringCy + sin * m.ringR, nx: cos, ny: sin };
+  }
+
+  function trackPoint(t, m) {
+    const phase = isReduced() ? 0 : state.wavePhase;
+    const b = pointOnShape(state.shape, t, m, phase);
+    if (state.morph >= 1 || state.prevShape === state.shape) return b;
+    const a = pointOnShape(state.prevShape, t, m, phase);
+    const k = easeOutCubic(state.morph);
+    const nx = lerp(a.nx, b.nx, k);
+    const ny = lerp(a.ny, b.ny, k);
+    const nlen = Math.hypot(nx, ny) || 1;
+    return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), nx: nx / nlen, ny: ny / nlen };
+  }
+  // #endregion geometry
+
+  function lowVal() { return Number(lowInput.value); }
+  function highVal() { return Number(highInput.value); }
+
+  function enforceOrder(changed) {
+    let lo = lowVal();
+    let hi = highVal();
+    if (changed === 'low' && lo > hi) {
+      lo = hi;
+      lowInput.value = String(lo);
+    } else if (changed === 'high' && hi < lo) {
+      hi = lo;
+      highInput.value = String(hi);
+    }
+    const span = hi - lo;
+    lowOut.value = `${lo}%`;
+    lowOut.textContent = `${lo}%`;
+    highOut.value = `${hi}%`;
+    highOut.textContent = `${hi}%`;
+    spanBadge.textContent = `Span ${span}%`;
+    subEl.textContent = `${lo}% to ${hi}% · ${state.shape === 'ring' ? 'Ring mode (polar pointer)' : 'Low and High share one track'}`;
+    pillEl.textContent = `${lo}–${hi} · span ${span}`;
+  }
+
+  function requestFrame() {
+    if (state.plain || state.lost) return;
+    canvas.requestPaint?.();
+  }
+
+  function scheduleNext() {
+    if (state.plain || state.lost || !state.visible || state.rafId) return;
+    state.rafId = requestAnimationFrame(() => {
+      state.rafId = 0;
+      requestFrame();
+    });
+  }
+
+  // #region hit-order
+  function pickTopThumb(px, py) {
+    if (state.activeDrag) return;
+    const m = layoutMetrics();
+    const pLow = trackPoint(lowVal() / 100, m);
+    const pHigh = trackPoint(highVal() / 100, m);
+    const dLow = Math.hypot(px - pLow.x, py - pLow.y);
+    const dHigh = Math.hypot(px - pHigh.x, py - pHigh.y);
+    let next;
+    if (Math.abs(dLow - dHigh) < 1.5) {
+      if (state.shape === 'ring') {
+        const v = pointerAngleToValue(px, py, m);
+        next = v < lowVal() ? 'low' : 'high';
+      } else {
+        next = px < (pLow.x + pHigh.x) / 2 ? 'low' : 'high';
+      }
+    } else {
+      next = dLow < dHigh ? 'low' : 'high';
+    }
+    if (next !== state.topThumb) {
+      state.topThumb = next;
+      enforceOrder(null);
+      requestFrame();
+    }
+  }
+
+  function drawOrderedInputs(c, m, pLow, pHigh) {
+    const lowW = lowInput.offsetWidth || m.trackW;
+    const lowH = lowInput.offsetHeight || 44;
+    const highW = highInput.offsetWidth || m.trackW;
+    const highH = highInput.offsetHeight || 44;
+
+    const place = (which) => {
+      const el = which === 'low' ? lowInput : highInput;
+      const w = which === 'low' ? lowW : highW;
+      const h = which === 'low' ? lowH : highH;
+      const pt = which === 'low' ? pLow : pHigh;
+      const t = (which === 'low' ? lowVal() : highVal()) / 100;
+      const x = pt.x - thumbLocalX(t, w);
+      const y = pt.y - h / 2;
+      c.drawElementImage(el, x, y, w, h);
+      return `${Math.round(x)},${Math.round(y)}`;
+    };
+
+    let k1 = '';
+    let k2 = '';
+    if (state.topThumb === 'low') {
+      k1 = place('high');
+      k2 = place('low');
+    } else {
+      k1 = place('low');
+      k2 = place('high');
+    }
+    return `${state.topThumb}:${k1}:${k2}`;
+  }
+  // #endregion hit-order
+
+  function drawTrack(c, m, tLow, tHigh) {
+    const samples = 80;
+    const pts = [];
+    for (let i = 0; i <= samples; i++) {
+      pts.push(trackPoint(i / samples, m));
+    }
+
+    // Subtle groove shadow
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    pts.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
+    c.strokeStyle = '#1e293b';
+    c.lineWidth = 10;
+    c.stroke();
+
+    c.strokeStyle = '#2d3f5e';
+    c.lineWidth = 6;
+    c.stroke();
+
+    // Tick marks every 10%
+    c.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    c.lineWidth = 1.5;
+    for (let v = 0; v <= 100; v += 10) {
+      const p = trackPoint(v / 100, m);
+      const major = v % 25 === 0;
+      const r0 = major ? 9 : 8;
+      const r1 = major ? 16 : 12;
+      c.beginPath();
+      c.moveTo(p.x - p.nx * r0, p.y - p.ny * r0);
+      c.lineTo(p.x - p.nx * r1, p.y - p.ny * r1);
+      c.stroke();
+    }
+
+    // Active span fill between low and high
+    const pStart = trackPoint(tLow, m);
+    const pEnd = trackPoint(tHigh, m);
+    const grad = c.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
+    grad.addColorStop(0, '#38bdf8');
+    grad.addColorStop(0.5, '#818cf8');
+    grad.addColorStop(1, '#fb923c');
+
+    const segSteps = Math.max(2, Math.round((tHigh - tLow) * samples));
+    c.beginPath();
+    for (let i = 0; i <= segSteps; i++) {
+      const u = lerp(tLow, tHigh, i / segSteps);
+      const p = trackPoint(u, m);
+      if (i === 0) c.moveTo(p.x, p.y);
+      else c.lineTo(p.x, p.y);
+    }
+    if (tHigh > tLow) {
+      c.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      c.lineWidth = 14;
+      c.stroke();
+
+      c.strokeStyle = grad;
+      c.lineWidth = 7;
+      c.stroke();
+    }
+
+    // Scale labels or ring centre summary
+    c.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    c.fillStyle = '#94a6c2';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    if (state.shape === 'ring' && state.morph > 0.6) {
+      c.fillStyle = '#f8fafc';
+      c.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      c.fillText(`${lowVal()}–${highVal()}`, m.cx, m.ringCy - 6);
+      c.fillStyle = '#94a6c2';
+      c.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      c.fillText(`span ${highVal() - lowVal()}%`, m.cx, m.ringCy + 14);
+    } else if (state.shape !== 'ring') {
+      const labelY = state.shape === 'wavy' ? m.cy + WAVE_AMP + 26 : m.cy + 26;
+      for (const v of [0, 25, 50, 75, 100]) {
+        const x = m.trackX + thumbLocalX(v / 100, m.trackW);
+        c.fillText(String(v), x, labelY);
+      }
+    }
+
+    // Honest hit-routing status caption inside the track area
+    c.fillStyle = '#7e93b3';
+    c.font = '500 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const note = state.shape === 'ring'
+      ? 'ring: polar pointer fallback · native thumbs & keys'
+      : `hit layer: ${state.topThumb === 'low' ? 'Low (#rg-low)' : 'High (#rg-high)'} drawn last`;
+    c.fillText(note, m.cx, m.slot.y + m.slot.h - 10);
+    c.restore();
+  }
+
+  function drawBadges(c, m, pLow, pHigh) {
+    const lw = lowOut.offsetWidth || 46;
+    const lh = lowOut.offsetHeight || 24;
+    const hw = highOut.offsetWidth || 46;
+    const hh = highOut.offsetHeight || 24;
+
+    const placeBadge = (p, w, h) => {
+      let bx, by;
+      if (state.shape === 'ring' && state.morph > 0.5) {
+        bx = p.x + p.nx * 44 - w / 2;
+        by = p.y + p.ny * 34 - h / 2;
+      } else {
+        bx = p.x - w / 2;
+        by = p.y - 38 - h / 2;
+      }
+      return {
+        x: clamp(bx, 10, state.cardW - w - 10),
+        y: clamp(by, m.slot.y + 2, m.slot.y + m.slot.h - h - 22),
+        w,
+        h,
+      };
+    };
+
+    const bL = placeBadge(pLow, lw, lh);
+    const bH = placeBadge(pHigh, hw, hh);
+    // Separate the two badges slightly if they collide horizontally
+    const overlapX = Math.min(bL.x + bL.w, bH.x + bH.w) - Math.max(bL.x, bH.x);
+    const overlapY = Math.min(bL.y + bL.h, bH.y + bH.h) - Math.max(bL.y, bH.y);
+    if (overlapX > -4 && overlapY > -2) {
+      const push = (overlapX + 8) / 2;
+      bL.x = clamp(bL.x - push, 10, state.cardW - bL.w - 10);
+      bH.x = clamp(bH.x + push, 10, state.cardW - bH.w - 10);
+    }
+
+    c.drawElementImage(lowOut, bL.x, bL.y, bL.w, bL.h);
+    c.drawElementImage(highOut, bH.x, bH.y, bH.w, bH.h);
+  }
+
+  function paintCanvas() {
+    if (state.plain || state.lost || !ctx || !canvas.clientWidth) return;
+    syncSizes();
+    const w = state.cardW;
+    const h = state.cardH;
+    const dpr = canvas.width / Math.max(1, w);
+
+    const now = performance.now();
+    if (state.morph < 1) {
+      state.morph = isReduced() ? 1 : clamp((now - state.morphStart) / MORPH_MS, 0, 1);
+    }
+
+    ctx.reset();
+    ctx.scale(dpr, dpr);
+
+    // Instrument surface background
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0c1220');
+    bg.addColorStop(1, '#111a2e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const m = layoutMetrics();
+    const tLow = lowVal() / 100;
+    const tHigh = highVal() / 100;
+    const pLow = trackPoint(tLow, m);
+    const pHigh = trackPoint(tHigh, m);
+
+    drawTrack(ctx, m, tLow, tHigh);
+
+    let missed = false;
+    const safeDraw = (fn) => {
+      try { return fn(); } catch { missed = true; return ''; }
+    };
+
+    const hb = boxInCard(headerEl);
+    safeDraw(() => ctx.drawElementImage(headerEl, hb.x, hb.y, hb.w, hb.h));
+
+    const fb = boxInCard(footerEl);
+    safeDraw(() => ctx.drawElementImage(footerEl, fb.x, fb.y, fb.w, fb.h));
+
+    safeDraw(() => drawBadges(ctx, m, pLow, pHigh));
+    const hitKey = safeDraw(() => drawOrderedInputs(ctx, m, pLow, pHigh));
+
+    if (hitKey && hitKey !== state.lastHitKey) {
+      state.lastHitKey = hitKey;
+      lowInput.dataset.hitTick = lowInput.dataset.hitTick === '1' ? '0' : '1';
+      highInput.dataset.hitTick = highInput.dataset.hitTick === '1' ? '0' : '1';
+    }
+
+    state.paints++;
+    state.hasPainted = true;
+    hudEl.textContent = `2D drawElementImage (${canvas.width}x${canvas.height}, ${((canvas.width * canvas.height) / 1e6).toFixed(2)} MP) · shape: ${state.shape} · drawn last: ${state.topThumb}`;
+
+    if (missed && state.retries++ < 30) {
+      scheduleNext();
+    } else if (!missed) {
+      state.retries = 0;
+    }
+    if (state.morph < 1) {
+      scheduleNext();
+    }
+  }
+
+  // #region ring-pointer
+  function pointerAngleToValue(px, py, m) {
+    let a = Math.atan2(py - m.ringCy, px - m.cx);
+    let rel = a - RING_START;
+    while (rel < 0) rel += Math.PI * 2;
+    while (rel >= Math.PI * 2) rel -= Math.PI * 2;
+    // Dead zone is the 60-degree gap at the bottom (300..360 deg from start).
+    if (rel > RING_SWEEP) {
+      const gapMid = RING_SWEEP + (Math.PI * 2 - RING_SWEEP) / 2;
+      rel = rel < gapMid ? RING_SWEEP : 0;
+    }
+    return clamp(Math.round((rel / RING_SWEEP) * 100), 0, 100);
+  }
+
+  function clientToCard(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - r.left) / Math.max(1, r.width)) * state.cardW,
+      y: ((clientY - r.top) / Math.max(1, r.height)) * state.cardH,
+    };
+  }
+
+  function applyRingValue(which, val) {
+    const el = which === 'low' ? lowInput : highInput;
+    const clamped = which === 'low' ? Math.min(val, highVal()) : Math.max(val, lowVal());
+    if (Number(el.value) !== clamped) {
+      el.value = String(clamped);
+      enforceOrder(which);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    requestFrame();
+  }
+  // #endregion ring-pointer
+
+  function pointerXToValue(px, m) {
+    const u = (px - (m.trackX + THUMB / 2)) / Math.max(1, m.trackW - THUMB);
+    return clamp(Math.round(u * 100), 0, 100);
+  }
+
+  function setShape(nextShape, immediate = false) {
+    if (!['straight', 'wavy', 'ring'].includes(nextShape)) return;
+    if (nextShape === state.shape && state.morph >= 1) return;
+    state.prevShape = state.shape;
+    state.shape = nextShape;
+    for (const r of shapeRadios) r.checked = r.value === nextShape;
+    if (immediate || isReduced()) {
+      state.morph = 1;
+    } else {
+      state.morph = 0;
+      state.morphStart = performance.now();
+    }
+    enforceOrder(null);
+    requestFrame();
+  }
+
+  // Event wiring
+  lowInput.addEventListener('input', () => {
+    state.topThumb = 'low';
+    if (!isReduced() && state.shape === 'wavy') state.wavePhase = (lowVal() - 25) * 0.03;
+    enforceOrder('low');
+    requestFrame();
+  });
+  highInput.addEventListener('input', () => {
+    state.topThumb = 'high';
+    if (!isReduced() && state.shape === 'wavy') state.wavePhase = (highVal() - 75) * 0.03;
+    enforceOrder('high');
+    requestFrame();
+  });
+  lowInput.addEventListener('focus', () => { state.topThumb = 'low'; enforceOrder(null); requestFrame(); });
+  highInput.addEventListener('focus', () => { state.topThumb = 'high'; enforceOrder(null); requestFrame(); });
+  lowInput.addEventListener('pointerdown', () => { state.activeDrag = 'low'; state.topThumb = 'low'; });
+  highInput.addEventListener('pointerdown', () => { state.activeDrag = 'high'; state.topThumb = 'high'; });
+  window.addEventListener('pointerup', () => { state.activeDrag = null; });
+  window.addEventListener('pointercancel', () => { state.activeDrag = null; });
+
+  for (const r of shapeRadios) {
+    r.addEventListener('change', () => { if (r.checked) setShape(r.value); });
+  }
+  collideBtn.addEventListener('click', () => {
+    lowInput.value = '50';
+    highInput.value = '50';
+    state.wavePhase = 0;
+    enforceOrder(null);
+    requestFrame();
+  });
+  resetBtn.addEventListener('click', () => {
+    lowInput.value = '25';
+    highInput.value = '75';
+    state.wavePhase = 0;
+    state.topThumb = 'high';
+    enforceOrder(null);
+    requestFrame();
+  });
+
+  // Dynamic hit-order tracking on hover + custom polar pointer fallback in ring mode
+  canvas.addEventListener('pointermove', (e) => {
+    if (state.plain) return;
+    const pt = clientToCard(e.clientX, e.clientY);
+    if (state.ringDrag && e.pointerId === state.ringDrag.id) {
+      const m = layoutMetrics();
+      applyRingValue(state.ringDrag.which, pointerAngleToValue(pt.x, pt.y, m));
+      return;
+    }
+    if (state.touchDrag && e.pointerId === state.touchDrag.id) {
+      const m = layoutMetrics();
+      const v = pointerXToValue(pt.x, m);
+      applyRingValue(state.touchDrag.which, v);
+      return;
+    }
+    const slot = boxInCard(trackSlotEl);
+    if (pt.y >= slot.y && pt.y <= slot.y + slot.h) {
+      pickTopThumb(pt.x, pt.y);
+    }
+  });
+
+  // Capture-phase handler on canvas: ring polar drag + first-tap touch redirect
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.plain || e.button > 0) return;
+    const pt = clientToCard(e.clientX, e.clientY);
+    const m = layoutMetrics();
+    const inSlot = pt.y >= m.slot.y && pt.y <= m.slot.y + m.slot.h;
+    if (!inSlot) return;
+
+    if (state.shape === 'ring') {
+      const dist = Math.hypot(pt.x - m.cx, pt.y - m.ringCy);
+      if (dist >= Math.max(12, m.ringR - 38) && dist <= m.ringR + 42) {
+        e.preventDefault();
+        e.stopPropagation();
+        const v = pointerAngleToValue(pt.x, pt.y, m);
+        const dL = Math.abs(v - lowVal());
+        const dH = Math.abs(v - highVal());
+        const which = dL === dH ? (v < lowVal() ? 'low' : 'high') : (dL < dH ? 'low' : 'high');
+        state.topThumb = which;
+        state.ringDrag = { id: e.pointerId, which };
+        try { canvas.setPointerCapture?.(e.pointerId); } catch {}
+        (which === 'low' ? lowInput : highInput).focus({ preventScroll: true });
+        applyRingValue(which, v);
+      }
+      return;
+    }
+
+    // Touch has no hover pointermove beforehand; redirect if the tap is nearer the other thumb.
+    if (e.pointerType === 'touch') {
+      const pLow = trackPoint(lowVal() / 100, m);
+      const pHigh = trackPoint(highVal() / 100, m);
+      const dL = Math.hypot(pt.x - pLow.x, pt.y - pLow.y);
+      const dH = Math.hypot(pt.x - pHigh.x, pt.y - pHigh.y);
+      const nearer = Math.abs(dL - dH) < 1.5 ? (pt.x < (pLow.x + pHigh.x) / 2 ? 'low' : 'high') : (dL < dH ? 'low' : 'high');
+      if (nearer !== state.topThumb) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.topThumb = nearer;
+        state.touchDrag = { id: e.pointerId, which: nearer };
+        try { canvas.setPointerCapture?.(e.pointerId); } catch {}
+        (nearer === 'low' ? lowInput : highInput).focus({ preventScroll: true });
+        applyRingValue(nearer, pointerXToValue(pt.x, m));
+      }
+    }
+  }, true);
+
+  const endCustomDrag = (e) => {
+    if (state.ringDrag && e.pointerId === state.ringDrag.id) {
+      const el = state.ringDrag.which === 'low' ? lowInput : highInput;
+      state.ringDrag = null;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (state.touchDrag && e.pointerId === state.touchDrag.id) {
+      const el = state.touchDrag.which === 'low' ? lowInput : highInput;
+      state.touchDrag = null;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+  canvas.addEventListener('pointerup', endCustomDrag);
+  canvas.addEventListener('pointercancel', endCustomDrag);
+
+  reducedChk.addEventListener('change', () => {
+    if (isReduced()) { state.wavePhase = 0; state.morph = 1; }
+    requestFrame();
+  });
+  reducedQuery.addEventListener?.('change', (e) => {
+    prefersReduced = e.matches;
+    reducedChk.checked = prefersReduced;
+    if (prefersReduced) { state.wavePhase = 0; state.morph = 1; }
+    requestFrame();
+  });
+
+  // Boot 2D canvas or plain-HTML fallback
+  if (!supported) {
+    enterPlainFallback('HTML-in-canvas is not available here. Showing plain HTML fallback.');
+  } else {
+    ctx = canvas.getContext('2d');
+    canvas.addEventListener('paint', paintCanvas);
+    canvas.addEventListener('contextlost', () => {
+      state.lost = true;
+      setTimeout(() => {
+        if (state.lost) enterPlainFallback('The 2D canvas context was lost. Showing plain HTML fallback.');
+      }, 1500);
+    });
+    canvas.addEventListener('contextrestored', () => {
+      state.lost = false;
+      requestFrame();
+    });
+    new ResizeObserver(() => {
+      syncSizes();
+      requestFrame();
+    }).observe(viewportEl);
+    new IntersectionObserver(([e]) => {
+      state.visible = e.isIntersecting;
+      if (state.visible) requestFrame();
+    }).observe(canvas);
+    syncSizes();
+    enforceOrder(null);
+    requestFrame();
+  }
+
+  window.__rangeGroup = {
+    get state() { return { ...state, low: lowVal(), high: highVal() }; },
+    setShape,
+    setValues(lo, hi) {
+      lowInput.value = String(lo);
+      highInput.value = String(hi);
+      enforceOrder(null);
+      requestFrame();
+    },
+    pickTopThumb,
+    layoutMetrics,
+    pointerAngleToValue,
+  };
+
+  // ---------------------------------------------------------------- live checks
+  const need = (ok, text) => { if (!ok) throw new Error(text); return text; };
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const waitFrames = async (n = 2) => { for (let i = 0; i < n; i++) await frame(); };
+  const say = (el) => el ? `<${el.localName}${el.id ? '#' + el.id : ''}>` : 'nothing';
+
+  function paintNow(cv) {
+    return new Promise((resolve) => {
+      cv.addEventListener('paint', () => resolve(), { once: true });
+      cv.requestPaint();
+    });
+  }
+
+  // Copy a drawable canvas into a plain 2D canvas (never read pixels directly from a drawable canvas).
+  function copyPixels(cv) {
+    const cp = document.createElement('canvas');
+    cp.width = cv.width;
+    cp.height = cv.height;
+    const cc = cp.getContext('2d', { willReadFrequently: true });
+    cc.drawImage(cv, 0, 0);
+    const img = cc.getImageData(0, 0, cp.width, cp.height);
+    cp.width = 0;
+    cp.height = 0;
+    window.__gfx?.retire?.(cp);
+    return img;
+  }
+
+  function isAccentPixel(r, g, b) {
+    // Active span gradient runs from cyan (#38bdf8) through indigo (#818cf8) to coral (#fb923c).
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    return max >= 150 && (max - min) >= 65;
+  }
+
+  function makeDualFixture(width = 320, height = 130) {
+    const cv = document.createElement('canvas');
+    cv.setAttribute('content', 'drawable');
+    cv.setAttribute('layoutsubtree', '');
+    cv.width = width;
+    cv.height = height;
+    cv.style.cssText = `width:${width}px;height:${height}px;flex:none;display:block;position:relative`;
+    cv.innerHTML =
+      '<style>' +
+      '.fx-r{-webkit-appearance:none;appearance:none;width:240px;height:44px;margin:0;background:transparent}' +
+      '.fx-r::-webkit-slider-runnable-track{height:6px;background:transparent}' +
+      '.fx-r::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:#38bdf8}' +
+      '</style>' +
+      '<input id="f-low" class="fx-r" type="range" drawable min="0" max="100" value="25">' +
+      '<input id="f-high" class="fx-r" type="range" drawable min="0" max="100" value="75">';
+    testStage().append(cv);
+    const fctx = cv.getContext('2d');
+    const fl = cv.querySelector('#f-low');
+    const fh = cv.querySelector('#f-high');
+    const draw = async (fn) => {
+      await new Promise((resolve) => {
+        cv.addEventListener('paint', () => {
+          fctx.reset();
+          fn(fctx, fl, fh);
+          resolve();
+        }, { once: true });
+        cv.requestPaint();
+      });
+      fl.toggleAttribute('data-t');
+      fh.toggleAttribute('data-t');
+      await waitFrames(2);
+    };
+    const hit = (x, y) => {
+      const r = cv.getBoundingClientRect();
+      return document.elementFromPoint(r.left + x, r.top + y);
+    };
+    return { cv, fctx, fl, fh, draw, hit };
+  }
+
+  const tests = [
+    {
+      name: 'Canvas buffer scales with DPR and stays under the 4 MP and overflow budgets',
+      expect: 'pass',
+      why: 'Checks backing store dimensions, megapixels, context-guard memory estimate, wrongDraw count and horizontal overflow.',
+      run: async () => {
+        if (state.plain) throw new Error('plain fallback active');
+        await paintNow(canvas);
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const ew = Math.round(canvas.clientWidth * dpr);
+        const eh = Math.round(canvas.clientHeight * dpr);
+        const mp = (canvas.width * canvas.height) / 1e6;
+        const memBytes = window.__gfx?.memory ? window.__gfx.memory().bytes : canvas.width * canvas.height * 4;
+        const memMb = memBytes / (1024 * 1024);
+        const lost = Array.isArray(window.__gfx?.lost) ? window.__gfx.lost.length : (window.__gfx?.lost ?? 0);
+        const openSnap = window.__gfx?.snapshots?.open ?? 0;
+        const wrongDraw = window.__gfx?.draws?.wrong ?? 0;
+        const overflow = document.documentElement.scrollWidth - window.innerWidth;
+        const ok = Math.abs(canvas.width - ew) <= 2 && Math.abs(canvas.height - eh) <= 2 && mp < 4 && lost === 0 && openSnap === 0 && wrongDraw === 0 && overflow <= 1;
+        return need(
+          ok,
+          `buffer ${canvas.width}x${canvas.height} for ${canvas.clientWidth}x${canvas.clientHeight} CSS px at DPR ${dpr} (${mp.toFixed(2)} MP, ${memMb.toFixed(1)} MB), lost=${lost}, openSnapshots=${openSnap}, wrongDraw=${wrongDraw}, overflow=${overflow}px.`
+        );
+      },
+    },
+    {
+      name: 'Custom track paints active span pixels on Straight, Wavy and Ring tracks',
+      expect: 'pass',
+      why: 'Switches through all three shapes with values 25 to 75, copies the canvas into a plain 2D canvas and counts active-span accent pixels along each track geometry.',
+      run: async () => {
+        if (state.plain) throw new Error('plain fallback active');
+        const wasShape = state.shape;
+        const wasLo = lowVal();
+        const wasHi = highVal();
+        const wasPhase = state.wavePhase;
+        try {
+          lowInput.value = '25';
+          highInput.value = '75';
+          state.wavePhase = 0;
+          enforceOrder(null);
+          const dpr = canvas.width / Math.max(1, state.cardW);
+          const m = layoutMetrics();
+
+          const countBox = (img, x0, y0, x1, y1) => {
+            const sx0 = Math.max(0, Math.round(x0 * dpr));
+            const sy0 = Math.max(0, Math.round(y0 * dpr));
+            const sx1 = Math.min(img.width, Math.round(x1 * dpr));
+            const sy1 = Math.min(img.height, Math.round(y1 * dpr));
+            let n = 0;
+            for (let y = sy0; y < sy1; y++) {
+              for (let x = sx0; x < sx1; x++) {
+                const i = (y * img.width + x) * 4;
+                if (isAccentPixel(img.data[i], img.data[i + 1], img.data[i + 2])) n++;
+              }
+            }
+            return n;
+          };
+
+          // Straight
+          setShape('straight', true);
+          await paintNow(canvas);
+          const imgS = copyPixels(canvas);
+          const sLoX = m.trackX + thumbLocalX(0.25, m.trackW);
+          const sHiX = m.trackX + thumbLocalX(0.75, m.trackW);
+          const straightSpan = countBox(imgS, sLoX + 16, m.cy - 10, sHiX - 16, m.cy + 10);
+          const straightOuter = countBox(imgS, m.trackX + 4, m.cy - 8, sLoX - 20, m.cy + 8);
+
+          // Wavy
+          setShape('wavy', true);
+          await paintNow(canvas);
+          const imgW = copyPixels(canvas);
+          const wavyOffAxis =
+            countBox(imgW, sLoX + 12, m.cy - WAVE_AMP - 12, sHiX - 12, m.cy - 10) +
+            countBox(imgW, sLoX + 12, m.cy + 10, sHiX - 12, m.cy + WAVE_AMP + 12);
+
+          // Ring
+          setShape('ring', true);
+          await paintNow(canvas);
+          const imgR = copyPixels(canvas);
+          const ringTopArc = countBox(imgR, m.cx - m.ringR * 0.7, m.ringCy - m.ringR - 14, m.cx + m.ringR * 0.7, m.ringCy - m.ringR + 18);
+
+          const ok = straightSpan > 200 && straightOuter === 0 && wavyOffAxis > 200 && ringTopArc > 200;
+          return need(
+            ok,
+            `Straight: ${straightSpan} accent px in [25..75], ${straightOuter} px outside [0..25); Wavy: ${wavyOffAxis} accent px >10 px off the centreline; Ring: ${ringTopArc} accent px on upper arc.`
+          );
+        } finally {
+          lowInput.value = String(wasLo);
+          highInput.value = String(wasHi);
+          state.wavePhase = wasPhase;
+          setShape(wasShape, true);
+          await paintNow(canvas);
+        }
+      },
+    },
+    {
+      name: 'Overlapping inputs in Straight mode route hits to whichever input is drawn last',
+      expect: 'pass',
+      why: 'Draws two native <input type="range"> controls onto the exact same 240x44 rectangle in a fixture canvas, swaps draw order and checks document.elementFromPoint() at the low thumb, high thumb, midpoint and at a 50/50 collision.',
+      run: async () => {
+        const fx = makeDualFixture();
+        await waitFrames(2);
+        const tx = 40;
+        const ty = 42;
+        const lowX = tx + thumbLocalX(0.25, 240);
+        const highX = tx + thumbLocalX(0.75, 240);
+        const midX = tx + thumbLocalX(0.5, 240);
+        const midY = ty + 22;
+
+        // Draw high first, low last -> low takes hits across the shared box
+        await fx.draw((c, fl, fh) => {
+          c.drawElementImage(fh, tx, ty, 240, 44);
+          c.drawElementImage(fl, tx, ty, 240, 44);
+        });
+        const h1Low = fx.hit(lowX, midY);
+        const h1Mid = fx.hit(midX, midY);
+
+        // Draw low first, high last -> high takes hits across the shared box
+        await fx.draw((c, fl, fh) => {
+          c.drawElementImage(fl, tx, ty, 240, 44);
+          c.drawElementImage(fh, tx, ty, 240, 44);
+        });
+        const h2High = fx.hit(highX, midY);
+        const h2Mid = fx.hit(midX, midY);
+
+        // Collision at 50/50: pointer left draws low last, pointer right draws high last
+        fx.fl.value = '50';
+        fx.fh.value = '50';
+        await fx.draw((c, fl, fh) => {
+          c.drawElementImage(fh, tx, ty, 240, 44);
+          c.drawElementImage(fl, tx, ty, 240, 44);
+        });
+        const hColL = fx.hit(midX - 4, midY);
+        await fx.draw((c, fl, fh) => {
+          c.drawElementImage(fl, tx, ty, 240, 44);
+          c.drawElementImage(fh, tx, ty, 240, 44);
+        });
+        const hColR = fx.hit(midX + 4, midY);
+
+        const ok = h1Low === fx.fl && h1Mid === fx.fl && h2High === fx.fh && h2Mid === fx.fh && hColL === fx.fl && hColR === fx.fh;
+        return need(
+          ok,
+          `low-last at low=${say(h1Low)}, mid=${say(h1Mid)}; high-last at high=${say(h2High)}, mid=${say(h2Mid)}; 50/50 collision left=${say(hColL)}, right=${say(hColR)}.`
+        );
+      },
+    },
+    {
+      name: 'First tap without prior hover still lands on whichever input was drawn last',
+      expect: 'pass',
+      why: 'Measures the honest limit of draw-order routing: when high was drawn last, a direct hit test at low\'s thumb without a prior pointermove/repaint hits #f-high rather than #f-low.',
+      run: async () => {
+        const fx = makeDualFixture();
+        await waitFrames(2);
+        const tx = 40;
+        const ty = 42;
+        const lowX = tx + thumbLocalX(0.25, 240);
+        const midY = ty + 22;
+        await fx.draw((c, fl, fh) => {
+          c.drawElementImage(fl, tx, ty, 240, 44);
+          c.drawElementImage(fh, tx, ty, 240, 44);
+        });
+        const blindHit = fx.hit(lowX, midY);
+        return need(
+          blindHit === fx.fh,
+          `With #f-high drawn last, a direct hit at low's thumb (${Math.round(lowX)},${midY}) without hover returned ${say(blindHit)}. That's why touch needs a pointerdown redirect.`
+        );
+      },
+    },
+    {
+      name: 'Wavy mode keeps straight-line hit boxes at each thumb\'s wave height and misses 44 px away',
+      expect: 'pass',
+      why: 'Draws #f-low at a wave crest (-22 px) and #f-high at a wave trough (+22 px). Checks hits on each thumb and measures the vertical miss when clicking the crest while #f-high is drawn last.',
+      run: async () => {
+        const fx = makeDualFixture(320, 140);
+        await waitFrames(2);
+        const tx = 40;
+        const cy = 70;
+        const crestY = cy - 22;
+        const troughY = cy + 22;
+        const lowX = tx + thumbLocalX(0.25, 240);
+        const highX = tx + thumbLocalX(0.75, 240);
+
+        await fx.draw((c, fl, fh) => {
+          c.drawElementImage(fl, tx, crestY - 22, 240, 44);
+          c.drawElementImage(fh, tx, troughY - 22, 240, 44);
+        });
+        const hitCrest = fx.hit(lowX, crestY);
+        const hitTrough = fx.hit(highX, troughY);
+        const hitCrestAboveHigh = fx.hit(highX, crestY - 4);
+
+        const ok = hitCrest === fx.fl && hitTrough === fx.fh && hitCrestAboveHigh !== fx.fh;
+        return need(
+          ok,
+          `Crest thumb (-22 px) hit ${say(hitCrest)}; trough thumb (+22 px) hit ${say(hitTrough)}; crest above trough (48 px vertical gap > 44 px input height) returned ${say(hitCrestAboveHigh)}, not #f-high.`
+        );
+      },
+    },
+    {
+      name: 'Ring mode needs polar pointer fallback because native hit boxes remain horizontal strips',
+      expect: 'pass',
+      why: 'Measures that a translated native input in a ring fixture misses a point on the opposite arc, then dispatches synthetic pointer events in Ring mode on the demo at five angles and checks <= 1 unit error.',
+      run: async () => {
+        // Part 1: prove native linear strip misses the lower-right arc when thumb sits at top-left
+        const fx = makeDualFixture(260, 220);
+        await waitFrames(2);
+        const rcx = 130;
+        const rcy = 110;
+        const R = 68;
+        const aLow = RING_START + 0.25 * RING_SWEEP;
+        const lx = rcx + Math.cos(aLow) * R;
+        const ly = rcy + Math.sin(aLow) * R;
+        await fx.draw((c, fl) => {
+          c.drawElementImage(fl, lx - thumbLocalX(0.25, 240), ly - 22, 240, 44);
+        });
+        const aOpp = RING_START + 0.9 * RING_SWEEP;
+        const ox = rcx + Math.cos(aOpp) * R;
+        const oy = rcy + Math.sin(aOpp) * R;
+        const nativeMiss = fx.hit(ox, oy);
+
+        // Part 2: test polar angle mapper + live Ring pointerdown across 5 targets
+        const wasShape = state.shape;
+        const wasLo = lowVal();
+        const wasHi = highVal();
+        try {
+          setShape('ring', true);
+          await paintNow(canvas);
+          const m = layoutMetrics();
+          const targets = [0, 25, 50, 75, 100];
+          let maxErr = 0;
+          const got = [];
+          for (const tv of targets) {
+            const a = RING_START + (tv / 100) * RING_SWEEP;
+            const px = m.cx + Math.cos(a) * m.ringR;
+            const py = m.ringCy + Math.sin(a) * m.ringR;
+            const mapped = pointerAngleToValue(px, py, m);
+            maxErr = Math.max(maxErr, Math.abs(mapped - tv));
+            got.push(`${tv}->${mapped}`);
+          }
+          // Dispatch a real pointerdown on the live ring at 85% to move High from 75 to 85
+          const cr = canvas.getBoundingClientRect();
+          const a85 = RING_START + 0.85 * RING_SWEEP;
+          const sx = cr.width / Math.max(1, state.cardW);
+          const sy = cr.height / Math.max(1, state.cardH);
+          const cX = Math.round(cr.left + (m.cx + Math.cos(a85) * m.ringR) * sx);
+          const cY = Math.round(cr.top + (m.ringCy + Math.sin(a85) * m.ringR) * sy);
+          canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 99, button: 0, clientX: cX, clientY: cY }));
+          canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 99, button: 0, clientX: cX, clientY: cY }));
+          const movedHi = highVal();
+          const ok = nativeMiss !== fx.fl && maxErr <= 1 && Math.abs(movedHi - 85) <= 2;
+          return need(
+            ok,
+            `Opposite ring arc native hit=${say(nativeMiss)} (missed #f-low); polar mapper [${got.join(', ')}] maxErr=${maxErr}; live ring tap at 85% set high=${movedHi}%.`
+          );
+        } finally {
+          lowInput.value = String(wasLo);
+          highInput.value = String(wasHi);
+          setShape(wasShape, true);
+          await paintNow(canvas);
+        }
+      },
+    },
+    {
+      name: 'elementsFromPoint() finds the bottom radios and buttons where they are drawn (<= 1 px offset)',
+      expect: 'pass',
+      why: 'Scrolls the canvas into view, compares the card box to the canvas box, hit-tests the centres of the three shape radios and two bottom buttons via elementsFromPoint(), then restores scroll in the same task.',
+      run: async () => {
+        if (state.plain) throw new Error('plain fallback active');
+        await paintNow(canvas);
+        const savedX = scrollX;
+        const savedY = scrollY;
+        canvas.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const cr = canvas.getBoundingClientRect();
+        const kr = cardEl.getBoundingClientRect();
+        const heightDiff = Math.abs(cardEl.offsetHeight - canvas.clientHeight);
+        const rectDiff = Math.abs(kr.height - cr.height);
+        const sx = cr.width / Math.max(1, state.cardW);
+        const sy = cr.height / Math.max(1, state.cardH);
+        const probe = (el, label) => {
+          const r = boxInCard(el);
+          const top = cr.top + r.y * sy;
+          const dy = el.getBoundingClientRect().top - top;
+          const cx = cr.left + (r.x + r.w / 2) * sx;
+          const cy = top + (r.h / 2) * sy;
+          const hit = document.elementsFromPoint(cx, cy).some((n) => n === el || el.contains(n));
+          return { label, dy, hit };
+        };
+        const probes = [
+          probe($('shape-straight').parentElement, 'Straight'),
+          probe($('shape-wavy').parentElement, 'Wavy'),
+          probe($('shape-ring').parentElement, 'Ring'),
+          probe(collideBtn, 'Collide'),
+          probe(resetBtn, 'Reset'),
+        ];
+        scrollTo(savedX, savedY);
+        const restored = Math.abs(scrollY - savedY) < 1;
+        const maxDy = Math.max(...probes.map((p) => Math.abs(p.dy)));
+        const ok = heightDiff <= 1 && rectDiff <= 2 && probes.every((p) => p.hit && Math.abs(p.dy) <= 1) && restored;
+        return need(
+          ok,
+          `card ${cardEl.offsetHeight}px vs canvas ${canvas.clientHeight}px (rectDiff=${rectDiff.toFixed(2)}px); ${probes.map((p) => `${p.label}:hit=${p.hit},dy=${p.dy.toFixed(2)}px`).join(', ')}; maxDy=${maxDy.toFixed(2)}px, scrollRestored=${restored}.`
+        );
+      },
+    },
+    {
+      name: 'Reduced motion snaps shape switches in one paint and draws identical frames',
+      expect: 'pass',
+      why: 'Turns reduced motion on, switches to Wavy, paints twice and compares every byte of two plain 2D copies.',
+      run: async () => {
+        if (state.plain) throw new Error('plain fallback active');
+        const wasChk = reducedChk.checked;
+        const wasShape = state.shape;
+        try {
+          reducedChk.checked = true;
+          state.wavePhase = 0;
+          setShape('wavy');
+          const snapped = state.morph === 1;
+          await paintNow(canvas);
+          const a = copyPixels(canvas).data;
+          await paintNow(canvas);
+          const b = copyPixels(canvas).data;
+          let diff = 0;
+          for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+          return need(
+            snapped && diff === 0,
+            `morph=${state.morph} immediately after shape switch; ${diff} of ${a.length} bytes differ across two consecutive paints.`
+          );
+        } finally {
+          reducedChk.checked = wasChk;
+          setShape(wasShape, true);
+          await paintNow(canvas);
+        }
+      },
+    },
+    stillDrawn(() => [
+      {
+        name: 'range-group canvas',
+        ink: async () => {
+          if (state.plain) return null;
+          const mp = (canvas.width * canvas.height) / 1e6;
+          if (mp > 4) throw new Error(`backing store ${mp.toFixed(2)} MP exceeds 4 MP limit`);
+          const copy = document.createElement('canvas');
+          copy.width = Math.min(200, canvas.width || 1);
+          copy.height = Math.min(200, canvas.height || 1);
+          const cc = copy.getContext('2d', { willReadFrequently: true });
+          cc.drawImage(canvas, 0, 0, copy.width, copy.height);
+          const f = inkFraction(cc);
+          copy.width = 0;
+          copy.height = 0;
+          window.__gfx?.retire?.(copy);
+          return f;
+        },
+        rescue: () => enterPlainFallback('Canvas drew blank after live checks.'),
+      },
+    ]),
+  ];
+
+  runTests(testsBody, supported ? tests : []);
+</script>
+</body>
+</html>
