@@ -1,0 +1,1633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="When reduced motion is on, the liquid pour animation is skipped and cards move straight into the other tray as soon as tilt crosses the threshold or you press Pour next.">
+<meta name="description" content="Two live photo trays drawn in one ElementGL canvas: tilting past 18 degrees pours the top figure card across the gap as a liquid stream, then moves the DOM node into the other tray while keeping its favourite button clickable.">
+<title>Pour to share between two trays</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<link rel="canonical" href="https://html-in-canvas.page/pour-share/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Pour to share between two trays">
+<meta property="og:description" content="Two live photo trays drawn in one ElementGL canvas: tilting past 18 degrees pours the top figure card across the gap as a liquid stream, then moves the DOM node into the other tray while keeping its favourite button clickable.">
+<meta property="og:url" content="https://html-in-canvas.page/pour-share/">
+<meta property="og:image" content="https://html-in-canvas.page/pour-share/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Pour to share between two trays&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-08">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Pour to share between two trays">
+<meta name="twitter:description" content="Two live photo trays drawn in one ElementGL canvas: tilting past 18 degrees pours the top figure card across the gap as a liquid stream, then moves the DOM node into the other tray while keeping its favourite button clickable.">
+<meta name="twitter:image" content="https://html-in-canvas.page/pour-share/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Pour to share between two trays&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/pour-share/",
+   "url": "https://html-in-canvas.page/pour-share/",
+   "mainEntityOfPage": "https://html-in-canvas.page/pour-share/",
+   "headline": "Pour to share between two trays",
+   "name": "Pour to share between two trays",
+   "description": "Two live photo trays drawn in one ElementGL canvas: tilting past 18 degrees pours the top figure card across the gap as a liquid stream, then moves the DOM node into the other tray while keeping its favourite button clickable.",
+   "abstract": "Can one ElementGL WebGL 2 shader pour a live \u003cfigure> photo card across the gap between two \u003csection> trays as a curved liquid stream, then move the DOM node into the target tray and keep its favourite \u003cbutton> clickable within 1 px?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/pour-share/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-08",
+   "keywords": "WebGL, ElementGL, liquid, tilt, DeviceOrientation, hit testing, texElementSubImage2D, texElementSubImage2D\u0028), updateElementGeometry\u0028), requestPaint\u0028), DeviceOrientationEvent",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Pour to share between two trays",
+     "item": "https://html-in-canvas.page/pour-share/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .ps-stage {
+    padding: 12px;
+  }
+  .ps-viewport {
+    position: relative;
+    box-sizing: content-box;
+    width: calc(100% - 2px);
+    max-width: 580px;
+    height: 450px;
+    margin: 0 auto;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #1e293b;
+    background: #080d18;
+  }
+  #ps-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-anchor: none;
+  }
+  .ps-stage.is-plain .ps-viewport {
+    height: auto;
+  }
+  .ps-stage.is-plain #ps-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .ps-stage.is-plain .plain-host {
+    display: block;
+  }
+
+  .ps-controls {
+    max-width: 580px;
+    margin: 10px auto 0;
+    display: grid;
+    gap: 8px;
+  }
+  .ps-range {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 4px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font: 600 13px/1.2 system-ui, sans-serif;
+  }
+  .ps-range input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--accent);
+  }
+  .ps-range output {
+    min-width: 44px;
+    text-align: right;
+    font: 700 12.5px/1 var(--mono);
+  }
+  .ps-toolbar {
+    gap: 8px 12px;
+    font-size: 14px;
+  }
+  .ps-btn {
+    min-height: 38px;
+    padding: 6px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+    font: 700 13.5px/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .ps-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .ps-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    color: var(--muted);
+    user-select: none;
+    font-size: 13.5px;
+  }
+  .ps-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .ps-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+  .ps-hud {
+    max-width: 580px;
+    margin: 8px auto 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .ps-notice {
+    max-width: 580px;
+    margin: 8px auto 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+
+  /* #region board-markup */
+  /* Explicit left/top/width/height, never inset: 0. Blink sizes an inset child
+     of <canvas layoutsubtree> to its content height, which shifts hit boxes. */
+  .ps-board {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--card-h, 452px);
+    box-sizing: border-box;
+    padding: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    align-items: stretch;
+    background: transparent;
+    color: #eef3fb;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  @media (min-width: 560px) {
+    .ps-board {
+      grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
+    }
+  }
+  .ps-stage.is-plain .ps-board {
+    position: static;
+    width: auto;
+    height: auto;
+    min-height: 420px;
+    background: #0a1120;
+  }
+  .ps-tray {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(16, 24, 42, 0.94);
+    border: 1px solid rgba(154, 186, 232, 0.24);
+    box-sizing: border-box;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .ps-tray-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 3px 4px;
+    border-bottom: 1px solid rgba(154, 186, 232, 0.16);
+    font: 700 11px/1.1 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #a9bdd8;
+    flex: none;
+  }
+  .ps-count {
+    min-width: 22px;
+    padding: 3px 6px;
+    border-radius: 99px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.36);
+    color: #e0f2fe;
+    text-align: center;
+    font: 700 11px/1 var(--mono);
+  }
+  .ps-list {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    position: relative;
+  }
+  .ps-gap {
+    pointer-events: none;
+  }
+  .ps-card {
+    position: relative;
+    margin: 0;
+    height: 68px;
+    flex: none;
+    border-radius: 9px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: #141c2c;
+    box-sizing: border-box;
+  }
+  .ps-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .ps-cap {
+    position: absolute;
+    left: 5px;
+    bottom: 5px;
+    max-width: calc(100% - 40px);
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: rgba(8, 12, 22, 0.78);
+    color: #f8fafc;
+    font: 700 10px/1.25 system-ui, sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  .ps-fav {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 99px;
+    border: 1px solid rgba(255, 255, 255, 0.56);
+    background: rgba(8, 12, 22, 0.72);
+    color: #ffffff;
+    font: 700 14px/1 system-ui, sans-serif;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .ps-fav[aria-pressed="true"] {
+    background: #f43f5e;
+    border-color: #fda4af;
+    color: #ffffff;
+  }
+  .ps-fav:focus-visible {
+    outline: 2px solid #fde047;
+    outline-offset: 2px;
+  }
+  /* #endregion board-markup */
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Pour to share between two trays</h1>
+  <p class="lede">
+    I wanted to know if one <code>ElementGL</code> shader can pour a live photo card like liquid from one HTML tray into another, then move the actual <code>&lt;figure&gt;</code> node across and keep its favourite button clickable in its new home. Tilt the slider past 18 degrees (or turn on the tilt sensor on a phone) to pour the top card across the gap, or press Pour next.
+  </p>
+
+  <div class="stage ps-stage" id="ps-stage">
+    <div class="ps-viewport" id="ps-viewport">
+      <!-- #region board-markup -->
+      <canvas id="ps-canvas" content="drawable" layoutsubtree aria-label="Two photo trays where tilting pours the top card across the gap">
+        <div id="ps-board" class="ps-board" drawable>
+          <section id="tray-roll" class="ps-tray" data-tray="roll" aria-label="My Roll">
+            <header class="ps-tray-head">
+              <span>My Roll</span>
+              <output id="count-roll" class="ps-count">3</output>
+            </header>
+            <div id="list-roll" class="ps-list">
+              <figure class="ps-card" data-id="amber-coast" data-home="roll">
+                <svg class="ps-art" viewBox="0 0 200 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="g-amber" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f97316"/>
+                      <stop offset="56%" stop-color="#facc15"/>
+                      <stop offset="58%" stop-color="#1e3a8a"/>
+                      <stop offset="100%" stop-color="#0f172a"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="200" height="68" fill="url(#g-amber)"/>
+                  <circle cx="136" cy="24" r="14" fill="#fffbeb"/>
+                  <path d="M0 42 Q42 26 92 40 T200 38 L200 44 L0 44 Z" fill="#7c2d12"/>
+                  <rect x="116" y="45" width="40" height="3" rx="1.5" fill="#fde68a" opacity="0.9"/>
+                  <rect x="122" y="52" width="28" height="2.5" rx="1.2" fill="#fed7aa" opacity="0.7"/>
+                </svg>
+                <figcaption class="ps-cap">Amber Coast</figcaption>
+                <button type="button" class="ps-fav" aria-pressed="false" aria-label="Favourite Amber Coast">♡</button>
+              </figure>
+
+              <figure class="ps-card" data-id="neon-pier" data-home="roll">
+                <svg class="ps-art" viewBox="0 0 200 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="g-neon" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#0f172a"/>
+                      <stop offset="48%" stop-color="#7c3aed"/>
+                      <stop offset="100%" stop-color="#06b6d4"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="200" height="68" fill="url(#g-neon)"/>
+                  <circle cx="54" cy="20" r="11" fill="#f0abfc"/>
+                  <path d="M0 44 L200 44 L200 68 L0 68 Z" fill="#082f49" opacity="0.78"/>
+                  <path d="M18 32 L130 42 L130 47 L18 44 Z" fill="#0f172a"/>
+                  <rect x="34" y="44" width="6" height="20" fill="#22d3ee" opacity="0.8"/>
+                  <rect x="74" y="45" width="6" height="18" fill="#e879f9" opacity="0.8"/>
+                  <rect x="114" y="46" width="5" height="16" fill="#38bdf8" opacity="0.75"/>
+                </svg>
+                <figcaption class="ps-cap">Neon Pier</figcaption>
+                <button type="button" class="ps-fav" aria-pressed="false" aria-label="Favourite Neon Pier">♡</button>
+              </figure>
+
+              <figure class="ps-card" data-id="alpine-glow" data-home="roll">
+                <svg class="ps-art" viewBox="0 0 200 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="g-alpine" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#312e81"/>
+                      <stop offset="52%" stop-color="#fb7185"/>
+                      <stop offset="100%" stop-color="#0f766e"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="200" height="68" fill="url(#g-alpine)"/>
+                  <polygon points="0,50 48,14 96,50" fill="#1e293b"/>
+                  <polygon points="48,14 66,28 52,26 42,31" fill="#ffe4e6"/>
+                  <polygon points="62,50 124,10 188,50" fill="#0f172a"/>
+                  <polygon points="124,10 144,24 128,23 114,27" fill="#fecdd3"/>
+                  <rect x="0" y="48" width="200" height="20" fill="#134e4a" opacity="0.88"/>
+                  <rect x="44" y="54" width="90" height="2.5" rx="1.2" fill="#fda4af" opacity="0.7"/>
+                </svg>
+                <figcaption class="ps-cap">Alpine Glow</figcaption>
+                <button type="button" class="ps-fav" aria-pressed="false" aria-label="Favourite Alpine Glow">♡</button>
+              </figure>
+            </div>
+          </section>
+
+          <div class="ps-gap" aria-hidden="true"></div>
+
+          <section id="tray-shared" class="ps-tray" data-tray="shared" aria-label="Shared Box">
+            <header class="ps-tray-head">
+              <span>Shared Box</span>
+              <output id="count-shared" class="ps-count">2</output>
+            </header>
+            <div id="list-shared" class="ps-list">
+              <figure class="ps-card" data-id="botanical" data-home="shared">
+                <svg class="ps-art" viewBox="0 0 200 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="g-botan" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#064e3b"/>
+                      <stop offset="55%" stop-color="#10b981"/>
+                      <stop offset="100%" stop-color="#bef264"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="200" height="68" fill="url(#g-botan)"/>
+                  <ellipse cx="48" cy="40" rx="34" ry="18" transform="rotate(-18 48 40)" fill="#065f46"/>
+                  <ellipse cx="118" cy="24" rx="38" ry="16" transform="rotate(20 118 24)" fill="#15803d"/>
+                  <circle cx="152" cy="18" r="10" fill="#fef08a" opacity="0.9"/>
+                  <path d="M22 50 Q78 30 144 48" stroke="#ecfccb" stroke-width="2.5" fill="none" opacity="0.75"/>
+                </svg>
+                <figcaption class="ps-cap">Botanical Glass</figcaption>
+                <button type="button" class="ps-fav" aria-pressed="false" aria-label="Favourite Botanical Glass">♡</button>
+              </figure>
+
+              <figure class="ps-card" data-id="subway-rain" data-home="shared">
+                <svg class="ps-art" viewBox="0 0 200 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="g-rain" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#172554"/>
+                      <stop offset="50%" stop-color="#2563eb"/>
+                      <stop offset="100%" stop-color="#f59e0b"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="200" height="68" fill="url(#g-rain)"/>
+                  <circle cx="44" cy="24" r="12" fill="#fde047" opacity="0.82"/>
+                  <circle cx="98" cy="18" r="8" fill="#38bdf8" opacity="0.8"/>
+                  <circle cx="144" cy="34" r="14" fill="#fb923c" opacity="0.78"/>
+                  <g stroke="#e0f2fe" stroke-width="1.6" opacity="0.65">
+                    <line x1="20" y1="6" x2="10" y2="30"/>
+                    <line x1="66" y1="8" x2="54" y2="36"/>
+                    <line x1="122" y1="10" x2="110" y2="38"/>
+                    <line x1="170" y1="6" x2="158" y2="34"/>
+                  </g>
+                </svg>
+                <figcaption class="ps-cap">Subway Rain</figcaption>
+                <button type="button" class="ps-fav" aria-pressed="false" aria-label="Favourite Subway Rain">♡</button>
+              </figure>
+            </div>
+          </section>
+        </div>
+      </canvas>
+      <!-- #endregion board-markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+
+    <div class="ps-controls">
+      <label class="ps-range">
+        <span>Tilt</span>
+        <input id="ps-tilt" type="range" min="-45" max="45" step="1" value="0" aria-label="Tilt angle in degrees">
+        <output id="ps-tilt-out">0°</output>
+      </label>
+      <div class="row ps-toolbar">
+        <button type="button" id="ps-pour-btn" class="ps-btn primary">Pour next</button>
+        <button type="button" id="ps-reset-btn" class="ps-btn">Reset</button>
+        <label class="ps-ctl">
+          <input id="ps-sensor" type="checkbox">
+          Tilt sensor
+        </label>
+        <label class="ps-ctl">
+          <input id="chk-reduced" type="checkbox">
+          Reduced motion
+        </label>
+        <output id="ps-pill" class="ps-pill">3 in Roll · 2 in Box</output>
+      </div>
+    </div>
+    <p id="ps-hud" class="ps-hud" aria-live="polite">Starting the ElementGL pour shader...</p>
+    <p id="ps-notice" class="ps-notice" hidden role="status"></p>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>trays inside the canvas, liquid-meniscus shader, DOM transfer, hit sync</small></summary>
+    <ol>
+      <li data-code="#board-markup"><b>Two live trays in one drawable canvas.</b> Both <code>&lt;section&gt;</code> trays and their five <code>&lt;figure&gt;</code> photo cards sit inside one drawable board sized with <code>--card-w</code> and <code>--card-h</code>, leaving a transparent gap in the middle for the pouring stream.</li>
+      <li data-code="#pour-shader"><b>Curved liquid-meniscus stream shader.</b> While a card pours, the shader drains its source box, solves the closest point on a drooping quadratic Bezier across the gap, maps the card's texture pixels into the refracted stream with a Fresnel meniscus rim, and pools them into the landing slot.</li>
+      <li data-code="#pour-transfer"><b>Moving the DOM node on landing.</b> Once <code>uPour</code> reaches 1, the actual <code>&lt;figure&gt;</code> element moves into the target tray's list, both <code>&lt;output&gt;</code> counts update, and <code>requestPaint()</code> uploads the new layout.</li>
+      <li data-code="#hit-sync"><b>Syncing hit boxes after transfer.</b> Copies the canvas dimensions into <code>--card-w</code> and <code>--card-h</code>, calls <code>updateElementGeometry()</code>, and toggles a data attribute so Chromium drops any stale hit-test box from the old tray.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    The idea comes from Samritha Sudhagar's <a href="https://memorabl.es/work/pour-to-share">Pour to Share</a> (<a href="https://x.com/Samritha22/status/2128868007380492615">original post</a>), where tilting a phone pours photos out of one frame into another. Here both trays are ordinary HTML <code>&lt;section&gt;</code> elements inside one <code>ElementGL</code> WebGL 2 canvas. Each photo card is a <code>&lt;figure&gt;</code> holding an inline SVG picture, a <code>&lt;figcaption&gt;</code> and a real favourite <code>&lt;button&gt;</code>. The board's background is transparent, so the strip between the two trays has zero alpha in the uploaded texture.
+  </p>
+  <p>
+    At rest the shader draws the uploaded texture 1:1, and <code>updateElementGeometry()</code> lines up every favourite button with its painted box. Tilting the slider (or turning on <code>DeviceOrientation</code> on a phone) lights up a meniscus glow along the source tray's pouring lip. Past 18 degrees right, the top card in My Roll starts pouring into Shared Box; past 18 degrees left, Shared Box pours back into My Roll.
+  </p>
+  <p>
+    While the pour runs, the <code>&lt;figure&gt;</code> hasn't moved in the DOM yet, so its source rectangle in <code>uTex</code> still carries its current artwork and heart state. The fragment shader drains that source box towards the lip, traces a quadratic Bezier arc drooping across the empty gap, maps the card's UVs along the pinched liquid ribbon with edge refraction and a specular meniscus rim, and pools the pixels into the open landing slot in the destination tray. Because a single affine matrix can't describe a curved stream, card hit boxes aren't valid mid-pour. The moment the stream lands, the script moves the real <code>&lt;figure&gt;</code> node into the target <code>&lt;section&gt;</code>, updates the <code>&lt;output&gt;</code> counts, requests a fresh <code>paint</code> upload and refreshes <code>updateElementGeometry()</code>.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so the page keeps one WebGL context until asked. Shader checks build their own small fixtures on the test stage and retire them afterwards. The transfer and hit-testing checks run on the visible trays and put every card back when done.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in Chrome Canary <code>161.0.8207.0</code> on 2026-12-08 at <code>412x915</code> (DPR <code>2.625</code>, SwiftShader WebGL): all 8 live checks passed with zero JS errors, zero lost contexts, zero open snapshots and no horizontal overflow (<code>412/412</code>) on a <code>926x1181</code> canvas (<code>1.09 MP</code>, <code>8.3 MB</code>). At <code>1280x900</code> (DPR <code>1</code>), all 8 checks passed on a <code>580x450</code> canvas (<code>0.26 MP</code>, <code>2.0 MB</code>).</li>
+    <li>At rest the empty gap between trays held <code>0</code> bright pixels. Mid-pour (<code>uPour=0.5</code>), the curved Bezier stream filled the gap with <code>12782</code> stream pixels at DPR <code>2.625</code> (<code>9758</code> stretched warm card pixels and <code>1111</code> meniscus rim and highlight pixels), and <code>1882</code> stream pixels at DPR <code>1</code>.</li>
+    <li>Pouring moved the same <code>&lt;figure&gt;</code> DOM node (<code>amber-coast</code>) from My Roll into Shared Box, updated both <code>&lt;output&gt;</code> counts (<code>3-&gt;2</code> and <code>2-&gt;3</code>) and triggered a fresh <code>texElementSubImage2D()</code> upload (<code>3-&gt;4</code>). Tilting to <code>-24°</code> poured <code>botanical</code> back into My Roll.</li>
+    <li>After moving <code>amber-coast</code> into Shared Box and calling <code>updateElementGeometry()</code>, <code>elementsFromPoint()</code> hit its favourite button at <code>0.77, -0.19 px</code> offset on <code>412x915</code> (DPR <code>2.625</code>) and <code>0.00, 0.00 px</code> on <code>1280x900</code>, toggling <code>aria-pressed</code> from <code>false</code> to <code>true</code>.</li>
+    <li>My first hit-testing probe was off by <code>1.35 px</code> because walking <code>offsetLeft</code>/<code>offsetTop</code> skips the 1 px CSS border (<code>clientLeft</code>/<code>clientTop</code>) of the card's positioned parent. Adding those offsets brought resting and transferred hit errors under <code>1 px</code>.</li>
+    <li>With <code>uClock=0</code> (reduced motion), two consecutive mid-pour frames matched in all <code>1005376</code> bytes at DPR <code>2.625</code> (<code>145600</code> bytes at DPR <code>1</code>), and emulating <code>prefers-reduced-motion: reduce</code> showed the warning note and switched transfers to instant DOM moves.</li>
+  </ul>
+</main>
+
+<script type="module">
+import {
+  banner,
+  supported as supported2d,
+  runTests,
+  testStage,
+  nextPaint,
+  stillDrawn,
+  inkFraction,
+} from '/shared/support.js';
+import { ElementGL, supported as glSupported } from '/lib/element-gl.js';
+import { geometryUnit } from '/lib/surface.js';
+
+banner();
+
+const stageWrap = document.getElementById('ps-stage');
+const viewportEl = document.getElementById('ps-viewport');
+const canvas = document.getElementById('ps-canvas');
+const boardEl = document.getElementById('ps-board');
+const trayRoll = document.getElementById('tray-roll');
+const trayShared = document.getElementById('tray-shared');
+const listRoll = document.getElementById('list-roll');
+const listShared = document.getElementById('list-shared');
+const countRoll = document.getElementById('count-roll');
+const countShared = document.getElementById('count-shared');
+const plainHost = document.getElementById('plain-host');
+const tiltRange = document.getElementById('ps-tilt');
+const tiltOut = document.getElementById('ps-tilt-out');
+const pourBtn = document.getElementById('ps-pour-btn');
+const resetBtn = document.getElementById('ps-reset-btn');
+const sensorChk = document.getElementById('ps-sensor');
+const reducedChk = document.getElementById('chk-reduced');
+const pillEl = document.getElementById('ps-pill');
+const hudEl = document.getElementById('ps-hud');
+const noticeEl = document.getElementById('ps-notice');
+const testsBody = document.getElementById('tests');
+
+const THRESHOLD_DEG = 18;
+const REARM_DEG = 11;
+const POUR_MS = 780;
+const CLEAR = [0.031, 0.047, 0.094, 1.0];
+
+const initialCards = Array.from(boardEl.querySelectorAll('.ps-card')).map((el) => ({
+  el,
+  home: el.dataset.home,
+}));
+
+const reducedQuery = typeof matchMedia === 'function'
+  ? matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false, addEventListener() {} };
+let prefersReduced = Boolean(reducedQuery.matches);
+if (prefersReduced) reducedChk.checked = true;
+const isReduced = () => reducedChk.checked || prefersReduced;
+
+// #region pour-shader
+const POUR_FRAG = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uSize;
+uniform float uClock;
+uniform float uPour;
+uniform float uDir;
+uniform float uTilt;
+uniform vec4 uLeftTray;
+uniform vec4 uRightTray;
+uniform vec4 uCardRect;
+uniform vec4 uTargetRect;
+
+out vec4 outColor;
+
+vec2 bezier(vec2 a, vec2 b, vec2 c, float s) {
+  float t = 1.0 - s;
+  return t * t * a + 2.0 * t * s * b + s * s * c;
+}
+
+vec2 bezierDeriv(vec2 a, vec2 b, vec2 c, float s) {
+  return 2.0 * (1.0 - s) * (b - a) + 2.0 * s * (c - b);
+}
+
+bool inRect(vec2 p, vec4 r) {
+  return p.x >= r.x && p.y >= r.y && p.x <= r.x + r.z && p.y <= r.y + r.w;
+}
+
+float sdRoundRect(vec2 p, vec4 r, float rad) {
+  vec2 c = r.xy + r.zw * 0.5;
+  vec2 hs = r.zw * 0.5 - rad;
+  vec2 q = abs(p - c) - hs;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+}
+
+void main() {
+  vec2 sz = max(uSize, vec2(1.0));
+  vec2 p = vUv * sz;
+  vec4 tex = texture(uTex, vUv);
+
+  // Dark studio slate behind the two trays and across the central gap.
+  vec3 bg = mix(vec3(0.032, 0.050, 0.095), vec3(0.055, 0.078, 0.135), vUv.y);
+  float gapL = uLeftTray.x + uLeftTray.z;
+  float gapR = uRightTray.x;
+  if (p.x > gapL && p.x < gapR) {
+    float gx = (p.x - gapL) / max(gapR - gapL, 1.0);
+    float groove = exp(-pow(max(abs(gx - 0.5) * 2.4, 0.0001), 2.0) * 2.6);
+    bg += vec3(0.018, 0.034, 0.062) * groove;
+  }
+
+  // Subtle glowing lip along the tilted source tray's inner rim.
+  float tiltMag = clamp(abs(uTilt), 0.0, 1.0);
+  if (tiltMag > 0.02) {
+    float rimX = uTilt > 0.0 ? gapL : gapR;
+    float inTrayY = step(uLeftTray.y + 34.0, p.y) * step(p.y, uLeftTray.y + uLeftTray.w - 8.0);
+    float rimDist = abs(p.x - rimX);
+    float rimGlow = exp(-rimDist * 0.24) * inTrayY * tiltMag;
+    vec3 lipTint = uTilt > 0.0 ? vec3(0.22, 0.78, 1.0) : vec3(1.0, 0.64, 0.26);
+    bg += lipTint * rimGlow * 0.42;
+  }
+
+  // Straight alpha composite of the resting board.
+  vec3 col = mix(bg, tex.rgb, tex.a);
+
+  if (uPour > 0.001 && uCardRect.z > 1.0 && uCardRect.w > 1.0) {
+    // 1. Drain the departing card from its source slot towards the pouring lip.
+    if (inRect(p, uCardRect)) {
+      float lu = (p.x - uCardRect.x) / max(uCardRect.z, 1.0);
+      float lv = (p.y - uCardRect.y) / max(uCardRect.w, 1.0);
+      float fromBack = uDir > 0.0 ? lu : (1.0 - lu);
+      float drain = smoothstep(0.0, 0.60, uPour);
+      vec3 emptySlot = vec3(0.052, 0.078, 0.132);
+      if (fromBack < drain) {
+        float edge = exp(-abs(fromBack - drain) * 28.0);
+        col = emptySlot + vec3(0.35, 0.82, 1.0) * edge * 0.48 * (1.0 - smoothstep(0.55, 0.9, uPour));
+      } else {
+        float rem = (fromBack - drain) / max(1.0 - drain, 0.08);
+        float mappedU = uDir > 0.0 ? rem : (1.0 - rem);
+        float pinch = (lv - 0.5) * (1.0 + 0.16 * drain) + 0.5;
+        vec2 su = (uCardRect.xy + vec2(clamp(mappedU, 0.01, 0.99), clamp(pinch, 0.01, 0.99)) * uCardRect.zw) / sz;
+        vec4 cTex = texture(uTex, su);
+        float meniscus = exp(-abs(fromBack - drain) * 32.0);
+        col = mix(emptySlot, cTex.rgb, cTex.a) + vec3(0.45, 0.88, 1.0) * meniscus * 0.45;
+      }
+    }
+
+    // 2. Pool the arriving card into the destination slot as the head lands.
+    if (uPour > 0.34 && uTargetRect.z > 1.0 && uTargetRect.w > 1.0) {
+      float dSlot = sdRoundRect(p, uTargetRect, 9.0);
+      if (dSlot < 1.5) {
+        float tu = (p.x - uTargetRect.x) / max(uTargetRect.z, 1.0);
+        float tv = (p.y - uTargetRect.y) / max(uTargetRect.w, 1.0);
+        float fromLip = uDir > 0.0 ? tu : (1.0 - tu);
+        float wave = 0.03 * sin(tv * 10.0 - uClock * 8.0);
+        float fill = smoothstep(0.34, 0.96, uPour);
+        float slotMask = 1.0 - smoothstep(-1.0, 1.0, dSlot);
+        if (fromLip < fill + wave) {
+          float sampleU = clamp(fromLip / max(fill, 0.12), 0.01, 0.99);
+          float cardU = uDir > 0.0 ? sampleU : (1.0 - sampleU);
+          vec2 cu = (uCardRect.xy + vec2(cardU, clamp(tv, 0.02, 0.98)) * uCardRect.zw) / sz;
+          vec4 arrived = texture(uTex, cu);
+          float frontGlow = exp(-abs(fromLip - (fill + wave)) * 26.0) * (1.0 - smoothstep(0.86, 1.0, uPour));
+          vec3 pooled = arrived.rgb + vec3(0.45, 0.90, 1.0) * frontGlow * 0.55;
+          col = mix(col, pooled, slotMask * arrived.a);
+        }
+      }
+    }
+
+    // 3. Curved liquid-meniscus stream arching across the gap between trays.
+    vec2 P0 = uDir > 0.0
+      ? vec2(uCardRect.x + uCardRect.z - 4.0, uCardRect.y + uCardRect.w * 0.5)
+      : vec2(uCardRect.x + 4.0, uCardRect.y + uCardRect.w * 0.5);
+    vec2 P2 = uDir > 0.0
+      ? vec2(uTargetRect.x + 14.0, uTargetRect.y + uTargetRect.w * 0.5)
+      : vec2(uTargetRect.x + uTargetRect.z - 14.0, uTargetRect.y + uTargetRect.w * 0.5);
+    float arcDrop = 14.0 + 16.0 * tiltMag + 2.5 * sin(uClock * 5.0);
+    vec2 P1 = vec2(mix(P0.x, P2.x, 0.58), min(P0.y, P2.y) + arcDrop);
+
+    float spanX = P2.x - P0.x;
+    float s = clamp((p.x - P0.x) / (abs(spanX) > 1.0 ? spanX : 1.0), 0.0, 1.0);
+    vec2 ddC = 2.0 * (P0 - 2.0 * P1 + P2);
+    for (int it = 0; it < 3; it++) {
+      vec2 q = bezier(P0, P1, P2, s) - p;
+      vec2 d1 = bezierDeriv(P0, P1, P2, s);
+      float denom = max(dot(d1, d1) + dot(q, ddC), 0.001);
+      s = clamp(s - dot(q, d1) / denom, 0.0, 1.0);
+    }
+
+    float sHead = smoothstep(0.0, 0.66, uPour);
+    float sTail = smoothstep(0.32, 1.0, uPour);
+    float slugLen = max(sHead - sTail, 0.001);
+    float sc = clamp(s, sTail, sHead);
+
+    vec2 qPt = bezier(P0, P1, P2, sc);
+    vec2 d1 = bezierDeriv(P0, P1, P2, sc);
+    vec2 T = d1 / max(length(d1), 0.0001);
+    vec2 N = vec2(-T.y, T.x);
+    vec2 delta = p - qPt;
+    float perp = dot(delta, N);
+    float along = dot(delta, T);
+
+    float localT = clamp((sc - sTail) / slugLen, 0.0, 1.0);
+    float neck = 1.0 - 0.34 * sin(sc * 3.14159265);
+    float rip = 1.0 + 0.06 * sin(sc * 14.0 - uClock * 7.5);
+    float endTaper = smoothstep(0.0, 0.16, localT) * smoothstep(1.0, 0.84, localT);
+    float halfW = max(14.0, uCardRect.w * 0.36) * neck * rip * mix(0.46, 1.0, endTaper);
+
+    float dStream = length(vec2(along * 0.72, perp)) - halfW;
+    float streamMask = 1.0 - smoothstep(-1.4, 1.4, dStream);
+    float activeEnv = smoothstep(0.0, 0.08, uPour) * smoothstep(1.0, 0.88, uPour);
+
+    vec3 rimCol = mix(vec3(0.42, 0.88, 1.0), vec3(1.0, 0.80, 0.42), localT);
+    float halo = exp(-max(dStream, 0.0) * 0.22) * (1.0 - streamMask) * 0.46 * activeEnv;
+    col += rimCol * halo;
+
+    if (streamMask > 0.001) {
+      float rn = clamp(perp / max(halfW, 1.0), -1.0, 1.0);
+      float zn = sqrt(max(1.0 - rn * rn, 0.0001));
+      float uCard = mix(0.05, 0.95, uDir > 0.0 ? localT : (1.0 - localT));
+      uCard = clamp(uCard + 0.02 * sin(localT * 9.0 - uClock * 6.0), 0.02, 0.98);
+      float vCard = clamp(0.5 + rn * (0.46 / (0.84 + 0.26 * zn)), 0.03, 0.97);
+      float refr = 0.018 * rn * (1.0 - zn);
+      float cR = texture(uTex, (uCardRect.xy + vec2(clamp(uCard + refr, 0.01, 0.99), vCard) * uCardRect.zw) / sz).r;
+      float cG = texture(uTex, (uCardRect.xy + vec2(uCard, vCard) * uCardRect.zw) / sz).g;
+      float cB = texture(uTex, (uCardRect.xy + vec2(clamp(uCard - refr, 0.01, 0.99), vCard) * uCardRect.zw) / sz).b;
+      vec3 liquidCol = vec3(cR, cG, cB) * 1.10;
+
+      float fresnel = pow(max(1.0 - zn, 0.0001), 2.1);
+      float spec = pow(max(1.0 - abs(rn + 0.42) * 2.1, 0.0001), 3.0) * 0.82;
+      liquidCol = mix(liquidCol, rimCol, fresnel * 0.72) + vec3(0.94, 0.98, 1.0) * spec;
+      col = mix(col, liquidCol, streamMask * activeEnv);
+    }
+  }
+
+  outColor = vec4(min(col, vec3(1.0)), 1.0);
+}`;
+// #endregion pour-shader
+
+const state = {
+  backend: glSupported ? 'webgl2' : supported2d ? '2d' : 'plain',
+  cardW: 0,
+  cardH: 0,
+  tiltDeg: 0,
+  armedRight: true,
+  armedLeft: true,
+  pouring: false,
+  pourDir: 1,
+  pourProgress: 0,
+  pourStart: 0,
+  pourCard: null,
+  pourFrom: null,
+  pourTo: null,
+  pourAutoTilt: false,
+  cardRect: new Float32Array(4),
+  targetRect: new Float32Array(4),
+  leftTrayRect: new Float32Array(4),
+  rightTrayRect: new Float32Array(4),
+  clock: 0,
+  uploads: 0,
+  paints: 0,
+  draws: 0,
+  lastUpload: null,
+  hasPainted: false,
+  onScreen: true,
+  rafId: 0,
+  lastAt: 0,
+  sensorOn: false,
+  sensorSamples: 0,
+};
+
+let stage = null;
+let ctx2d = null;
+let lastGeoKey = '';
+let lastRollText = '';
+let lastSharedText = '';
+let lastPillText = '';
+
+function rectIn(el, root = boardEl) {
+  let x = 0;
+  let y = 0;
+  let node = el;
+  while (node && node !== root) {
+    const parent = node.offsetParent;
+    x += node.offsetLeft + (parent && parent !== root ? parent.clientLeft : 0);
+    y += node.offsetTop + (parent && parent !== root ? parent.clientTop : 0);
+    node = parent;
+  }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+
+function measureTrays() {
+  const l = rectIn(trayRoll);
+  const r = rectIn(trayShared);
+  state.leftTrayRect.set([l.x, l.y, l.w, l.h]);
+  state.rightTrayRect.set([r.x, r.y, r.w, r.h]);
+}
+
+function nextSlotRect(dstList) {
+  const lr = rectIn(dstList);
+  const existing = dstList.children.length;
+  const sampleCard = boardEl.querySelector('.ps-card');
+  const cardH = sampleCard ? sampleCard.offsetHeight : 68;
+  const gap = 7;
+  const y = Math.min(lr.y + existing * (cardH + gap), lr.y + Math.max(0, lr.h - cardH));
+  return { x: lr.x, y, w: lr.w, h: cardH };
+}
+
+// #region hit-sync
+function measureBoard() {
+  const w = canvas.clientWidth || viewportEl.clientWidth || 356;
+  const h = canvas.clientHeight || viewportEl.clientHeight || 452;
+  if (w === state.cardW && h === state.cardH && boardEl.style.getPropertyValue('--card-w')) return false;
+  state.cardW = w;
+  state.cardH = h;
+  boardEl.style.setProperty('--card-w', `${w}px`);
+  boardEl.style.setProperty('--card-h', `${h}px`);
+  lastGeoKey = '';
+  canvas.requestPaint?.();
+  return true;
+}
+
+function syncBoardGeometry(force = false) {
+  if (!('updateElementGeometry' in HTMLCanvasElement.prototype) || !canvas.contains(boardEl)) return;
+  const unit = geometryUnit(canvas, boardEl, state.cardW);
+  const key = `${unit.toFixed(4)}:${canvas.width}x${canvas.height}`;
+  if (!force && key === lastGeoKey) return;
+  lastGeoKey = key;
+  canvas.updateElementGeometry(boardEl, {
+    canvasTransform: new DOMMatrix().scale(unit, unit, 1),
+  });
+  boardEl.dataset.hitTick = boardEl.dataset.hitTick === '1' ? '0' : '1';
+}
+// #endregion hit-sync
+
+function updateCounts() {
+  const rCount = listRoll.children.length;
+  const sCount = listShared.children.length;
+  const favs = boardEl.querySelectorAll('.ps-fav[aria-pressed="true"]').length;
+  const rStr = String(rCount);
+  const sStr = String(sCount);
+  if (rStr !== lastRollText) {
+    lastRollText = rStr;
+    countRoll.textContent = rStr;
+  }
+  if (sStr !== lastSharedText) {
+    lastSharedText = sStr;
+    countShared.textContent = sStr;
+  }
+  const pill = `${rCount} in Roll · ${sCount} in Box${favs ? ` · ${favs} fav` : ''}`;
+  if (pill !== lastPillText) {
+    lastPillText = pill;
+    pillEl.textContent = pill;
+  }
+}
+
+function setPourUniforms(gl, uniform, u) {
+  gl.uniform1f(uniform('uClock'), u.clock);
+  gl.uniform1f(uniform('uPour'), u.pourProgress);
+  gl.uniform1f(uniform('uDir'), u.pourDir);
+  gl.uniform1f(uniform('uTilt'), u.tiltDeg / 45);
+  gl.uniform4fv(uniform('uLeftTray'), u.leftTrayRect);
+  gl.uniform4fv(uniform('uRightTray'), u.rightTrayRect);
+  gl.uniform4fv(uniform('uCardRect'), u.cardRect);
+  gl.uniform4fv(uniform('uTargetRect'), u.targetRect);
+}
+
+function drawWebGL() {
+  if (!stage || stage.lost || !canvas.contains(boardEl) || !stage.has(boardEl)) return;
+  if (!stage.begin(CLEAR)) return;
+  measureTrays();
+  const clock = isReduced() ? 0 : state.clock;
+  stage.quad(boardEl, ElementGL.rect(canvas, 0, 0, state.cardW, state.cardH), (gl, uniform) => {
+    setPourUniforms(gl, uniform, { ...state, clock });
+  });
+  syncBoardGeometry();
+  state.draws++;
+  state.hasPainted = true;
+}
+
+function draw2D() {
+  if (!ctx2d || !canvas.contains(boardEl)) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = state.cardW;
+  const h = state.cardH;
+  const bw = Math.max(1, Math.round(w * dpr));
+  const bh = Math.max(1, Math.round(h * dpr));
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  ctx2d.reset();
+  ctx2d.scale(dpr, dpr);
+  ctx2d.fillStyle = '#080d18';
+  ctx2d.fillRect(0, 0, w, h);
+  ctx2d.drawElementImage(boardEl, 0, 0, w, h);
+  if (state.pouring) {
+    const p0x = state.pourDir > 0 ? state.cardRect[0] + state.cardRect[2] : state.cardRect[0];
+    const p0y = state.cardRect[1] + state.cardRect[3] * 0.5;
+    const p2x = state.pourDir > 0 ? state.targetRect[0] : state.targetRect[0] + state.targetRect[2];
+    const p2y = state.targetRect[1] + state.targetRect[3] * 0.5;
+    ctx2d.strokeStyle = 'rgba(104, 224, 255, 0.85)';
+    ctx2d.lineWidth = 14;
+    ctx2d.lineCap = 'round';
+    ctx2d.beginPath();
+    ctx2d.moveTo(p0x, p0y);
+    ctx2d.quadraticCurveTo((p0x + p2x) * 0.5, (p0y + p2y) * 0.5 + 28, p2x, p2y);
+    ctx2d.stroke();
+  }
+  syncBoardGeometry();
+  state.draws++;
+  state.hasPainted = true;
+}
+
+function drawFrame() {
+  if (state.backend === 'webgl2') drawWebGL();
+  else if (state.backend === '2d') draw2D();
+}
+
+function enterPlainFallback(reason) {
+  state.backend = 'plain';
+  stopLoop();
+  if (stage) {
+    stage.dispose();
+    stage = null;
+  }
+  stageWrap.classList.add('is-plain');
+  if (boardEl.parentElement !== plainHost) plainHost.append(boardEl);
+  noticeEl.hidden = false;
+  noticeEl.textContent = reason;
+  hudEl.textContent = 'Plain HTML trays active. Cards still move between trays and keep their favourite buttons.';
+}
+
+// #region pour-transfer
+function finishPour() {
+  const card = state.pourCard;
+  const dst = state.pourTo;
+  const dir = state.pourDir;
+  state.pouring = false;
+  state.pourProgress = 0;
+  state.pourCard = null;
+  state.pourFrom = null;
+  state.pourTo = null;
+  if (card && dst && card.parentElement !== dst) {
+    dst.append(card);
+    card.dataset.hitTick = card.dataset.hitTick === '1' ? '0' : '1';
+  }
+  updateCounts();
+  if (state.pourAutoTilt) {
+    state.pourAutoTilt = false;
+    setTilt(0, false);
+  }
+  const title = card?.querySelector('.ps-cap')?.textContent ?? 'Card';
+  hudEl.textContent = `Poured ${title} into ${dir > 0 ? 'Shared Box' : 'My Roll'}. Favourite button stays active in the new tray.`;
+  if (state.backend !== 'plain') {
+    lastGeoKey = '';
+    canvas.requestPaint?.();
+    syncBoardGeometry(true);
+    drawFrame();
+  }
+}
+
+function startPour(dir, { instant = false, autoTilt = false } = {}) {
+  if (state.pouring) return false;
+  const srcList = dir > 0 ? listRoll : listShared;
+  const dstList = dir > 0 ? listShared : listRoll;
+  const topCard = srcList.firstElementChild;
+  if (!topCard) {
+    hudEl.textContent = dir > 0 ? 'My Roll is empty. Tilt left or press Reset.' : 'Shared Box is empty. Tilt right or press Reset.';
+    return false;
+  }
+  measureTrays();
+  const cr = rectIn(topCard);
+  const tr = nextSlotRect(dstList);
+  state.cardRect.set([cr.x, cr.y, cr.w, cr.h]);
+  state.targetRect.set([tr.x, tr.y, tr.w, tr.h]);
+  state.pourDir = dir;
+  state.pourCard = topCard;
+  state.pourFrom = srcList;
+  state.pourTo = dstList;
+  state.pourAutoTilt = autoTilt;
+
+  if (instant || isReduced() || state.backend === 'plain') {
+    finishPour();
+    return true;
+  }
+  state.pouring = true;
+  state.pourProgress = 0.01;
+  state.pourStart = performance.now();
+  startLoop();
+  return true;
+}
+// #endregion pour-transfer
+
+function setTilt(deg, checkTrigger = true) {
+  const clamped = Math.max(-45, Math.min(45, Math.round(deg)));
+  state.tiltDeg = clamped;
+  if (Number(tiltRange.value) !== clamped) tiltRange.value = String(clamped);
+  tiltOut.textContent = `${clamped > 0 ? '+' : ''}${clamped}°`;
+  if (clamped < REARM_DEG) state.armedRight = true;
+  if (clamped > -REARM_DEG) state.armedLeft = true;
+  if (checkTrigger && !state.pouring) {
+    if (clamped >= THRESHOLD_DEG && state.armedRight) {
+      state.armedRight = false;
+      startPour(1);
+    } else if (clamped <= -THRESHOLD_DEG && state.armedLeft) {
+      state.armedLeft = false;
+      startPour(-1);
+    }
+  }
+  if (!state.pouring) drawFrame();
+}
+
+function needsLoop() {
+  return state.pouring && !isReduced() && state.backend !== 'plain';
+}
+
+function startLoop() {
+  if (state.rafId || state.backend === 'plain' || !state.onScreen) return;
+  state.lastAt = performance.now();
+  const tick = (now) => {
+    state.rafId = 0;
+    if (!state.onScreen || document.hidden || state.backend === 'plain') return;
+    const dt = Math.min(0.05, (now - state.lastAt) / 1000);
+    state.lastAt = now;
+    if (!isReduced()) state.clock += dt;
+    if (state.pouring) {
+      const t = Math.min(1, (now - state.pourStart) / POUR_MS);
+      state.pourProgress = t;
+      if (t >= 1) {
+        finishPour();
+        return;
+      }
+    }
+    drawFrame();
+    if (needsLoop()) state.rafId = requestAnimationFrame(tick);
+  };
+  state.rafId = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (state.rafId) {
+    cancelAnimationFrame(state.rafId);
+    state.rafId = 0;
+  }
+}
+
+// Favourite button click inside the drawable board.
+boardEl.addEventListener('click', (event) => {
+  const btn = event.target.closest?.('.ps-fav');
+  if (!btn || !boardEl.contains(btn)) return;
+  const next = btn.getAttribute('aria-pressed') !== 'true';
+  btn.setAttribute('aria-pressed', String(next));
+  btn.textContent = next ? '♥' : '♡';
+  updateCounts();
+  const card = btn.closest('.ps-card');
+  const name = card?.querySelector('.ps-cap')?.textContent ?? 'Card';
+  const trayName = card?.closest('.ps-tray')?.dataset.tray === 'shared' ? 'Shared Box' : 'My Roll';
+  hudEl.textContent = `${next ? 'Favourited' : 'Unfavourited'} ${name} in ${trayName}.`;
+  if (state.backend !== 'plain') canvas.requestPaint?.();
+});
+
+tiltRange.addEventListener('input', () => {
+  state.pourAutoTilt = false;
+  setTilt(Number(tiltRange.value), true);
+});
+
+pourBtn.addEventListener('click', () => {
+  const dir = listRoll.children.length > 0 ? 1 : -1;
+  if (!isReduced() && state.backend !== 'plain') setTilt(dir * 26, false);
+  startPour(dir, { autoTilt: !isReduced() && state.backend !== 'plain' });
+});
+
+function resetTrays() {
+  stopLoop();
+  state.pouring = false;
+  state.pourProgress = 0;
+  state.pourCard = null;
+  state.pourAutoTilt = false;
+  for (const item of initialCards) {
+    const target = item.home === 'roll' ? listRoll : listShared;
+    target.append(item.el);
+    const btn = item.el.querySelector('.ps-fav');
+    if (btn) {
+      btn.setAttribute('aria-pressed', 'false');
+      btn.textContent = '♡';
+    }
+  }
+  updateCounts();
+  setTilt(0, false);
+  state.armedRight = true;
+  state.armedLeft = true;
+  hudEl.textContent = 'Reset trays to 3 cards in My Roll and 2 in Shared Box.';
+  if (state.backend !== 'plain') {
+    lastGeoKey = '';
+    canvas.requestPaint?.();
+    syncBoardGeometry(true);
+    drawFrame();
+  }
+}
+resetBtn.addEventListener('click', resetTrays);
+
+// DeviceOrientation sensor toggle.
+function onDeviceOrientation(event) {
+  if (!state.sensorOn) return;
+  if (typeof event.gamma !== 'number' || Number.isNaN(event.gamma)) return;
+  state.sensorSamples++;
+  setTilt(event.gamma, true);
+}
+
+sensorChk.addEventListener('change', async () => {
+  if (!sensorChk.checked) {
+    state.sensorOn = false;
+    window.removeEventListener('deviceorientation', onDeviceOrientation);
+    hudEl.textContent = 'Tilt sensor off. Use the Tilt slider or Pour next.';
+    return;
+  }
+  if (typeof DeviceOrientationEvent === 'undefined') {
+    sensorChk.checked = false;
+    hudEl.textContent = 'DeviceOrientation is not available in this browser.';
+    return;
+  }
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const perm = await DeviceOrientationEvent.requestPermission();
+      if (perm !== 'granted') {
+        sensorChk.checked = false;
+        hudEl.textContent = 'Tilt sensor permission was denied.';
+        return;
+      }
+    } catch (err) {
+      sensorChk.checked = false;
+      hudEl.textContent = `Tilt sensor request failed: ${err.message}`;
+      return;
+    }
+  }
+  state.sensorOn = true;
+  state.sensorSamples = 0;
+  window.addEventListener('deviceorientation', onDeviceOrientation);
+  hudEl.textContent = 'Listening for DeviceOrientation gamma tilt (cross ±18° to pour).';
+});
+
+if (state.backend === 'webgl2') {
+  try {
+    stage = new ElementGL(canvas, {
+      fragment: POUR_FRAG,
+      onLost: () => {
+        stopLoop();
+        enterPlainFallback('The WebGL 2 context was lost, so these are the plain HTML trays.');
+      },
+      onRestored: () => {
+        noticeEl.hidden = true;
+        stageWrap.classList.remove('is-plain');
+        state.backend = 'webgl2';
+        if (boardEl.parentElement !== canvas) canvas.append(boardEl);
+        state.uploads = 0;
+        lastGeoKey = '';
+        canvas.requestPaint?.();
+      },
+    });
+    hudEl.textContent = 'ElementGL pour shader ready. Tilt past ±18° or press Pour next.';
+  } catch (err) {
+    state.backend = supported2d ? '2d' : 'plain';
+    hudEl.textContent = `WebGL 2 failed (${err.message}); using ${state.backend}.`;
+  }
+}
+if (state.backend === '2d') {
+  ctx2d = canvas.getContext('2d');
+  if (!ctx2d) enterPlainFallback('No 2D canvas context either, so these are the plain HTML trays.');
+  else hudEl.textContent = '2D drawElementImage() route: cards still transfer across trays without the liquid shader.';
+} else if (state.backend === 'plain') {
+  enterPlainFallback('HTML-in-canvas is not available in this browser, so these are the plain HTML trays.');
+}
+
+canvas.addEventListener('paint', (event) => {
+  state.paints++;
+  measureBoard();
+  const changed = event.changedElements ? new Set(event.changedElements) : null;
+  if (state.backend === 'webgl2' && stage && !stage.lost) {
+    if (!changed || changed.has(boardEl) || state.uploads === 0) {
+      state.lastUpload = stage.upload(boardEl);
+      state.uploads++;
+    }
+    drawWebGL();
+  } else if (state.backend === '2d') {
+    draw2D();
+  }
+});
+
+function onMotionChange() {
+  if (isReduced()) {
+    if (state.pouring) finishPour();
+    stopLoop();
+    drawFrame();
+  }
+}
+reducedChk.addEventListener('change', onMotionChange);
+
+let ownMotionWarn = null;
+function syncMotionWarn() {
+  const shared = Array.from(document.querySelectorAll('.motion-warn')).find((el) => el !== ownMotionWarn);
+  if (prefersReduced && !shared) {
+    if (ownMotionWarn) return;
+    ownMotionWarn = document.createElement('p');
+    ownMotionWarn.className = 'motion-warn';
+    ownMotionWarn.setAttribute('role', 'note');
+    ownMotionWarn.textContent = document.querySelector('meta[name="reduced-motion-note"]')?.content ?? '';
+    stageWrap.before(ownMotionWarn);
+  } else if (ownMotionWarn) {
+    ownMotionWarn.remove();
+    ownMotionWarn = null;
+  }
+}
+function onMediaChange(matches) {
+  if (matches === prefersReduced) return;
+  prefersReduced = matches;
+  reducedChk.checked = matches;
+  onMotionChange();
+  syncMotionWarn();
+}
+reducedQuery.addEventListener?.('change', (event) => onMediaChange(event.matches));
+setInterval(() => onMediaChange(Boolean(reducedQuery.matches)), 150);
+setTimeout(syncMotionWarn, 0);
+setTimeout(syncMotionWarn, 2000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopLoop();
+  else if (needsLoop()) startLoop();
+});
+
+if (typeof IntersectionObserver !== 'undefined') {
+  new IntersectionObserver(([entry]) => {
+    state.onScreen = Boolean(entry?.isIntersecting);
+    if (state.onScreen && needsLoop()) startLoop();
+    else if (!state.onScreen) stopLoop();
+  }, { rootMargin: '120px 0px' }).observe(stageWrap);
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => {
+    if (state.backend === 'plain') return;
+    measureBoard();
+    drawFrame();
+  }).observe(viewportEl);
+}
+
+measureBoard();
+updateCounts();
+if (state.backend !== 'plain') canvas.requestPaint?.();
+
+// Expose read-only state hook for verification scripts without interfering with the demo.
+window.__pourShare = {
+  state,
+  setTilt,
+  startPour,
+  resetTrays,
+  drawFrame,
+  rectIn,
+  syncBoardGeometry,
+};
+
+// ---- Live checks ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frames = (n = 2) => new Promise((r) => {
+  const step = (k) => (k <= 0 ? r() : requestAnimationFrame(() => step(k - 1)));
+  step(n);
+});
+const need = (ok, detail) => { if (!ok) throw new Error(detail); return detail; };
+
+async function createFixture(w = 300, h = 150) {
+  if (!glSupported) throw new Error('WebGL 2 texElementSubImage2D() unavailable');
+  const cv = document.createElement('canvas');
+  cv.setAttribute('content', 'drawable');
+  cv.setAttribute('layoutsubtree', '');
+  cv.width = w;
+  cv.height = h;
+  cv.style.cssText = `flex:none;position:relative;display:block;width:${w}px;height:${h}px;`;
+  cv.innerHTML =
+    `<div class="fx-board" drawable style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;background:transparent;display:grid;grid-template-columns:120px 60px 120px;box-sizing:border-box;">` +
+      `<section class="fx-l" style="background:#10182a;padding:8px;box-sizing:border-box;">` +
+        `<figure class="fx-card" style="margin:0;height:64px;border-radius:8px;background:linear-gradient(135deg,#f97316,#facc15);position:relative;">` +
+          `<button type="button" style="position:absolute;right:4px;top:4px;width:24px;height:24px;">♡</button>` +
+        `</figure>` +
+      `</section>` +
+      `<div class="fx-gap"></div>` +
+      `<section class="fx-r" style="background:#10182a;padding:8px;box-sizing:border-box;"></section>` +
+    `</div>`;
+  testStage().append(cv);
+  const glStage = new ElementGL(cv, {
+    fragment: POUR_FRAG,
+    attributes: { preserveDrawingBuffer: true },
+  });
+  const board = cv.querySelector('.fx-board');
+  const done = async () => {
+    glStage.dispose();
+    cv.remove();
+    window.__gfx?.active?.();
+    window.__gfx?.retire?.(cv);
+    await sleep(230);
+    window.__gfx?.release?.(cv);
+  };
+  await nextPaint(cv);
+  const up = glStage.upload(board);
+  return { cv, board, glStage, up, w, h, done };
+}
+
+function drawFixture(fx, { pourProgress = 0, pourDir = 1, tiltDeg = 0, clock = 0 } = {}) {
+  const u = {
+    clock,
+    pourProgress,
+    pourDir,
+    tiltDeg,
+    leftTrayRect: new Float32Array([0, 0, 120, fx.h]),
+    rightTrayRect: new Float32Array([180, 0, 120, fx.h]),
+    cardRect: new Float32Array([8, 8, 104, 64]),
+    targetRect: new Float32Array([188, 8, 104, 64]),
+  };
+  fx.glStage.begin(CLEAR);
+  fx.glStage.quad(fx.board, ElementGL.rect(fx.cv, 0, 0, fx.w, fx.h), (gl, uniform) => {
+    setPourUniforms(gl, uniform, u);
+  });
+  return fx.glStage.gl;
+}
+
+function readFixturePx(fx) {
+  const gl = fx.glStage.gl;
+  const bw = gl.drawingBufferWidth;
+  const bh = gl.drawingBufferHeight;
+  const buf = new Uint8Array(bw * bh * 4);
+  gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  const sx = bw / fx.w;
+  const sy = bh / fx.h;
+  const each = (fn) => {
+    for (let py = 0; py < bh; py++) {
+      for (let px = 0; px < bw; px++) {
+        const i = (py * bw + px) * 4;
+        fn(px / sx, (bh - 1 - py) / sy, buf[i], buf[i + 1], buf[i + 2]);
+      }
+    }
+  };
+  return { each, buf, bw, bh };
+}
+
+runTests(testsBody, [
+  {
+    name: 'ElementGL uploads the two-tray board and runs the pour shader with gl.getError() === 0',
+    expect: 'pass',
+    why: 'Builds a fixture canvas with two trays and a figure card, uploads with texElementSubImage2D(), draws at rest and mid-pour, and checks gl.getError().',
+    run: async () => {
+      const fx = await createFixture(300, 150);
+      try {
+        drawFixture(fx, { pourProgress: 0, tiltDeg: 0 });
+        const gl = drawFixture(fx, { pourProgress: 0.5, tiltDeg: 28 });
+        const err = gl.getError();
+        return need(fx.up && fx.up.w > 0 && err === gl.NO_ERROR,
+          `uploaded ${fx.up?.w}x${fx.up?.h} texture, gl.getError()=${err}.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'The page canvas buffer matches devicePixelRatio and stays under 4 MP',
+    expect: 'pass',
+    why: 'Compares gl.drawingBufferWidth and gl.drawingBufferHeight with CSS size times DPR (capped at 3) and reports megapixel and memory footprint.',
+    run: async () => {
+      if (state.backend !== 'webgl2' || !stage) throw new Error(`backend is ${state.backend}, not webgl2`);
+      canvas.requestPaint?.();
+      await frames(3);
+      const gl = stage.gl;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const cr = canvas.getBoundingClientRect();
+      const ew = Math.round(cr.width * dpr);
+      const eh = Math.round(cr.height * dpr);
+      const mp = (gl.drawingBufferWidth * gl.drawingBufferHeight) / 1e6;
+      const memMb = window.__gfx?.memory ? (window.__gfx.memory().bytes / (1024 * 1024)).toFixed(1) : 'n/a';
+      const up = state.lastUpload;
+      return need(
+        Math.abs(gl.drawingBufferWidth - ew) <= 1 && Math.abs(gl.drawingBufferHeight - eh) <= 1 && mp <= 4 && up && up.w > 0,
+        `buffer ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} for ${cr.width.toFixed(1)}x${cr.height.toFixed(1)} CSS px at DPR ${dpr} (${mp.toFixed(2)} MP, ${memMb} MB); texture ${up?.w}x${up?.h}.`
+      );
+    },
+  },
+  {
+    name: 'Mid-pour liquid stream bridges the empty gap between the two trays',
+    expect: 'pass',
+    why: 'Compares pixels inside the central 60 px gap at rest (uPour=0) against mid-pour (uPour=0.5). Counts bright liquid/card pixels and warm stretched card pigments.',
+    run: async () => {
+      const fx = await createFixture(300, 150);
+      try {
+        const measureGap = (pourProgress, tiltDeg) => {
+          drawFixture(fx, { pourProgress, tiltDeg, clock: 0 });
+          let streamPx = 0;
+          let warmCardPx = 0;
+          let rimCyanPx = 0;
+          readFixturePx(fx).each((x, y, r, g, b) => {
+            if (x < 126 || x > 174 || y < 4 || y > 140) return;
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            if (lum > 60) streamPx++;
+            if (r > 150 && g > 90 && r > b + 35) warmCardPx++;
+            if (b > 130 && g > 120) rimCyanPx++;
+          });
+          return { streamPx, warmCardPx, rimCyanPx };
+        };
+        const rest = measureGap(0, 0);
+        const mid = measureGap(0.5, 28);
+        return need(rest.streamPx === 0 && mid.streamPx > 200 && mid.warmCardPx > 60,
+          `gap at rest: ${rest.streamPx} bright px. Mid-pour (uPour=0.5): ${mid.streamPx} stream px (${mid.warmCardPx} warm card pigments, ${mid.rimCyanPx} meniscus rim/highlight px).`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'Pouring moves the real <figure> DOM node from My Roll into Shared Box and updates counts',
+    expect: 'pass',
+    why: 'Starts a pour from My Roll to Shared Box, verifies the exact same <figure> node lands in Shared Box, checks both <output> counts and confirms a fresh upload ran. Restores trays afterwards.',
+    run: async () => {
+      const topCard = listRoll.firstElementChild;
+      const beforeRoll = Number(countRoll.textContent);
+      const beforeShared = Number(countShared.textContent);
+      const uploadsBefore = state.uploads;
+      try {
+        startPour(1, { instant: true });
+        await nextPaint(canvas);
+        await frames(2);
+        const moved = listShared.contains(topCard) && !listRoll.contains(topCard);
+        const afterRoll = Number(countRoll.textContent);
+        const afterShared = Number(countShared.textContent);
+        const uploaded = state.uploads > uploadsBefore;
+        return need(moved && afterRoll === beforeRoll - 1 && afterShared === beforeShared + 1 && uploaded,
+          `card "${topCard.dataset.id}" moved to Shared Box (${moved}); counts My Roll ${beforeRoll}->${afterRoll}, Shared Box ${beforeShared}->${afterShared}; uploads ${uploadsBefore}->${state.uploads}.`);
+      } finally {
+        resetTrays();
+        await nextPaint(canvas);
+      }
+    },
+  },
+  {
+    name: 'Hit testing stays within 1 px on a resting card and on a transferred card in its new tray',
+    expect: 'pass',
+    why: 'Checks elementsFromPoint() at the drawn centre of a resting favourite button, pours Amber Coast into Shared Box, waits for re-upload and updateElementGeometry(), then hit-tests and clicks its favourite button in Shared Box.',
+    run: async () => {
+      if (state.backend === 'plain') throw new Error('plain fallback active');
+      await frames(2);
+      const savedX = scrollX;
+      const savedY = scrollY;
+      canvas.scrollIntoView({ block: 'center', behavior: 'instant' });
+      try {
+        const probeBtn = (btn) => {
+          const cr = canvas.getBoundingClientRect();
+          const sx = cr.width / Math.max(1, state.cardW);
+          const sy = cr.height / Math.max(1, state.cardH);
+          const r = rectIn(btn);
+          const cx = cr.left + (r.x + r.w / 2) * sx;
+          const cy = cr.top + (r.y + r.h / 2) * sy;
+          const br = btn.getBoundingClientRect();
+          const dx = (br.left + br.width / 2) - cx;
+          const dy = (br.top + br.height / 2) - cy;
+          const hit = document.elementsFromPoint(cx, cy).some((n) => n === btn || btn.contains(n));
+          return { hit, dx, dy, cx, cy };
+        };
+
+        const boardH = boardEl.offsetHeight;
+        const canvasH = canvas.clientHeight;
+        const restCard = listRoll.firstElementChild;
+        const favBtn = restCard.querySelector('.ps-fav');
+        const before = probeBtn(favBtn);
+
+        // Transfer Amber Coast into Shared Box and wait for paint + geometry sync.
+        startPour(1, { instant: true });
+        await nextPaint(canvas);
+        await frames(2);
+
+        const inNewTray = listShared.contains(restCard);
+        const after = probeBtn(favBtn);
+        const pressedBefore = favBtn.getAttribute('aria-pressed');
+        favBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: Math.round(after.cx), clientY: Math.round(after.cy) }));
+        const pressedAfter = favBtn.getAttribute('aria-pressed');
+
+        return need(
+          Math.abs(boardH - canvasH) <= 1 &&
+          before.hit && Math.abs(before.dx) <= 1 && Math.abs(before.dy) <= 1 &&
+          inNewTray &&
+          after.hit && Math.abs(after.dx) <= 1 && Math.abs(after.dy) <= 1 &&
+          pressedBefore === 'false' && pressedAfter === 'true',
+          `board ${boardH}px vs canvas ${canvasH}px; resting fav hit=${before.hit} (${before.dx.toFixed(2)},${before.dy.toFixed(2)}px); transferred fav in Shared Box hit=${after.hit} (${after.dx.toFixed(2)},${after.dy.toFixed(2)}px), aria-pressed ${pressedBefore}->${pressedAfter}.`
+        );
+      } finally {
+        resetTrays();
+        await nextPaint(canvas);
+        scrollTo(savedX, savedY);
+      }
+    },
+  },
+  {
+    name: 'Tilting past -18 degrees pours a card back from Shared Box into My Roll',
+    expect: 'pass',
+    why: 'Drives the tilt control to -24 degrees and confirms the top card in Shared Box transfers back into My Roll.',
+    run: async () => {
+      const topShared = listShared.firstElementChild;
+      const beforeRoll = listRoll.children.length;
+      const beforeShared = listShared.children.length;
+      const wasReduced = reducedChk.checked;
+      try {
+        // Use instant transfer via reduced-motion toggle for deterministic check speed, then restore.
+        reducedChk.checked = true;
+        setTilt(-24, true);
+        await nextPaint(canvas);
+        const movedBack = listRoll.contains(topShared);
+        return need(movedBack && listRoll.children.length === beforeRoll + 1 && listShared.children.length === beforeShared - 1,
+          `tilt -24° moved "${topShared.dataset.id}" back to My Roll (${movedBack}); counts Roll ${beforeRoll}->${listRoll.children.length}, Box ${beforeShared}->${listShared.children.length}.`);
+      } finally {
+        reducedChk.checked = wasReduced;
+        resetTrays();
+        await nextPaint(canvas);
+      }
+    },
+  },
+  {
+    name: 'Reduced motion draws identical pixels across two frames at uClock=0',
+    expect: 'pass',
+    why: 'Draws the mid-pour fixture twice with uClock fixed at 0 and compares every RGBA byte.',
+    run: async () => {
+      const fx = await createFixture(260, 140);
+      try {
+        drawFixture(fx, { pourProgress: 0.5, tiltDeg: 28, clock: 0 });
+        const a = readFixturePx(fx).buf.slice();
+        drawFixture(fx, { pourProgress: 0.5, tiltDeg: 28, clock: 0 });
+        const b = readFixturePx(fx).buf;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+        return need(diff === 0 && a.length > 0, `${diff} of ${a.length} bytes differ across two frames at uClock=0.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  stillDrawn(() => [
+    {
+      name: 'pour-share trays',
+      ink: async () => {
+        if (state.backend === 'plain') return null;
+        const mp = (canvas.width * canvas.height) / 1e6;
+        if (mp > 4) throw new Error(`canvas backing store ${mp.toFixed(2)} MP exceeds 4 MP limit`);
+        if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+          throw new Error(`horizontal overflow ${document.documentElement.scrollWidth}/${window.innerWidth}`);
+        }
+        if (state.backend === 'webgl2') {
+          return stage && !stage.lost && state.hasPainted && state.uploads >= 1 ? 1 : 0;
+        }
+        const copy = document.createElement('canvas');
+        copy.width = Math.min(200, canvas.width || 1);
+        copy.height = Math.min(200, canvas.height || 1);
+        const cc = copy.getContext('2d', { willReadFrequently: true });
+        cc.drawImage(canvas, 0, 0, copy.width, copy.height);
+        const frac = inkFraction(cc);
+        copy.width = 0;
+        copy.height = 0;
+        return frac;
+      },
+      rescue: () => enterPlainFallback('Canvas drew blank after live checks.'),
+    },
+  ]),
+]);
+</script>
+</body>
+</html>

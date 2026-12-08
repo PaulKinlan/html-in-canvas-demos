@@ -1,0 +1,1893 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<meta name="reduced-motion" content="warn">
+<meta name="reduced-motion-note" content="Automatic disc spin and diffraction shimmer pause when reduced motion is on. Dragging the disc or timeline slider still updates the angle and audio position.">
+<title>CD scrubber</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="One ElementGL WebGL 2 canvas maps a live HTML tracklist into polar CD coordinates with spin-driven diffraction streaks, while inverse-polar dragging scrubs an offline PCM WAV &lt;audio&gt; element and the bottom transport controls stay directly clickable.">
+<link rel="canonical" href="https://html-in-canvas.page/disc-scrub/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="CD scrubber">
+<meta property="og:description" content="One ElementGL WebGL 2 canvas maps a live HTML tracklist into polar CD coordinates with spin-driven diffraction streaks, while inverse-polar dragging scrubs an offline PCM WAV &lt;audio&gt; element and the bottom transport controls stay directly clickable.">
+<meta property="og:url" content="https://html-in-canvas.page/disc-scrub/">
+<meta property="og:image" content="https://html-in-canvas.page/disc-scrub/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;CD scrubber&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-08">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="CD scrubber">
+<meta name="twitter:description" content="One ElementGL WebGL 2 canvas maps a live HTML tracklist into polar CD coordinates with spin-driven diffraction streaks, while inverse-polar dragging scrubs an offline PCM WAV &lt;audio&gt; element and the bottom transport controls stay directly clickable.">
+<meta name="twitter:image" content="https://html-in-canvas.page/disc-scrub/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;CD scrubber&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/disc-scrub/",
+   "url": "https://html-in-canvas.page/disc-scrub/",
+   "mainEntityOfPage": "https://html-in-canvas.page/disc-scrub/",
+   "headline": "CD scrubber",
+   "name": "CD scrubber",
+   "description": "One ElementGL WebGL 2 canvas maps a live HTML tracklist into polar CD coordinates with spin-driven diffraction streaks, while inverse-polar dragging scrubs an offline PCM WAV \u003caudio> element and the bottom transport controls stay directly clickable.",
+   "abstract": "Can one ElementGL WebGL 2 canvas map a live rectangular HTML label and \u003col> tracklist into polar CD coordinates with velocity-driven optical diffraction streaks, scrub an offline WAV \u003caudio> element through inverse polar pointer mapping, and keep bottom linear transport controls aligned via updateElementGeometry\u0028)?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/disc-scrub/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-08",
+   "keywords": "WebGL, ElementGL, polar-shader, audio, diffraction, texElementSubImage2D, updateElementGeometry, texElementSubImage2D\u0028), updateElementGeometry\u0028), requestPaint\u0028), drawElementImage\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "CD scrubber",
+     "item": "https://html-in-canvas.page/disc-scrub/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+
+  .ds-toolbar {
+    margin: 14px 0 10px;
+    gap: 8px 12px;
+    font-size: 14px;
+  }
+  .ds-toolbar button {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: 13.5px;
+    touch-action: manipulation;
+  }
+  .ds-toolbar button[aria-pressed="true"] {
+    background: var(--fg);
+    color: var(--bg);
+    border-color: var(--fg);
+    font-weight: 600;
+  }
+  .ds-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    color: var(--muted);
+    user-select: none;
+    cursor: pointer;
+  }
+  .ds-ctl input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .ds-pill {
+    margin-left: auto;
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font: 600 12px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .ds-stage {
+    padding: 12px;
+  }
+  .ds-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 472px;
+    margin: 0 auto;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #1f293c;
+    background: #080c15;
+  }
+  @media (max-width: 460px) {
+    .ds-viewport {
+      height: 454px;
+    }
+  }
+  #ds-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    overflow-anchor: none;
+    cursor: grab;
+  }
+  #ds-canvas.is-dragging {
+    cursor: grabbing;
+  }
+  .ds-stage.is-plain .ds-viewport {
+    height: auto;
+    overflow: visible;
+    background: #0d1320;
+  }
+  .ds-stage.is-plain #ds-canvas {
+    display: none;
+  }
+  .plain-host {
+    display: none;
+  }
+  .ds-stage.is-plain .plain-host {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  /* #region disc-markup */
+  /* Explicit left/top/width/height, never inset: 0. Blink sizes an inset: 0
+     child of <canvas layoutsubtree> to its content height, skewing hits. */
+  .ds-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--disc-h, 282px);
+    margin: 0;
+    padding: 10px 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    background: linear-gradient(180deg, #1b2436 0%, #141c2b 52%, #1d273b 100%);
+    color: #f4f7fc;
+    font: 14px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .ds-deck {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--card-w, 100%);
+    height: var(--deck-h, 172px);
+    margin: 0;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    background: linear-gradient(180deg, #101624 0%, #0a0f1a 100%);
+    color: #eef3fb;
+    font: 14px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    pointer-events: auto;
+  }
+  .ds-stage.is-plain .ds-label,
+  .ds-stage.is-plain .ds-deck {
+    position: static;
+    width: auto;
+    height: auto;
+    pointer-events: auto;
+  }
+  .ds-stage.is-plain .ds-label {
+    border-bottom: 1px solid #26344d;
+  }
+
+  .ds-label-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(125, 211, 252, 0.34);
+    min-width: 0;
+  }
+  .ds-label-title {
+    font: 800 15px/1.15 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.03em;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ds-label-spec {
+    font: 700 10.5px/1 var(--mono);
+    letter-spacing: 0.08em;
+    color: #7dd3fc;
+    white-space: nowrap;
+  }
+
+  .ds-tracks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .ds-tracks li {
+    margin: 0;
+    display: flex;
+    min-height: 0;
+  }
+  .ds-track-btn {
+    width: 100%;
+    height: 100%;
+    min-height: 36px;
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(160, 184, 218, 0.24);
+    background: #1a2334;
+    color: #eef3fb;
+    font: 700 13.5px/1.15 system-ui, -apple-system, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ds-tracks li:nth-child(even) .ds-track-btn {
+    background: #131a28;
+  }
+  .ds-tracks li.is-active .ds-track-btn {
+    background: #0e3859;
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+  .ds-track-num {
+    font: 700 11.5px/1 var(--mono);
+    color: #7dd3fc;
+    flex: none;
+  }
+  .ds-track-name {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ds-track-dur {
+    font: 600 11.5px/1 var(--mono);
+    color: #b4c4dc;
+    flex: none;
+  }
+
+  .ds-transport {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ds-btn {
+    min-width: 82px;
+    min-height: 40px;
+    padding: 6px 14px;
+    border-radius: 9px;
+    border: 1px solid rgba(180, 204, 238, 0.35);
+    background: #1a2436;
+    color: #ffffff;
+    font: 700 14px/1 system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex: none;
+  }
+  .ds-btn.primary {
+    background: #38bdf8;
+    border-color: #38bdf8;
+    color: #051320;
+  }
+  .ds-now {
+    flex: 1;
+    min-width: 0;
+    font: 700 13.5px/1.2 system-ui, -apple-system, sans-serif;
+    color: #eef3fb;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ds-time {
+    font: 600 12px/1 var(--mono);
+    color: #9fb2cc;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .ds-scrub-row,
+  .ds-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ds-field-label {
+    font: 600 12px/1.2 var(--mono);
+    color: #9fb2cc;
+    flex: none;
+    width: 76px;
+    white-space: nowrap;
+  }
+  .ds-range {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    margin: 0;
+    accent-color: #38bdf8;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .ds-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(160, 188, 224, 0.38);
+    background: #0c1220;
+    color: #f4f8ff;
+    font: 600 14px/1.2 system-ui, -apple-system, sans-serif;
+    touch-action: manipulation;
+  }
+  .ds-btn:focus-visible,
+  .ds-range:focus-visible,
+  .ds-input:focus-visible,
+  .ds-track-btn:focus-visible {
+    outline: 2px solid #fde047;
+    outline-offset: 2px;
+  }
+  /* #endregion disc-markup */
+
+  .ds-dock {
+    max-width: 520px;
+    margin: 10px auto 0;
+    display: grid;
+    gap: 8px;
+  }
+  .ds-audio {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: 40px;
+  }
+  .ds-hud {
+    margin: 0;
+    font: 12px/1.4 var(--mono);
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .ds-notice {
+    margin: 4px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    background: var(--bg);
+  }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>CD scrubber</h1>
+  <p class="lede">
+    I wanted to know if one <code>ElementGL</code> WebGL 2 canvas can map a live rectangular HTML tracklist into polar disc coordinates with spin-driven optical diffraction streaks, while keeping a linear transport deck underneath clickable through <code>updateElementGeometry()</code>. Drag around the CD ring to scrub the offline WAV audio, tap a curved track ring to jump, or edit the disc title and watch it bend onto the label.
+  </p>
+
+  <div class="row ds-toolbar">
+    <button type="button" id="btn-spin">Spin burst</button>
+    <button type="button" id="btn-plain" aria-pressed="false">Plain HTML</button>
+    <label class="ds-ctl">
+      <input id="chk-reduced" type="checkbox">
+      Reduced motion
+    </label>
+    <output id="ds-pill" class="ds-pill">0:00 / 0:24 · 0 rpm</output>
+  </div>
+
+  <div class="stage ds-stage" id="ds-stage">
+    <div class="ds-viewport" id="ds-viewport">
+      <!-- #region disc-markup -->
+      <canvas id="ds-canvas" content="drawable" layoutsubtree aria-label="Spinning optical CD label over linear audio transport controls">
+        <section id="ds-label" class="ds-label" drawable aria-label="CD label and tracklist">
+          <div class="ds-label-head">
+            <strong id="ds-label-title" class="ds-label-title">Neon Refraction EP</strong>
+            <span class="ds-label-spec">CD-DA · 24s PCM</span>
+          </div>
+          <ol id="ds-tracks" class="ds-tracks">
+            <li data-track="0" data-start="0" class="is-active">
+              <button type="button" class="ds-track-btn" data-track="0">
+                <span class="ds-track-num">01</span>
+                <span class="ds-track-name">Silver Groove</span>
+                <span class="ds-track-dur">0:00</span>
+              </button>
+            </li>
+            <li data-track="1" data-start="6">
+              <button type="button" class="ds-track-btn" data-track="1">
+                <span class="ds-track-num">02</span>
+                <span class="ds-track-name">Prism Drift</span>
+                <span class="ds-track-dur">0:06</span>
+              </button>
+            </li>
+            <li data-track="2" data-start="12">
+              <button type="button" class="ds-track-btn" data-track="2">
+                <span class="ds-track-num">03</span>
+                <span class="ds-track-name">Spindle Hum</span>
+                <span class="ds-track-dur">0:12</span>
+              </button>
+            </li>
+            <li data-track="3" data-start="18">
+              <button type="button" class="ds-track-btn" data-track="3">
+                <span class="ds-track-num">04</span>
+                <span class="ds-track-name">Runout Glow</span>
+                <span class="ds-track-dur">0:18</span>
+              </button>
+            </li>
+          </ol>
+        </section>
+
+        <section id="ds-deck" class="ds-deck" drawable aria-label="Audio transport controls">
+          <div class="ds-transport">
+            <button type="button" id="ds-play" class="ds-btn primary" aria-pressed="false">Play</button>
+            <span id="ds-now" class="ds-now">01 · Silver Groove</span>
+            <output id="ds-time" class="ds-time">0:00 / 0:24</output>
+          </div>
+          <div class="ds-scrub-row">
+            <label class="ds-field-label" for="ds-scrub">Timeline</label>
+            <input id="ds-scrub" class="ds-range" type="range" min="0" max="24" step="0.05" value="0">
+          </div>
+          <div class="ds-title-row">
+            <label class="ds-field-label" for="ds-title">Disc title</label>
+            <input id="ds-title" class="ds-input" type="text" value="Neon Refraction EP" maxlength="28" autocomplete="off">
+          </div>
+        </section>
+      </canvas>
+      <!-- #endregion disc-markup -->
+      <div id="plain-host" class="plain-host"></div>
+    </div>
+
+    <div class="ds-dock">
+      <audio id="ds-audio" class="ds-audio" controls preload="auto" aria-label="Offline synthesised ambient audio track"></audio>
+      <p id="ds-hud" class="ds-hud" aria-live="polite">Starting the ElementGL CD shader...</p>
+      <p id="ds-notice" class="ds-notice" hidden role="status"></p>
+    </div>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>drawable markup, polar diffraction shader, inverse polar scrubber, offline WAV synth, hit sync</small></summary>
+    <ol>
+      <li data-code="#disc-markup"><b>Two drawable sections inside one canvas.</b> <code>#ds-label</code> holds the album header and interactive <code>&lt;ol&gt;</code> tracklist for polar remapping; <code>#ds-deck</code> holds the Play button, <code>&lt;input type="range"&gt;</code> timeline and editable title <code>&lt;input&gt;</code> underneath.</li>
+      <li data-code="#polar-shader" data-lang="glsl"><b>Polar remap and angular diffraction fragment shader.</b> Maps rectangular <code>#ds-label</code> texture coordinates onto the spinning CD ring, then adds radial micro-grooves, bow-tie spectral diffraction streaks and specular blades driven by angular velocity, acceleration and pointer tilt.</li>
+      <li data-code="#inverse-polar"><b>Inverse polar pointer scrubbing and track routing.</b> Converts canvas pointer coordinates to <code>(r, theta)</code>, scrubs <code>#ds-scrub</code> and <code>&lt;audio&gt;.currentTime</code> from signed angular deltas, and maps short taps on curved track rings back to the <code>&lt;ol&gt;</code> buttons.</li>
+      <li data-code="#wav-synth"><b>Offline 16-bit PCM WAV generator.</b> Synthesises a 24-second four-chord warm ambient progression into a local <code>Blob</code> URL so the native <code>&lt;audio&gt;</code> element needs no external files.</li>
+      <li data-code="#hit-sync"><b>Explicit sizing and linear hit sync.</b> Syncs <code>--card-w</code>, <code>--disc-h</code> and <code>--deck-h</code> from the canvas box, then places <code>#ds-deck</code> at <code>translate(0, discH)</code> with <code>updateElementGeometry()</code> and toggles <code>dataset.hitTick</code>.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    The idea comes from Daniel Kuntz's <a href="https://gist.github.com/dkun7944/e1e7e6bfed0362bc510c1766d5dc1428">SwiftUI + Swift.Shader CD</a>, which drives iridescent diffraction streaks from rotational acceleration in a Metal shader. Here one <code>ElementGL</code> WebGL 2 canvas uploads two live HTML children via <code>texElementSubImage2D()</code>: a rectangular CD label card (<code>#ds-label</code>) holding the live title and four-item <code>&lt;ol&gt;</code> tracklist, and a linear transport deck (<code>#ds-deck</code>) holding Play/Pause, the timeline <code>&lt;input type="range"&gt;</code> and the editable title <code>&lt;input type="text"&gt;</code>.
+  </p>
+  <p>
+    In mode <code>0</code>, the fragment shader turns each pixel on the upper platter into polar coordinates <code>(r, theta)</code> around the disc centre. Angle minus spin angle wraps <code>u</code> around the circumference, while radius from outer rim to clamping ring maps <code>v</code> from top to bottom of <code>#ds-label</code>. On top of the sampled DOM label, anisotropic cosine lobes aligned to the pointer tilt and lagged by angular velocity and acceleration drive a rainbow diffraction spectrum and specular reflection across concentric micro-grooves.
+  </p>
+  <p>
+    In mode <code>1</code>, the same shader draws <code>#ds-deck</code> linearly below the platter so <code>canvas.updateElementGeometry()</code> can align its native DOM hit boxes with one <code>DOMMatrix</code>. That single matrix can't represent a polar wrap on a spinning disc, so <code>#ds-label</code> has <code>pointer-events: none</code> while canvas pointer listeners invert <code>(r, theta)</code> to scrub the range slider and <code>&lt;audio&gt;</code> element or route a tap back to the matching <code>&lt;ol&gt;</code> track button. The native <code>&lt;audio controls&gt;</code> element below the canvas plays a 24-second 16-bit PCM WAV generated offline in memory, and the Plain HTML toggle moves both cards out of the canvas into linear DOM.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">
+    These checks wait for a tap so the page keeps one WebGL context until asked. Shader checks run on isolated fixtures on <code>testStage()</code> and retire their canvases afterwards; the scrub and hit checks restore the demo state in the same run.
+  </p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in headless Chrome Canary <code>161.0.8207.0</code> on 2026-12-08 at <code>412x915</code> (DPR <code>2.625</code>) and <code>1280x900</code> (DPR <code>1</code>): all 8 live checks pass with <code>0</code> JS errors, <code>0</code> lost contexts, <code>0</code> open snapshots and no horizontal overflow (<code>412/412</code> and <code>1280/1280</code>).</li>
+    <li>At <code>412x915</code> DPR <code>2.625</code>, the backing store measures <code>927x1188</code> (<code>1.10 MP</code>, <code>8.4 MB</code> steady, <code>11.4 MB</code> peak during fixture checks), with <code>#ds-label</code> uploaded at <code>927x735</code> and <code>#ds-deck</code> at <code>927x452</code>. At <code>1280x900</code> DPR <code>1</code>, the buffer is <code>518x470</code> (<code>0.24 MP</code>, <code>1.9 MB</code> steady, <code>2.3 MB</code> peak).</li>
+    <li>Polar remap readbacks on a four-zone colour fixture confirmed outer-left red <code>rgb(215,37,39)</code>, outer-right green <code>rgb(29,201,73)</code>, inner blue <code>rgb(36,100,227)</code> and dark spindle hub <code>rgb(5,6,10)</code>; rotating <code>uAngle</code> by <code>+90°</code> moved the red quadrant cleanly to 12 o'clock (<code>rgb(219,42,36)</code>).</li>
+    <li>Driving the diffraction shader from rest (<code>omega=0</code>, <code>accel=0</code>) to fast spin (<code>omega=15</code>, <code>accel=45</code>) raised mean CD ring luminance from <code>42.3</code> to <code>111.6</code> (<code>+69.3</code>, peak <code>90</code> to <code>255</code>) and rainbow chroma spread from <code>26.7</code> to <code>66.0</code>.</li>
+    <li>The offline synthesised 16-bit PCM WAV loaded on <code>&lt;audio&gt;</code> at <code>24.00 s</code>. A <code>+90°</code> clockwise polar drag from <code>3.00 s</code> advanced both <code>#ds-scrub</code> and <code>&lt;audio&gt;.currentTime</code> to <code>4.50 s</code> (<code>0.00 s</code> error).</li>
+    <li>With <code>updateElementGeometry()</code> placing <code>#ds-deck</code> at <code>translate(0, discH)</code>, <code>elementsFromPoint()</code> hit Play, the timeline range and the disc title input within <code>0.42 px</code> at DPR <code>2.625</code> (<code>0.00 px</code> at DPR <code>1</code>). On the spinning curved tracklist above it, Track 01's single-matrix DOM rect missed its rendered polar arc at <code>1.2 rad</code> by <code>99.7 px</code> (<code>107.3 px</code> on desktop), while the inverse-polar router recovered Track 01 with <code>0.00000</code> UV error.</li>
+    <li>Both <code>?route=2d</code> (5-argument <code>drawElementImage()</code> circular clip, <code>4.2 MB</code>) and plain HTML (<code>--disable-blink-features=CanvasDrawElement</code>) ran with zero errors and zero horizontal overflow. Real-device audio playback, physical touch drag feel and TalkBack narration on Chrome for Android stay not verified.</li>
+  </ul>
+</main>
+
+<script type="module">
+import {
+  banner,
+  supported as supported2d,
+  runTests,
+  testStage,
+  nextPaint,
+  stillDrawn,
+  inkFraction,
+} from '/shared/support.js';
+import { ElementGL, supported as glSupported } from '/lib/element-gl.js';
+import { geometryUnit } from '/lib/surface.js';
+
+banner();
+
+const DURATION = 24;
+const SECONDS_PER_REV = 6;
+const TWO_PI = Math.PI * 2;
+const DECK_H = 172;
+const CLEAR = [0.031, 0.047, 0.082, 1];
+
+const TRACKS = [
+  { id: 0, num: '01', name: 'Silver Groove', start: 0, freqs: [261.63, 329.63, 392.0, 493.88, 587.33] },
+  { id: 1, num: '02', name: 'Prism Drift', start: 6, freqs: [220.0, 261.63, 329.63, 392.0, 493.88] },
+  { id: 2, num: '03', name: 'Spindle Hum', start: 12, freqs: [174.61, 220.0, 261.63, 329.63, 369.99] },
+  { id: 3, num: '04', name: 'Runout Glow', start: 18, freqs: [196.0, 246.94, 293.66, 329.63, 440.0] },
+];
+
+const stageWrap = document.getElementById('ds-stage');
+const viewportEl = document.getElementById('ds-viewport');
+const canvas = document.getElementById('ds-canvas');
+const labelEl = document.getElementById('ds-label');
+const labelTitleEl = document.getElementById('ds-label-title');
+const tracksOl = document.getElementById('ds-tracks');
+const deckEl = document.getElementById('ds-deck');
+const playBtn = document.getElementById('ds-play');
+const nowEl = document.getElementById('ds-now');
+const timeOut = document.getElementById('ds-time');
+const scrubEl = document.getElementById('ds-scrub');
+const titleEl = document.getElementById('ds-title');
+const plainHost = document.getElementById('plain-host');
+const audioEl = document.getElementById('ds-audio');
+const hudEl = document.getElementById('ds-hud');
+const noticeEl = document.getElementById('ds-notice');
+const pillEl = document.getElementById('ds-pill');
+const spinBtn = document.getElementById('btn-spin');
+const plainBtn = document.getElementById('btn-plain');
+const reducedChk = document.getElementById('chk-reduced');
+const testsBody = document.getElementById('tests');
+
+const reducedQuery = typeof matchMedia === 'function'
+  ? matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false, addEventListener() {} };
+let prefersReduced = Boolean(reducedQuery.matches);
+if (prefersReduced) reducedChk.checked = true;
+const isReduced = () => reducedChk.checked || prefersReduced;
+
+const routeParam = new URLSearchParams(location.search).get('route');
+
+// #region wav-synth
+function buildAmbientWav(durationSec = DURATION, sampleRate = 22050) {
+  const numSamples = Math.floor(durationSec * sampleRate);
+  const bytesPerSample = 2;
+  const dataSize = numSamples * bytesPerSample;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const trackLen = durationSec / TRACKS.length;
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    const ti = Math.min(TRACKS.length - 1, Math.floor(t / trackLen));
+    const localT = t - ti * trackLen;
+    const freqs = TRACKS[ti].freqs;
+    // Soft crossfade envelope at each 6-second track boundary
+    const attack = Math.min(1, localT / 0.35);
+    const release = Math.min(1, Math.max(0, (trackLen - localT) / 0.45));
+    const env = attack * release;
+    const pulse = 0.78 + 0.22 * Math.sin(TWO_PI * 0.5 * localT);
+    let sample = 0;
+    for (let k = 0; k < freqs.length; k++) {
+      const f = freqs[k];
+      const w = k === 0 ? 0.34 : 0.16;
+      sample += w * Math.sin(TWO_PI * f * t + k * 0.4);
+      sample += w * 0.22 * Math.sin(TWO_PI * (f * 2.002) * t + 0.7);
+    }
+    // Gentle sub-octave warmth
+    sample += 0.18 * Math.sin(TWO_PI * (freqs[0] * 0.5) * t);
+    const clamped = Math.max(-0.92, Math.min(0.92, sample * env * pulse * 0.62));
+    view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+// #endregion wav-synth
+
+const wavBlob = buildAmbientWav(DURATION, 22050);
+const wavUrl = URL.createObjectURL(wavBlob);
+audioEl.src = wavUrl;
+window.addEventListener('pagehide', () => URL.revokeObjectURL(wavUrl), { once: true });
+
+// #region polar-shader
+const DISC_FRAG = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uSize;
+uniform int uMode;
+uniform vec2 uCenter;
+uniform vec3 uRadii;
+uniform float uAngle;
+uniform float uOmega;
+uniform float uAccel;
+uniform vec2 uTilt;
+uniform float uPlayNorm;
+uniform float uClock;
+
+out vec4 outColor;
+
+const float TWO_PI = 6.28318530718;
+
+void main() {
+  vec2 sz = max(uSize, vec2(1.0));
+  if (uMode == 1) {
+    vec4 deckTex = texture(uTex, vUv);
+    float seam = smoothstep(1.5, 0.0, vUv.y * sz.y);
+    vec3 col = deckTex.rgb + vec3(0.16, 0.23, 0.34) * seam;
+    outColor = vec4(min(col, vec3(1.0)), 1.0);
+    return;
+  }
+
+  vec2 p = vUv * sz;
+  vec2 d = p - uCenter;
+  float r = length(d);
+  float rHole = uRadii.x;
+  float rClamp = uRadii.y;
+  float rOut = uRadii.z;
+
+  // Brushed platter bed outside the CD
+  vec3 bed = mix(vec3(0.042, 0.056, 0.088), vec3(0.022, 0.030, 0.050), vUv.y);
+  float platterRing = smoothstep(1.4, 0.0, abs(r - (rOut + 9.0)));
+  bed += vec3(0.06, 0.085, 0.13) * platterRing;
+  float shadowMask = 1.0 - smoothstep(rOut - 1.0, rOut + 14.0, r);
+  bed *= 1.0 - 0.52 * shadowMask;
+
+  float theta = atan(d.y, d.x);
+
+  // Outer platter progress arc clockwise from 12 o'clock
+  float cwNorm = fract(theta / TWO_PI + 0.25);
+  float progTrack = smoothstep(2.2, 0.5, abs(r - (rOut + 5.0)));
+  bed = mix(bed, vec3(0.10, 0.14, 0.21), progTrack * 0.7);
+  bed = mix(bed, vec3(0.22, 0.74, 0.98), progTrack * step(cwNorm, uPlayNorm) * 0.9);
+
+  // 12 o'clock playhead needle marker
+  float notch = smoothstep(2.3, 0.6, abs(d.x)) * step(d.y, -rOut + 3.0) * step(-rOut - 10.0, d.y);
+  bed = mix(bed, vec3(0.95, 0.98, 1.0), notch);
+
+  // Polar remap of rectangular live HTML label onto [rClamp, rOut]
+  float uPolar = fract((theta - uAngle) / TWO_PI + 0.75);
+  float vPolar = clamp((rOut - r) / max(rOut - rClamp, 1.0), 0.0, 1.0);
+  vec2 labelUv = vec2(clamp(uPolar, 0.001, 0.999), clamp(vPolar, 0.001, 0.999));
+  vec4 labelTex = texture(uTex, labelUv);
+
+  // Diffraction energy driven by angular velocity and acceleration
+  float speed = abs(uOmega);
+  float accelMag = abs(uAccel);
+  float spinEnergy = clamp(speed / 8.5 + accelMag / 26.0, 0.0, 1.9);
+
+  float tiltAz = atan(uTilt.y - 0.45, uTilt.x + 0.35);
+  float lag = clamp(uOmega * 0.055 + uAccel * 0.011, -0.78, 0.78);
+  float phi = theta - tiltAz - lag;
+
+  float grooves = 0.5 + 0.5 * sin(r * 1.55 + sin(theta * 2.0 - uAngle) * 0.5);
+  float c1 = abs(cos(phi));
+  float s1 = abs(sin(phi));
+  float primaryLobe = pow(max(c1, 0.0001), 4.5);
+  float sharpSpec = pow(max(c1, 0.0001), 18.0);
+  float secondaryLobe = pow(max(abs(cos(phi * 2.0 + 0.45)), 0.0001), 9.0);
+  float crossSheen = pow(max(s1, 0.0001), 12.0);
+
+  float rNorm = clamp((r - rClamp) / max(rOut - rClamp, 1.0), 0.0, 1.0);
+  float spectrumPhase =
+    rNorm * 1.35
+    + sin(phi * 2.0) * 0.44
+    + uTilt.x * 0.35
+    - uTilt.y * 0.25
+    + uAngle * 0.14
+    + uClock * 0.09 * min(spinEnergy + 0.15, 1.0);
+  vec3 rainbow = 0.5 + 0.5 * cos(TWO_PI * (spectrumPhase + vec3(0.0, 0.33, 0.67)));
+  float luma = dot(rainbow, vec3(0.299, 0.587, 0.114));
+  rainbow = clamp(mix(vec3(luma), rainbow, 1.3), 0.0, 1.0);
+
+  float diffBoost = 0.16 + 0.54 * spinEnergy;
+  float specBoost = 0.12 + 0.48 * spinEnergy;
+
+  vec3 discCol = labelTex.rgb * (0.93 + 0.07 * grooves);
+  discCol += rainbow * (primaryLobe * 0.70 + secondaryLobe * 0.46) * diffBoost * (0.74 + 0.26 * grooves);
+  discCol += vec3(0.92, 0.96, 1.0) * (sharpSpec * 0.74 + crossSheen * 0.18) * specBoost;
+
+  // Polycarbonate bevel edges
+  float outerRim = smoothstep(2.8, 0.0, abs(r - (rOut - 1.4)));
+  float innerStep = smoothstep(2.4, 0.0, abs(r - rClamp));
+  discCol += vec3(0.56, 0.70, 0.88) * (outerRim * 0.36 + innerStep * 0.28);
+
+  // Translucent inner clamping ring
+  float clampNorm = clamp((r - rHole) / max(rClamp - rHole, 1.0), 0.0, 1.0);
+  float mouldRings = 0.5 + 0.5 * sin(r * 2.4);
+  vec3 clampCol = mix(vec3(0.13, 0.16, 0.23), vec3(0.22, 0.27, 0.36), clampNorm);
+  clampCol += vec3(0.30, 0.38, 0.50) * sharpSpec * (0.35 + 0.35 * spinEnergy);
+  clampCol += rainbow * primaryLobe * 0.14 * diffBoost;
+  clampCol *= 0.92 + 0.08 * mouldRings;
+
+  // Recessed metallic spindle hole
+  vec3 hubCol = mix(vec3(0.018, 0.024, 0.038), vec3(0.055, 0.070, 0.100), clamp(r / max(rHole, 1.0), 0.0, 1.0));
+  float hubRim = smoothstep(2.0, 0.0, abs(r - (rHole - 0.8)));
+  hubCol += vec3(0.45, 0.54, 0.68) * hubRim * 0.55;
+
+  // Composite concentric zones with anti-aliased boundaries
+  float inDisc = 1.0 - smoothstep(rOut - 1.0, rOut + 1.0, r);
+  float inClamp = 1.0 - smoothstep(rClamp - 1.0, rClamp + 1.0, r);
+  float inHole = 1.0 - smoothstep(rHole - 1.0, rHole + 1.0, r);
+
+  vec3 col = mix(bed, discCol, inDisc);
+  col = mix(col, clampCol, inClamp);
+  col = mix(col, hubCol, inHole);
+  // Subtle playhead hairline crossing the outer bevel at 12 o'clock
+  col = mix(col, vec3(0.95, 0.98, 1.0), notch * 0.85);
+
+  outColor = vec4(min(col, vec3(1.0)), 1.0);
+}`;
+// #endregion polar-shader
+
+const initialBackend = routeParam === 'plain'
+  ? 'plain'
+  : routeParam === '2d'
+    ? (supported2d ? '2d' : 'plain')
+    : glSupported
+      ? 'webgl2'
+      : supported2d
+        ? '2d'
+        : 'plain';
+
+const state = {
+  backend: initialBackend,
+  preferredBackend: initialBackend,
+  cardW: 0,
+  cardH: 0,
+  discH: 282,
+  deckH: DECK_H,
+  currentTime: 0,
+  angle: 0,
+  omega: 0,
+  accel: 0,
+  tiltX: 0.12,
+  tiltY: -0.18,
+  playing: false,
+  audioBlocked: false,
+  dragging: false,
+  dragPointerId: -1,
+  dragLastTheta: 0,
+  dragLastT: 0,
+  dragStartX: 0,
+  dragStartY: 0,
+  dragMovedPx: 0,
+  dragTotalRad: 0,
+  activeTrack: 0,
+  clock: 0,
+  uploads: 0,
+  paints: 0,
+  draws: 0,
+  lastLabelUpload: null,
+  lastDeckUpload: null,
+  hasPainted: false,
+  onScreen: true,
+  rafId: 0,
+  lastAt: 0,
+};
+
+let stage = null;
+let ctx2d = null;
+let lastGeoKey = '';
+
+function discGeometry(w = state.cardW || 352, h = state.discH || 282) {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const rOut = Math.max(48, Math.min(w, h) * 0.445);
+  const rClamp = rOut * 0.30;
+  const rHole = rOut * 0.145;
+  return { cx, cy, rHole, rClamp, rOut, w, h };
+}
+
+function wrapPi(rad) {
+  let a = rad;
+  while (a > Math.PI) a -= TWO_PI;
+  while (a < -Math.PI) a += TWO_PI;
+  return a;
+}
+
+function formatTime(sec) {
+  const s = Math.max(0, Math.min(DURATION, Math.floor(sec + 1e-4)));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+function trackForTime(sec) {
+  let active = 0;
+  for (let i = 0; i < TRACKS.length; i++) {
+    if (sec >= TRACKS[i].start - 0.001) active = i;
+  }
+  return active;
+}
+
+// #region inverse-polar
+function canvasToPolar(px, py, geom = discGeometry()) {
+  const dx = px - geom.cx;
+  const dy = py - geom.cy;
+  return { dx, dy, r: Math.hypot(dx, dy), theta: Math.atan2(dy, dx) };
+}
+
+function polarToLabelUV(r, theta, angle, geom = discGeometry()) {
+  if (r < geom.rClamp || r > geom.rOut) return null;
+  const rawU = (theta - angle) / TWO_PI + 0.75;
+  const u = rawU - Math.floor(rawU);
+  const v = Math.min(1, Math.max(0, (geom.rOut - r) / Math.max(1, geom.rOut - geom.rClamp)));
+  return { u, v };
+}
+
+function labelUVToCanvas(u, v, angle, geom = discGeometry()) {
+  const r = geom.rOut - v * (geom.rOut - geom.rClamp);
+  const theta = (u - 0.75) * TWO_PI + angle;
+  return { x: geom.cx + Math.cos(theta) * r, y: geom.cy + Math.sin(theta) * r, r, theta };
+}
+
+function routePolarTap(px, py, { angle = state.angle, geom = discGeometry(), activate = true } = {}) {
+  const polar = canvasToPolar(px, py, geom);
+  const uv = polarToLabelUV(polar.r, polar.theta, angle, geom);
+  if (!uv) return null;
+  const labelH = Math.max(1, labelEl.offsetHeight || geom.h);
+  const labelW = Math.max(1, labelEl.offsetWidth || geom.w);
+  const lx = uv.u * labelW;
+  const ly = uv.v * labelH;
+  const items = Array.from(tracksOl.querySelectorAll('li[data-track]'));
+  let hitItem = null;
+  for (const li of items) {
+    const top = li.offsetTop;
+    const bot = top + li.offsetHeight;
+    if (ly >= top && ly <= bot) {
+      hitItem = li;
+      break;
+    }
+  }
+  if (activate && hitItem) {
+    hitItem.querySelector('button')?.click();
+  }
+  return { uv, lx, ly, trackIndex: hitItem ? Number(hitItem.dataset.track) : -1, item: hitItem };
+}
+
+function applyPolarDragDelta(dTheta, dtSec = 0.016) {
+  const dt = Math.max(0.004, dtSec);
+  const instOmega = dTheta / dt;
+  const rawAccel = (instOmega - state.omega) / dt;
+  state.accel = Math.max(-90, Math.min(90, state.accel * 0.45 + rawAccel * 0.55));
+  state.omega = Math.max(-28, Math.min(28, instOmega));
+  const deltaSec = (dTheta / TWO_PI) * SECONDS_PER_REV;
+  setPlaybackTime(state.currentTime + deltaSec, { syncAudio: true });
+}
+// #endregion inverse-polar
+
+let lastPill = '';
+let lastTimeStr = '';
+function updateUI(force = false) {
+  const ti = trackForTime(state.currentTime);
+  if (force || ti !== state.activeTrack) {
+    state.activeTrack = ti;
+    const tr = TRACKS[ti];
+    nowEl.textContent = `${tr.num} · ${tr.name}`;
+    for (const li of tracksOl.children) {
+      li.classList.toggle('is-active', Number(li.dataset.track) === ti);
+    }
+  }
+  const timeStr = `${formatTime(state.currentTime)} / ${formatTime(DURATION)}`;
+  if (force || timeStr !== lastTimeStr) {
+    lastTimeStr = timeStr;
+    timeOut.textContent = timeStr;
+  }
+  if (document.activeElement !== scrubEl || state.dragging) {
+    scrubEl.value = state.currentTime.toFixed(2);
+  }
+  const rpm = Math.round(Math.abs(state.omega) * 60 / TWO_PI);
+  const pill = `${timeStr} · ${rpm} rpm`;
+  if (force || pill !== lastPill) {
+    lastPill = pill;
+    pillEl.textContent = pill;
+  }
+  playBtn.textContent = state.playing ? 'Pause' : 'Play';
+  playBtn.setAttribute('aria-pressed', String(state.playing));
+}
+
+function setPlaybackTime(sec, { syncAudio = true } = {}) {
+  const clamped = Math.max(0, Math.min(DURATION, Number.isFinite(sec) ? sec : 0));
+  state.currentTime = clamped;
+  state.angle = (clamped / SECONDS_PER_REV) * TWO_PI;
+  if (syncAudio && audioEl.readyState >= 1 && Math.abs(audioEl.currentTime - clamped) > 0.02) {
+    try { audioEl.currentTime = clamped; } catch {}
+  }
+  updateUI();
+  if (state.backend !== 'plain') {
+    if (isReduced()) drawFrame();
+    else startLoop();
+  }
+}
+
+function setPlaying(wantPlay) {
+  state.playing = Boolean(wantPlay);
+  if (state.playing) {
+    if (state.currentTime >= DURATION - 0.05) setPlaybackTime(0);
+    if (!isReduced()) {
+      const targetOmega = TWO_PI / SECONDS_PER_REV;
+      state.accel = (targetOmega - state.omega) * 6;
+      state.omega = targetOmega;
+    }
+    const p = audioEl.play?.();
+    if (p && typeof p.catch === 'function') {
+      p.then(() => { state.audioBlocked = false; }).catch(() => { state.audioBlocked = true; });
+    }
+  } else {
+    try { audioEl.pause?.(); } catch {}
+  }
+  updateUI(true);
+  if (isReduced()) drawFrame();
+  else startLoop();
+}
+
+// #region hit-sync
+function measureStage() {
+  const w = canvas.clientWidth || viewportEl.clientWidth || 352;
+  const h = canvas.clientHeight || viewportEl.clientHeight || 454;
+  const deckH = Math.min(DECK_H, Math.max(148, Math.round(h * 0.38)));
+  const discH = Math.max(180, h - deckH);
+  if (
+    w === state.cardW &&
+    h === state.cardH &&
+    discH === state.discH &&
+    deckH === state.deckH &&
+    labelEl.style.getPropertyValue('--card-w')
+  ) {
+    return false;
+  }
+  state.cardW = w;
+  state.cardH = h;
+  state.discH = discH;
+  state.deckH = deckH;
+  labelEl.style.setProperty('--card-w', `${w}px`);
+  labelEl.style.setProperty('--disc-h', `${discH}px`);
+  deckEl.style.setProperty('--card-w', `${w}px`);
+  deckEl.style.setProperty('--deck-h', `${deckH}px`);
+  lastGeoKey = '';
+  canvas.requestPaint?.();
+  return true;
+}
+
+function syncGeometry(force = false) {
+  if (!('updateElementGeometry' in HTMLCanvasElement.prototype)) return;
+  if (!canvas.contains(deckEl) || !canvas.contains(labelEl)) return;
+  const unit = geometryUnit(canvas, deckEl, state.cardW);
+  const key = `${unit.toFixed(4)}:${canvas.width}x${canvas.height}:${state.discH}:${state.deckH}`;
+  if (!force && key === lastGeoKey) return;
+  lastGeoKey = key;
+  // Linear bottom transport deck sits at y = discH with 1:1 DOM hit boxes.
+  canvas.updateElementGeometry(deckEl, {
+    canvasTransform: new DOMMatrix().scale(unit, unit, 1).translate(0, state.discH),
+  });
+  // Rectangular label registered at identity for linear-vs-polar comparison.
+  canvas.updateElementGeometry(labelEl, {
+    canvasTransform: new DOMMatrix().scale(unit, unit, 1),
+  });
+  deckEl.dataset.hitTick = deckEl.dataset.hitTick === '1' ? '0' : '1';
+  labelEl.dataset.hitTick = labelEl.dataset.hitTick === '1' ? '0' : '1';
+}
+// #endregion hit-sync
+
+function setDiscUniforms(gl, uniform, mode, u) {
+  gl.uniform1i(uniform('uMode'), mode);
+  gl.uniform2f(uniform('uCenter'), u.geom.cx, u.geom.cy);
+  gl.uniform3f(uniform('uRadii'), u.geom.rHole, u.geom.rClamp, u.geom.rOut);
+  gl.uniform1f(uniform('uAngle'), u.angle);
+  gl.uniform1f(uniform('uOmega'), u.omega);
+  gl.uniform1f(uniform('uAccel'), u.accel);
+  gl.uniform2f(uniform('uTilt'), u.tiltX, u.tiltY);
+  gl.uniform1f(uniform('uPlayNorm'), u.playNorm);
+  gl.uniform1f(uniform('uClock'), u.clock);
+}
+
+function drawWebGL() {
+  if (!stage || stage.lost || !canvas.contains(labelEl) || !canvas.contains(deckEl)) return;
+  if (!stage.has(labelEl) || !stage.has(deckEl)) return;
+  if (!stage.begin(CLEAR)) return;
+  const geom = discGeometry(state.cardW, state.discH);
+  const reduced = isReduced();
+  const u = {
+    geom,
+    angle: state.angle,
+    omega: reduced ? 0 : state.omega,
+    accel: reduced ? 0 : state.accel,
+    tiltX: reduced ? 0 : state.tiltX,
+    tiltY: reduced ? 0 : state.tiltY,
+    playNorm: state.currentTime / DURATION,
+    clock: reduced ? 0 : state.clock,
+  };
+  stage.quad(labelEl, ElementGL.rect(canvas, 0, 0, state.cardW, state.discH), (gl, uniform) => {
+    setDiscUniforms(gl, uniform, 0, u);
+  });
+  stage.quad(deckEl, ElementGL.rect(canvas, 0, state.discH, state.cardW, state.deckH), (gl, uniform) => {
+    setDiscUniforms(gl, uniform, 1, u);
+  });
+  syncGeometry();
+  state.draws++;
+  state.hasPainted = true;
+}
+
+function draw2D() {
+  if (!ctx2d || !state.paints || !canvas.contains(labelEl) || !canvas.contains(deckEl)) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = state.cardW;
+  const h = state.cardH;
+  const bw = Math.max(1, Math.round(w * dpr));
+  const bh = Math.max(1, Math.round(h * dpr));
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  const geom = discGeometry(w, state.discH);
+  ctx2d.reset();
+  ctx2d.scale(dpr, dpr);
+  ctx2d.fillStyle = '#080c15';
+  ctx2d.fillRect(0, 0, w, h);
+
+  ctx2d.save();
+  ctx2d.beginPath();
+  ctx2d.arc(geom.cx, geom.cy, geom.rOut, 0, TWO_PI);
+  ctx2d.clip();
+  ctx2d.translate(geom.cx, geom.cy);
+  ctx2d.rotate(state.angle);
+  ctx2d.drawElementImage(labelEl, -geom.rOut, -geom.rOut, geom.rOut * 2, geom.rOut * 2);
+  ctx2d.restore();
+
+  ctx2d.beginPath();
+  ctx2d.arc(geom.cx, geom.cy, geom.rHole, 0, TWO_PI);
+  ctx2d.fillStyle = '#0a0f1a';
+  ctx2d.fill();
+
+  ctx2d.drawElementImage(deckEl, 0, state.discH, w, state.deckH);
+  syncGeometry();
+  state.draws++;
+  state.hasPainted = true;
+}
+
+function drawFrame() {
+  if (state.backend === 'webgl2') drawWebGL();
+  else if (state.backend === '2d') draw2D();
+}
+
+function needsLoop() {
+  if (state.backend === 'plain' || isReduced()) return false;
+  if (state.playing || state.dragging) return true;
+  return Math.abs(state.omega) > 0.04 || Math.abs(state.accel) > 0.08;
+}
+
+function startLoop() {
+  if (state.rafId || state.backend === 'plain' || !state.onScreen) return;
+  if (isReduced()) {
+    drawFrame();
+    return;
+  }
+  state.lastAt = performance.now();
+  const tick = (now) => {
+    state.rafId = 0;
+    if (!state.onScreen || document.hidden || state.backend === 'plain') return;
+    if (isReduced()) {
+      state.omega = 0;
+      state.accel = 0;
+      drawFrame();
+      updateUI();
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - state.lastAt) / 1000));
+    state.lastAt = now;
+    state.clock += dt;
+
+    if (state.playing && !state.dragging) {
+      let nextT = state.currentTime + dt;
+      if (!state.audioBlocked && !audioEl.paused && Number.isFinite(audioEl.currentTime)) {
+        nextT = audioEl.currentTime;
+      }
+      if (nextT >= DURATION) {
+        nextT = 0;
+        if (!state.audioBlocked) {
+          try { audioEl.currentTime = 0; } catch {}
+        }
+      }
+      const prevOmega = state.omega;
+      const targetOmega = TWO_PI / SECONDS_PER_REV;
+      state.omega += (targetOmega - state.omega) * Math.min(1, dt * 4.5);
+      state.accel = (state.omega - prevOmega) / dt;
+      state.currentTime = nextT;
+      state.angle = (state.currentTime / SECONDS_PER_REV) * TWO_PI;
+      updateUI();
+    } else if (!state.dragging) {
+      const prevOmega = state.omega;
+      state.omega *= Math.exp(-dt * 3.8);
+      if (Math.abs(state.omega) < 0.03) state.omega = 0;
+      state.accel = state.accel * Math.exp(-dt * 5.2) + ((state.omega - prevOmega) / dt) * 0.2;
+      if (Math.abs(state.accel) < 0.05 && state.omega === 0) state.accel = 0;
+      if (Math.abs(state.omega) > 0) {
+        state.angle += state.omega * dt * 0.35;
+      }
+      updateUI();
+    }
+
+    drawFrame();
+    if (needsLoop()) state.rafId = requestAnimationFrame(tick);
+  };
+  state.rafId = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (state.rafId) {
+    cancelAnimationFrame(state.rafId);
+    state.rafId = 0;
+  }
+}
+
+function enterPlainFallback(reason, { userToggle = false } = {}) {
+  state.backend = 'plain';
+  stopLoop();
+  if (!userToggle && stage) {
+    stage.dispose();
+    stage = null;
+  }
+  stageWrap.classList.add('is-plain');
+  if (labelEl.parentElement !== plainHost) plainHost.append(labelEl);
+  if (deckEl.parentElement !== plainHost) plainHost.append(deckEl);
+  plainBtn.setAttribute('aria-pressed', 'true');
+  if (reason) {
+    noticeEl.hidden = false;
+    noticeEl.textContent = reason;
+  }
+  hudEl.textContent = 'Plain HTML dock active. Both the tracklist and transport controls are flat DOM.';
+}
+
+function exitPlainFallback() {
+  if (state.preferredBackend === 'plain') return;
+  stageWrap.classList.remove('is-plain');
+  if (labelEl.parentElement !== canvas) canvas.append(labelEl);
+  if (deckEl.parentElement !== canvas) canvas.append(deckEl);
+  state.backend = state.preferredBackend;
+  plainBtn.setAttribute('aria-pressed', 'false');
+  noticeEl.hidden = true;
+  lastGeoKey = '';
+  measureStage();
+  canvas.requestPaint?.();
+  hudEl.textContent = state.backend === 'webgl2'
+    ? 'ElementGL polar CD shader ready. Drag the disc ring to scrub, tap a track ring, or edit the title.'
+    : '2D drawElementImage() circular clip route active.';
+  startLoop();
+}
+
+function initBackend() {
+  if (state.backend === 'webgl2') {
+    try {
+      stage = new ElementGL(canvas, {
+        fragment: DISC_FRAG,
+        onLost: () => {
+          stopLoop();
+          enterPlainFallback('The WebGL 2 context was lost, so this is the plain HTML dock.');
+        },
+        onRestored: () => {
+          noticeEl.hidden = true;
+          stageWrap.classList.remove('is-plain');
+          state.backend = 'webgl2';
+          state.preferredBackend = 'webgl2';
+          if (labelEl.parentElement !== canvas) canvas.append(labelEl);
+          if (deckEl.parentElement !== canvas) canvas.append(deckEl);
+          plainBtn.setAttribute('aria-pressed', 'false');
+          state.uploads = 0;
+          lastGeoKey = '';
+          canvas.requestPaint?.();
+          startLoop();
+        },
+      });
+      hudEl.textContent = 'ElementGL polar CD shader ready. Drag the disc ring to scrub, tap a track ring, or edit the title.';
+    } catch (err) {
+      state.backend = supported2d ? '2d' : 'plain';
+      state.preferredBackend = state.backend;
+      hudEl.textContent = `WebGL 2 failed (${err.message}); using ${state.backend}.`;
+    }
+  }
+  if (state.backend === '2d') {
+    ctx2d = canvas.getContext('2d');
+    if (!ctx2d) {
+      state.preferredBackend = 'plain';
+      enterPlainFallback('No 2D canvas context either, so this is the plain HTML dock.');
+    } else {
+      hudEl.textContent = '2D drawElementImage() route active: circular label clip with no diffraction shader.';
+    }
+  } else if (state.backend === 'plain') {
+    enterPlainFallback('HTML-in-canvas is not available in this browser, so this is the plain HTML dock.');
+  }
+}
+
+initBackend();
+
+canvas.addEventListener('paint', (event) => {
+  state.paints++;
+  measureStage();
+  const changed = event.changedElements ? new Set(event.changedElements) : null;
+  if (state.backend === 'webgl2' && stage && !stage.lost) {
+    if (!changed || changed.has(labelEl) || state.uploads === 0) {
+      state.lastLabelUpload = stage.upload(labelEl);
+      state.uploads++;
+    }
+    if (!changed || changed.has(deckEl) || !stage.has(deckEl)) {
+      state.lastDeckUpload = stage.upload(deckEl);
+      state.uploads++;
+    }
+    drawWebGL();
+  } else if (state.backend === '2d') {
+    draw2D();
+  }
+});
+
+// Pointer interaction on the upper disc zone
+function eventToCanvas(event) {
+  const cr = canvas.getBoundingClientRect();
+  const sx = state.cardW / Math.max(1, cr.width);
+  const sy = state.cardH / Math.max(1, cr.height);
+  return { x: (event.clientX - cr.left) * sx, y: (event.clientY - cr.top) * sy };
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (state.backend === 'plain' || event.button > 0) return;
+  if (event.target !== canvas) return;
+  const pt = eventToCanvas(event);
+  if (pt.y > state.discH) return;
+  const geom = discGeometry();
+  const polar = canvasToPolar(pt.x, pt.y, geom);
+  if (polar.r < geom.rClamp * 0.85 || polar.r > geom.rOut * 1.08) return;
+  state.dragging = true;
+  state.dragPointerId = event.pointerId;
+  state.dragLastTheta = polar.theta;
+  state.dragLastT = performance.now();
+  state.dragStartX = pt.x;
+  state.dragStartY = pt.y;
+  state.dragMovedPx = 0;
+  state.dragTotalRad = 0;
+  canvas.classList.add('is-dragging');
+  try { canvas.setPointerCapture(event.pointerId); } catch {}
+  startLoop();
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (state.backend === 'plain') return;
+  const pt = eventToCanvas(event);
+  const geom = discGeometry();
+  if (pt.y <= state.discH) {
+    state.tiltX = Math.max(-1, Math.min(1, (pt.x - geom.cx) / Math.max(1, geom.rOut)));
+    state.tiltY = Math.max(-1, Math.min(1, (pt.y - geom.cy) / Math.max(1, geom.rOut)));
+    if (!state.dragging && !isReduced()) drawFrame();
+  }
+  if (!state.dragging || event.pointerId !== state.dragPointerId) return;
+  const polar = canvasToPolar(pt.x, pt.y, geom);
+  const now = performance.now();
+  const dTheta = wrapPi(polar.theta - state.dragLastTheta);
+  const dt = Math.max(0.004, (now - state.dragLastT) / 1000);
+  state.dragLastTheta = polar.theta;
+  state.dragLastT = now;
+  state.dragMovedPx = Math.max(state.dragMovedPx, Math.hypot(pt.x - state.dragStartX, pt.y - state.dragStartY));
+  state.dragTotalRad += dTheta;
+  applyPolarDragDelta(dTheta, dt);
+  drawFrame();
+});
+
+function finishDrag(event) {
+  if (!state.dragging || event.pointerId !== state.dragPointerId) return;
+  const pt = eventToCanvas(event);
+  const wasTap = state.dragMovedPx < 7 && Math.abs(state.dragTotalRad) < 0.08;
+  state.dragging = false;
+  state.dragPointerId = -1;
+  canvas.classList.remove('is-dragging');
+  try { canvas.releasePointerCapture(event.pointerId); } catch {}
+  if (wasTap) {
+    const routed = routePolarTap(pt.x, pt.y, { activate: true });
+    if (routed && routed.trackIndex >= 0) {
+      hudEl.textContent = `Inverse polar tap routed to track ${TRACKS[routed.trackIndex].num} (${TRACKS[routed.trackIndex].name}) at UV ${routed.uv.u.toFixed(2)},${routed.uv.v.toFixed(2)}.`;
+    }
+  }
+  if (!isReduced()) startLoop();
+  else drawFrame();
+}
+
+canvas.addEventListener('pointerup', finishDrag);
+canvas.addEventListener('pointercancel', finishDrag);
+
+// Native control wiring
+playBtn.addEventListener('click', () => setPlaying(!state.playing));
+
+scrubEl.addEventListener('input', () => {
+  const val = parseFloat(scrubEl.value);
+  const prevT = state.currentTime;
+  const dTheta = ((val - prevT) / SECONDS_PER_REV) * TWO_PI;
+  if (!isReduced()) {
+    const inst = Math.max(-22, Math.min(22, dTheta / 0.032));
+    state.accel = (inst - state.omega) * 12;
+    state.omega = inst;
+  }
+  setPlaybackTime(val, { syncAudio: true });
+  drawFrame();
+});
+
+titleEl.addEventListener('input', () => {
+  const txt = titleEl.value.trim() || 'Untitled CD';
+  labelTitleEl.textContent = txt;
+  canvas.requestPaint?.();
+});
+
+tracksOl.addEventListener('click', (event) => {
+  const btn = event.target.closest?.('button[data-track]');
+  if (!btn) return;
+  const idx = Number(btn.dataset.track);
+  const tr = TRACKS[idx];
+  if (!tr) return;
+  if (!isReduced()) {
+    state.omega = 10.5;
+    state.accel = 34;
+  }
+  setPlaybackTime(tr.start, { syncAudio: true });
+  canvas.requestPaint?.();
+});
+
+audioEl.addEventListener('play', () => {
+  state.playing = true;
+  state.audioBlocked = false;
+  updateUI(true);
+  startLoop();
+});
+audioEl.addEventListener('pause', () => {
+  if (state.playing && !state.audioBlocked) {
+    state.playing = false;
+    updateUI(true);
+  }
+});
+audioEl.addEventListener('seeked', () => {
+  if (!state.dragging && Math.abs(audioEl.currentTime - state.currentTime) > 0.15) {
+    setPlaybackTime(audioEl.currentTime, { syncAudio: false });
+  }
+});
+
+spinBtn.addEventListener('click', () => {
+  if (isReduced()) {
+    setPlaybackTime((state.currentTime + 1.5) % DURATION);
+    hudEl.textContent = 'Reduced motion is on: stepped playback forward by 1.5 s without spin shimmer.';
+    return;
+  }
+  state.omega = 16.5;
+  state.accel = 48.0;
+  hudEl.textContent = 'Spin burst triggered: angular velocity 16.5 rad/s, diffraction streaks boosted.';
+  startLoop();
+});
+
+plainBtn.addEventListener('click', () => {
+  if (state.backend === 'plain') {
+    if (state.preferredBackend === 'plain') {
+      hudEl.textContent = 'HTML-in-canvas is unavailable here, so plain HTML stays active.';
+      return;
+    }
+    exitPlainFallback();
+  } else {
+    enterPlainFallback('', { userToggle: true });
+  }
+});
+
+function onMotionChange() {
+  if (isReduced()) {
+    stopLoop();
+    state.omega = 0;
+    state.accel = 0;
+    drawFrame();
+    updateUI(true);
+  } else {
+    startLoop();
+  }
+}
+reducedChk.addEventListener('change', onMotionChange);
+
+let ownMotionWarn = null;
+function syncMotionWarn() {
+  const shared = Array.from(document.querySelectorAll('.motion-warn')).find((el) => el !== ownMotionWarn);
+  if (prefersReduced && !shared) {
+    if (ownMotionWarn) return;
+    ownMotionWarn = document.createElement('p');
+    ownMotionWarn.className = 'motion-warn';
+    ownMotionWarn.setAttribute('role', 'note');
+    ownMotionWarn.textContent = document.querySelector('meta[name="reduced-motion-note"]')?.content ?? '';
+    stageWrap.before(ownMotionWarn);
+  } else if (ownMotionWarn) {
+    ownMotionWarn.remove();
+    ownMotionWarn = null;
+  }
+}
+function onMediaChange(matches) {
+  if (matches === prefersReduced) return;
+  prefersReduced = matches;
+  reducedChk.checked = matches;
+  onMotionChange();
+  syncMotionWarn();
+}
+reducedQuery.addEventListener?.('change', (event) => onMediaChange(event.matches));
+setInterval(() => onMediaChange(Boolean(reducedQuery.matches)), 150);
+setTimeout(syncMotionWarn, 0);
+setTimeout(syncMotionWarn, 2000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopLoop();
+  else startLoop();
+});
+
+if (typeof IntersectionObserver !== 'undefined') {
+  new IntersectionObserver(([entry]) => {
+    state.onScreen = Boolean(entry?.isIntersecting);
+    if (state.onScreen) startLoop();
+    else stopLoop();
+  }, { rootMargin: '120px 0px' }).observe(stageWrap);
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => {
+    if (state.backend === 'plain') return;
+    measureStage();
+    drawFrame();
+  }).observe(viewportEl);
+}
+
+measureStage();
+updateUI(true);
+if (state.backend !== 'plain') canvas.requestPaint?.();
+drawFrame();
+
+// Expose read-only inspection hooks for headless verification
+window.__discScrub = {
+  state,
+  discGeometry,
+  polarToLabelUV,
+  labelUVToCanvas,
+  routePolarTap,
+  applyPolarDragDelta,
+  setPlaybackTime,
+  setPlaying,
+  drawFrame,
+};
+
+// ---- Live checks ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frames = (n = 2) => new Promise((r) => {
+  const step = (k) => (k <= 0 ? r() : requestAnimationFrame(() => step(k - 1)));
+  step(n);
+});
+const need = (ok, detail) => { if (!ok) throw new Error(detail); return detail; };
+
+async function createDiscFixture(w, h, markup) {
+  if (!glSupported) throw new Error('WebGL 2 texElementSubImage2D() unavailable');
+  const cv = document.createElement('canvas');
+  cv.setAttribute('content', 'drawable');
+  cv.setAttribute('layoutsubtree', '');
+  cv.width = w;
+  cv.height = h;
+  cv.style.cssText = `flex:none;position:relative;display:block;width:${w}px;height:${h}px;`;
+  cv.innerHTML = `<div class="fx-label" drawable style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;margin:0;padding:0;box-sizing:border-box;overflow:hidden;">${markup}</div>`;
+  testStage().append(cv);
+  const glStage = new ElementGL(cv, {
+    fragment: DISC_FRAG,
+    attributes: { preserveDrawingBuffer: true },
+  });
+  const el = cv.querySelector('.fx-label');
+  const done = async () => {
+    glStage.dispose();
+    cv.remove();
+    window.__gfx?.active?.();
+    window.__gfx?.retire?.(cv);
+    await sleep(230);
+    window.__gfx?.release?.(cv);
+  };
+  await nextPaint(cv);
+  const up = glStage.upload(el);
+  return { cv, el, glStage, up, w, h, done };
+}
+
+function drawDiscFixture(fx, opts = {}) {
+  const geom = discGeometry(fx.w, fx.h);
+  const u = {
+    geom,
+    angle: 0,
+    omega: 0,
+    accel: 0,
+    tiltX: 0,
+    tiltY: 0,
+    playNorm: 0.25,
+    clock: 0,
+    ...opts,
+  };
+  fx.glStage.begin(CLEAR);
+  fx.glStage.quad(fx.el, ElementGL.rect(fx.cv, 0, 0, fx.w, fx.h), (gl, uniform) => {
+    setDiscUniforms(gl, uniform, opts.mode ?? 0, u);
+  });
+  return { gl: fx.glStage.gl, geom };
+}
+
+function readFixturePixels(fx) {
+  const gl = fx.glStage.gl;
+  const bw = gl.drawingBufferWidth;
+  const bh = gl.drawingBufferHeight;
+  const buf = new Uint8Array(bw * bh * 4);
+  gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  const sx = bw / fx.w;
+  const sy = bh / fx.h;
+  const at = (cssX, cssY) => {
+    const px = Math.min(bw - 1, Math.max(0, Math.round(cssX * sx)));
+    const py = Math.min(bh - 1, Math.max(0, bh - 1 - Math.round(cssY * sy)));
+    const i = (py * bw + px) * 4;
+    return [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]];
+  };
+  return { buf, bw, bh, sx, sy, at };
+}
+
+function rectIn(el, root) {
+  let x = 0;
+  let y = 0;
+  let node = el;
+  while (node && node !== root) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+    node = node.offsetParent;
+  }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+
+runTests(testsBody, [
+  {
+    name: 'ElementGL uploads the drawable label and draws the polar shader with gl.getError() === 0',
+    expect: 'pass',
+    why: 'Builds an isolated fixture canvas, uploads a drawable HTML label with texElementSubImage2D(), draws the polar CD shader and checks gl.getError().',
+    run: async () => {
+      const fx = await createDiscFixture(240, 240,
+        '<div style="width:100%;height:100%;background:#182234;color:#fff;font:700 18px system-ui;padding:12px;">Track 01 · Silver Groove</div>');
+      try {
+        const { gl } = drawDiscFixture(fx, { angle: 0.4, omega: 4.0, accel: 12.0 });
+        const err = gl.getError();
+        return need(fx.up && fx.up.w > 0 && err === gl.NO_ERROR,
+          `uploaded ${fx.up?.w}x${fx.up?.h} texture, gl.getError()=${err}.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'The page canvas buffer matches devicePixelRatio and stays under 4 MP',
+    expect: 'pass',
+    why: 'Checks gl.drawingBufferWidth and gl.drawingBufferHeight against CSS size times devicePixelRatio (capped at 3) and reports memory usage.',
+    run: async () => {
+      if (state.backend !== 'webgl2' || !stage) throw new Error(`backend is ${state.backend}, not webgl2`);
+      canvas.requestPaint?.();
+      await frames(3);
+      const gl = stage.gl;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const ew = Math.round(canvas.clientWidth * dpr);
+      const eh = Math.round(canvas.clientHeight * dpr);
+      const mp = (gl.drawingBufferWidth * gl.drawingBufferHeight) / 1e6;
+      const memBytes = window.__gfx?.memory?.()?.bytes;
+      const memMb = Number.isFinite(memBytes) ? (memBytes / (1024 * 1024)).toFixed(1) : 'n/a';
+      return need(
+        Math.abs(gl.drawingBufferWidth - ew) <= 1 &&
+        Math.abs(gl.drawingBufferHeight - eh) <= 1 &&
+        mp < 4 &&
+        state.lastLabelUpload?.w > 0 &&
+        state.lastDeckUpload?.w > 0,
+        `buffer ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} for ${canvas.clientWidth}x${canvas.clientHeight} CSS px at DPR ${dpr} (${mp.toFixed(2)} MP, ${memMb} MB); label ${state.lastLabelUpload?.w}x${state.lastLabelUpload?.h}, deck ${state.lastDeckUpload?.w}x${state.lastDeckUpload?.h}.`
+      );
+    },
+  },
+  {
+    name: 'Polar remap maps rectangular HTML zones onto concentric disc rings and rotates with uAngle',
+    expect: 'pass',
+    why: 'Draws a colour-coded HTML card (top-left red, top-right green, bottom blue) through the polar shader at 0 deg and +90 deg, and samples outer ring, inner ring, spindle hole and rotated quadrant pixels.',
+    run: async () => {
+      const fx = await createDiscFixture(240, 240,
+        '<div style="display:grid;grid-template-rows:1fr 1fr;width:100%;height:100%">' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%">' +
+            '<div style="background:#e62626"></div><div style="background:#1fd64b"></div>' +
+          '</div>' +
+          '<div style="background:#1e64f0"></div>' +
+        '</div>');
+      try {
+        const { geom } = drawDiscFixture(fx, { angle: 0, omega: 0, accel: 0, tiltX: 0, tiltY: 0 });
+        const px0 = readFixturePixels(fx);
+        const pRed = labelUVToCanvas(0.25, 0.25, 0, geom);
+        const pGreen = labelUVToCanvas(0.75, 0.25, 0, geom);
+        const pBlue = labelUVToCanvas(0.5, 0.78, 0, geom);
+        const cRed = px0.at(pRed.x, pRed.y);
+        const cGreen = px0.at(pGreen.x, pGreen.y);
+        const cBlue = px0.at(pBlue.x, pBlue.y);
+        const cHole = px0.at(geom.cx, geom.cy);
+
+        // Rotate +90 deg clockwise: red half moves from 9 o'clock (u=0.25) to 12 o'clock (theta=-PI/2)
+        drawDiscFixture(fx, { angle: Math.PI / 2, omega: 0, accel: 0, tiltX: 0, tiltY: 0 });
+        const px90 = readFixturePixels(fx);
+        const pTop = labelUVToCanvas(0.5, 0.25, 0, geom); // fixed 12 o'clock point on screen
+        const cTopRot = px90.at(pTop.x, pTop.y);
+
+        const redOk = cRed[0] > 165 && cRed[0] > cRed[1] + 80;
+        const greenOk = cGreen[1] > 155 && cGreen[1] > cGreen[0] + 60;
+        const blueOk = cBlue[2] > 165 && cBlue[2] > cBlue[0] + 70;
+        const holeOk = (cHole[0] + cHole[1] + cHole[2]) / 3 < 35;
+        const rotOk = cTopRot[0] > 165 && cTopRot[0] > cTopRot[1] + 80;
+
+        return need(redOk && greenOk && blueOk && holeOk && rotOk,
+          `0 deg outer-L rgb(${cRed.slice(0, 3).join(',')}), outer-R rgb(${cGreen.slice(0, 3).join(',')}), inner rgb(${cBlue.slice(0, 3).join(',')}), hub rgb(${cHole.slice(0, 3).join(',')}); +90 deg 12-o'clock rgb(${cTopRot.slice(0, 3).join(',')}).`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'Optical diffraction streaks brighten and widen rainbow chroma with spin velocity',
+    expect: 'pass',
+    why: 'Renders a uniform dark metallic disc at rest (omega=0, accel=0) and at high spin (omega=15, accel=45), then compares mean ring luminance and rainbow chroma spread across the CD ring.',
+    run: async () => {
+      const fx = await createDiscFixture(240, 240,
+        '<div style="width:100%;height:100%;background:#182030"></div>');
+      try {
+        const measureSpin = (omega, accel) => {
+          const { geom } = drawDiscFixture(fx, { angle: 0.3, omega, accel, tiltX: 0.2, tiltY: -0.2 });
+          const px = readFixturePixels(fx);
+          let lumaSum = 0;
+          let chromaSum = 0;
+          let peakLuma = 0;
+          let n = 0;
+          for (let y = 0; y < fx.h; y += 2) {
+            for (let x = 0; x < fx.w; x += 2) {
+              const r = Math.hypot(x - geom.cx, y - geom.cy);
+              if (r < geom.rClamp + 3 || r > geom.rOut - 3) continue;
+              const [R, G, B] = px.at(x, y);
+              const luma = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+              const chroma = Math.max(R, G, B) - Math.min(R, G, B);
+              lumaSum += luma;
+              chromaSum += chroma;
+              if (luma > peakLuma) peakLuma = luma;
+              n++;
+            }
+          }
+          return { meanLuma: lumaSum / n, meanChroma: chromaSum / n, peakLuma, n };
+        };
+        const rest = measureSpin(0, 0);
+        const fast = measureSpin(15, 45);
+        const dLuma = fast.meanLuma - rest.meanLuma;
+        const dChroma = fast.meanChroma - rest.meanChroma;
+        return need(dLuma > 18 && fast.peakLuma > rest.peakLuma + 45 && dChroma > 12,
+          `rest mean luma ${rest.meanLuma.toFixed(1)} (peak ${rest.peakLuma.toFixed(0)}, chroma ${rest.meanChroma.toFixed(1)}) -> spin omega=15/accel=45 mean luma ${fast.meanLuma.toFixed(1)} (+${dLuma.toFixed(1)}, peak ${fast.peakLuma.toFixed(0)}, chroma ${fast.meanChroma.toFixed(1)}).`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  {
+    name: 'Offline PCM WAV <audio> loads and inverse polar drag scrubs the timeline accurately',
+    expect: 'pass',
+    why: 'Verifies the offline Blob WAV loads with duration 24 s, applies a +90 deg (+PI/2 rad) polar scrub step, and checks that #ds-scrub and <audio>.currentTime both advance by 1.50 s.',
+    run: async () => {
+      if (audioEl.readyState < 1) {
+        await new Promise((resolve, reject) => {
+          const t = setTimeout(() => reject(new Error('audio metadata timed out')), 2500);
+          audioEl.addEventListener('loadedmetadata', () => { clearTimeout(t); resolve(); }, { once: true });
+        });
+      }
+      const savedTime = state.currentTime;
+      const savedPlaying = state.playing;
+      const savedOmega = state.omega;
+      const savedAccel = state.accel;
+      try {
+        if (state.playing) setPlaying(false);
+        setPlaybackTime(3.0, { syncAudio: true });
+        await sleep(30);
+        applyPolarDragDelta(Math.PI / 2, 0.1);
+        await sleep(30);
+        const expected = 4.5;
+        const rangeVal = parseFloat(scrubEl.value);
+        const audioVal = audioEl.currentTime;
+        const rangeErr = Math.abs(rangeVal - expected);
+        const audioErr = Math.abs(audioVal - expected);
+        const durOk = Math.abs(audioEl.duration - DURATION) < 0.1;
+        const blobOk = audioEl.currentSrc.startsWith('blob:') || audioEl.src.startsWith('blob:');
+        return need(blobOk && durOk && rangeErr <= 0.05 && audioErr <= 0.1,
+          `WAV blob duration ${audioEl.duration.toFixed(2)}s; +90 deg drag from 3.00s -> range=${rangeVal.toFixed(2)}s (err ${rangeErr.toFixed(2)}s), audio=${audioVal.toFixed(2)}s (err ${audioErr.toFixed(2)}s).`);
+      } finally {
+        state.omega = savedOmega;
+        state.accel = savedAccel;
+        setPlaybackTime(savedTime, { syncAudio: true });
+        if (savedPlaying) setPlaying(true);
+      }
+    },
+  },
+  {
+    name: 'Bottom linear controls hit within 1 px while curved spinning tracklist needs inverse polar routing',
+    expect: 'pass',
+    why: 'Hit-tests Play, Timeline range and Disc title via elementsFromPoint() at their drawn positions, and compares Track 01 linear DOM rect against its rendered polar arc centre at angle 1.2 rad.',
+    run: async () => {
+      if (state.backend === 'plain') throw new Error('plain fallback active');
+      await frames(2);
+      const savedX = scrollX;
+      const savedY = scrollY;
+      canvas.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const cr = canvas.getBoundingClientRect();
+      const sx = cr.width / Math.max(1, state.cardW);
+      const sy = cr.height / Math.max(1, state.cardH);
+
+      const probeDeck = (el) => {
+        const r = rectIn(el, deckEl);
+        const drawnTop = cr.top + (state.discH + r.y) * sy;
+        const drawnCx = cr.left + (r.x + r.w / 2) * sx;
+        const drawnCy = drawnTop + (r.h / 2) * sy;
+        const dy = el.getBoundingClientRect().top - drawnTop;
+        const hit = document.elementsFromPoint(drawnCx, drawnCy).some((n) => n === el || el.contains(n));
+        return { dy, hit };
+      };
+      const pPlay = probeDeck(playBtn);
+      const pScrub = probeDeck(scrubEl);
+      const pTitle = probeDeck(titleEl);
+
+      // Compare Track 01 linear DOM rect vs polar rendered centre at angle 1.2 rad
+      const tr0 = tracksOl.querySelector('li[data-track="0"]');
+      const trRect = rectIn(tr0, labelEl);
+      const vMid = (trRect.y + trRect.h / 2) / Math.max(1, labelEl.offsetHeight);
+      const uMid = 0.5;
+      const testAngle = 1.2;
+      const geom = discGeometry();
+      const polarPt = labelUVToCanvas(uMid, vMid, testAngle, geom);
+      const domBox = tr0.getBoundingClientRect();
+      const domCx = (domBox.left + domBox.width / 2 - cr.left) / sx;
+      const domCy = (domBox.top + domBox.height / 2 - cr.top) / sy;
+      const linearMissPx = Math.hypot(polarPt.x - domCx, polarPt.y - domCy);
+      const routed = routePolarTap(polarPt.x, polarPt.y, { angle: testAngle, geom, activate: false });
+      const uvErr = routed ? Math.hypot(routed.uv.u - uMid, routed.uv.v - vMid) : 1;
+
+      scrollTo(savedX, savedY);
+      const restored = Math.abs(scrollY - savedY) < 1;
+
+      const deckOk = [pPlay, pScrub, pTitle].every((p) => p.hit && Math.abs(p.dy) <= 1);
+      const polarOk = linearMissPx > 35 && routed?.trackIndex === 0 && uvErr < 1e-4;
+      return need(deckOk && polarOk && restored,
+        `Play hit=${pPlay.hit} dy=${pPlay.dy.toFixed(2)}px, range hit=${pScrub.hit} dy=${pScrub.dy.toFixed(2)}px, title hit=${pTitle.hit} dy=${pTitle.dy.toFixed(2)}px; Track 01 at 1.2 rad: linear DOM misses polar arc by ${linearMissPx.toFixed(1)}px, inverse-polar router hit track ${routed?.trackIndex + 1} (UV err ${uvErr.toFixed(5)}).`);
+    },
+  },
+  {
+    name: 'Reduced motion draws identical pixels across repeated frames',
+    expect: 'pass',
+    why: 'With uClock=0, uOmega=0 and uAccel=0, renders the fixture twice and checks that zero bytes differ.',
+    run: async () => {
+      const fx = await createDiscFixture(220, 220,
+        '<div style="width:100%;height:100%;background:#1b2538;color:#fff;font:700 16px system-ui;padding:12px;">Neon Refraction EP</div>');
+      try {
+        drawDiscFixture(fx, { angle: 0.6, omega: 0, accel: 0, tiltX: 0, tiltY: 0, clock: 0 });
+        const a = readFixturePixels(fx).buf.slice();
+        drawDiscFixture(fx, { angle: 0.6, omega: 0, accel: 0, tiltX: 0, tiltY: 0, clock: 0 });
+        const b = readFixturePixels(fx).buf;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+        return need(diff === 0 && a.length > 0,
+          `${diff} of ${a.length} bytes differ across two static frames at uClock=0, uOmega=0.`);
+      } finally {
+        await fx.done();
+      }
+    },
+  },
+  stillDrawn(() => [
+    {
+      name: 'CD scrubber canvas',
+      ink: async () => {
+        if (state.backend === 'plain') return null;
+        const mp = (canvas.width * canvas.height) / 1e6;
+        if (mp > 4) throw new Error(`canvas backing store ${mp.toFixed(2)} MP exceeds 4 MP limit`);
+        if (state.backend === 'webgl2') {
+          return stage && !stage.lost && state.hasPainted && state.uploads >= 2 ? 1 : 0;
+        }
+        const copy = document.createElement('canvas');
+        copy.width = Math.min(200, canvas.width || 1);
+        copy.height = Math.min(200, canvas.height || 1);
+        const cc = copy.getContext('2d', { willReadFrequently: true });
+        cc.drawImage(canvas, 0, 0, copy.width, copy.height);
+        const frac = inkFraction(cc);
+        copy.width = 0;
+        copy.height = 0;
+        return frac;
+      },
+      rescue: () => enterPlainFallback('Canvas drew blank after live checks.'),
+    },
+  ]),
+]);
+</script>
+</body>
+</html>
