@@ -1,0 +1,62 @@
+# Every input type in a canvas (`/input-types/`, `lib/canvas-input.js`)
+
+Measured in headless Chromium 157 (C157) on 2026-12-18, at 412 px wide and at device scale 2.625 with `--force-device-scale-factor`. The page's 14 live checks give the expected result there (12 pass, 2 documented failures). Nothing here has been run on a phone (A159 not verified).
+
+The question: can every value of `<input type>` get the extra UI that form libraries rebuild it for, while the native input stays the thing that is typed in, tapped, submitted, validated and read out?
+
+The page is a catalogue of the 22 types in the order of the HTML standard, plus five patterns libraries build on top of a type (one-time code, switch, segmented control and radio cards, star rating, two-thumb price range). Each entry lists where the type is used, the libraries that replace it, and a live `<canvas-input>`. The library names come from my own knowledge plus web searches on 2026-12-18 (React Aria's component list, input-otp, mailcheck, zxcvbn, Web Awesome); I didn't open each library's documentation to confirm every component name.
+
+## `<canvas-input>`
+
+A custom element with a shadow root that holds one drawable 2D canvas. Inside the canvas is a small layout (label row, field with parts before and after it, a row of parts under it, note and error line). The page's own input, label and note are light-DOM children slotted into that layout. One `drawElementImage()` call per paint draws the whole layout; the canvas draws the field's box, focus glow and state mark round it, and a "kind" adds its own drawing under or over the layout. Kinds are picked from the input's type, or from `kind="otp | segmented | cards | stars | range-pair"`. 30 kinds in four files: `canvas-input-kinds.js` (text, OTP, search, email, url, tel, password, number), `-choice.js` (checkbox, switch, segmented, cards, stars, range, range pair, colour, file), `-time.js` (date, time, datetime-local, month, week), `-action.js` (submit, reset, button, image).
+
+| Experiment | Result | Why |
+|---|---|---|
+| Every one of the 22 types has a live example on the page | 22 of 22, counted by the page | |
+| A light-DOM input slotted into a drawable canvas in the wrapper's shadow root, empty then with "Hello there" | 0 dark pixels in the field, then 230 | The text is in the picture. Read from a `drawImage()` copy. |
+| `FormData` and `form.elements` of a form whose fields are in wrappers | `city=Oban, quiet=on`; `form.elements.length` 2 | The inputs are still the form's own. No hidden input is copied. |
+| `elementFromPoint()` at the middle of a drawn text field, and of a one-time code input at opacity 0 | the input in both cases | Every kind that draws a control whole (checkbox, switch, radios, range, file, one-time code) leaves the input at opacity 0 over its drawing, so the tap, drag, drop and focus are the browser's. |
+| A click on the submit button of a form with an empty required field | not sent; error line "Please fill out this field."; `aria-invalid`; the field focused; `aria-describedby` names the error line | The wrapper cancels `invalid`, so the browser's bubble doesn't show. |
+| An async `validate()` that takes 200 ms | while it runs: `validationMessage` "Checking…", `checkValidity()` false; after: true | The pending check is a custom validity error, so the form can't be sent with an unchecked value. |
+| `--ci-surface: rgb(0, 200, 0)` on the wrapper, then `rgb(0, 0, 220)` and `CanvasInput.restyle()` | the field's fill read 0,200,0 then 0,0,220 | Colours, radius and font are custom properties read from the computed style, so the page's stylesheet brands the canvas. The page switches three brands this way. |
+| `drawElementImage()` on an `<input type="hidden">` that is a child of a drawable canvas | throws: "Descendants passed to DrawElementImage must have the 'drawable' attribute"; with `drawable`: "No cached paint record for element" | Expected fail. It has no box. |
+| A text file given to `<input type="file" accept="image/*">` through `DataTransfer`, as a drop does | the plain input is valid; in a wrapper it is invalid with "notes.txt is not one of: image/*." | Expected fail. The browser only uses `accept` to filter its chooser. The file kind checks `accept` and `data-max-size` itself. |
+| Two range inputs with `pointer-events: none` and thumbs with `pointer-events: auto`, at opacity 0 in the canvas | at 20: the low input; at 80: the high input; at 50: the wrapper | Each thumb is its own input, with its own focus and arrow keys, over one drawn track. |
+| A one-time code typed as "12a34" then "56" | "1234", then `complete` fired with 123456 | |
+| A field changed and blurred, then `form.reset()` | dirty and touched before; neither after, value "start" | The wrapper listens for `reset` on the form. |
+| A click at 30, 20 on an `<input type="image">`, read with `new FormData(form, e.submitter)` | `t.x, t.y` = 30, 20 | |
+| A `contextlost` event on the wrapper's canvas | plain HTML, the input 21 px tall and hit at its own point, canvas 0 by 0 | The layout is moved out of the canvas: a canvas that isn't drawn doesn't show its children. |
+| `npm run check:jank -- /input-types/` | holds still; 0 GL contexts; 18.7 MB of canvas memory estimated with the checks run; long tasks 1.2 s in total on load | One 2D context per wrapper. A wrapper more than a screen away sets its canvas to 0 by 0. |
+| `node tools/draw-size/audit.mjs /input-types/` | 0 calls with no size | |
+
+Also seen while building (C157, not in a live check):
+
+- `type="email" multiple` removes the spaces after the commas from the value the page wrote ("grace@example.com, alan@example, " reads back as "grace@example.com,alan@example,").
+- `alan@example` is a valid email address to the browser. The chips take each address's validity from a scratch email input so they follow that rule.
+- `checkValidity()` fires `invalid` too, the same event a submit fires. A wrapper only shows errors and takes focus for an `invalid` within a second of a press on a submit button or Enter in a field. A page that calls `reportValidity()` gets the quiet path.
+- Cancelling every `invalid` event also stops the browser focusing the first invalid control. The wrapper focuses it.
+- An async check of the same value is not run twice: blurring a field after typing would otherwise start a second check and leave it pending when the submit button is pressed.
+
+## Things that bit
+
+- The first version left "Checking…" as the custom error after an async check passed, so a valid form couldn't be sent. The custom error is now cleared whenever there is no message.
+- A shared rule that tinted a pressed button covered the colour dots drawn under the swatch buttons. The swatches opt out of it.
+- The first plain HTML fallback hid every field: the layout was still inside a canvas with `display: none`.
+- The range's value bubble rose into the label row. The range's box is now 64 px tall with the track drawn near its bottom; the input is at opacity 0, so its own track position doesn't matter.
+
+## Not verified
+
+- Chrome 159 on Android: all of it. In particular touch drags of the drawn range and the two-thumb range, the stars and cards by touch, and the size of tap targets.
+- The SMS code suggestion filling the one-time code input, password managers filling the drawn password field, and autofill of the name, email and phone fields.
+- A real file drop onto the drawn zone (the check gives the files through `DataTransfer`), and the camera with `capture`.
+- Where the system date, time, month, week and colour pickers open for a field drawn in a canvas.
+- A screen reader: the error line is a light-DOM element named by `aria-describedby`, and the shadow root's buttons are in the accessibility tree, but nothing was read out.
+- Caps Lock detection on a phone keyboard.
+
+## For the index
+
+- Forms: a light-DOM `<input>` slotted into a drawable canvas in a custom element's shadow root keeps its form, `FormData`, constraint validation and hit testing. C157, `/input-types/`.
+- Forms: cancelling `invalid` stops the browser's bubble and its focus on the first invalid control; `checkValidity()` fires the same event as a submit.
+- Forms: `accept` is not checked for files set through `DataTransfer`; validity stays true.
+- Forms: two `type="range"` inputs with `pointer-events: none` and thumb `pointer-events: auto` are hit tested by thumb when drawn at opacity 0 in a canvas.
+- Drawing: `drawElementImage()` on a hidden input throws "No cached paint record"; without `drawable` it throws that descendants must have the attribute.
