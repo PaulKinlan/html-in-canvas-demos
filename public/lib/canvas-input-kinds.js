@@ -7,7 +7,7 @@
 //   draws   true when the kind draws the control whole: the light-DOM input gets opacity 0 and stays
 //           the thing that is tapped, dragged, focused and read out
 //
-// The kinds for text, search, email, url, tel, password, number and the one-time code are in this file.
+// The kinds for text, masks, tags, search, email, url, tel, password, number and the one-time code are in this file.
 // The others are in canvas-input-kinds-choice.js, canvas-input-kinds-time.js and canvas-input-kinds-action.js.
 
 import { mix, alpha, text, pill, textWidth, clamp, Spring } from './canvas-input-draw.js';
@@ -21,6 +21,7 @@ export function kindFor(el) {
   if (el.localName === 'button') return el.type;   // submit, reset or button
   const type = (el.getAttribute('type') || 'text').toLowerCase();
   if (type === 'text' && el.autocomplete === 'one-time-code') return 'otp';
+  if (type === 'text' && el.dataset.mask) return 'mask';
   if (type === 'checkbox' && el.getAttribute('role') === 'switch') return 'switch';
   if (type === 'datetime-local') return 'datetime';
   return type;
@@ -107,7 +108,8 @@ const otp = {
       ctx.lineWidth = active ? 2 : 1;
       ctx.strokeStyle = g.bad > 0.5 ? brand.danger : active ? brand.accent : i < v.length ? mix(brand.line, brand.accent, 0.5) : brand.line;
       ctx.stroke();
-      if (v[i]) text(ctx, v[i], 0, 1, { size: size * 0.5, weight: 650, color: brand.ink, align: 'center', font: brand.font });
+      if (v[i] && api.input.type === 'password') { ctx.fillStyle = brand.ink; ctx.beginPath(); ctx.arc(0, 0, size * 0.11, 0, Math.PI * 2); ctx.fill(); }   // a PIN shows dots
+      else if (v[i]) text(ctx, v[i], 0, 1, { size: size * 0.5, weight: 650, color: brand.ink, align: 'center', font: brand.font });
       else if (active && Math.floor(g.t * 2) % 2 === 0) { ctx.fillStyle = brand.accent; ctx.fillRect(-1, -size * 0.25, 2, size * 0.5); }
       ctx.restore();
     }
@@ -385,6 +387,9 @@ const password = {
       input.focus({ preventScroll: true });
       api.request();
     });
+    api.state.rules = [];
+    api.state.fill = new Spring(0, 0.2);
+    if (input.dataset.rules === 'off') return;      // a sign-in field: reveal button only
     api.state.meter = make('div', { style: 'width:100%;height:8px', 'aria-hidden': 'true' }, parts.below);
     const min = Number(input.minLength) > 0 ? input.minLength : 12;
     const rules = [
@@ -409,11 +414,10 @@ const password = {
     const keys = (e) => { if (e.getModifierState) { caps.hidden = !e.getModifierState('CapsLock'); } };
     api.on(input, 'keydown', keys); api.on(input, 'keyup', keys);
     api.on(input, 'input', sync); sync();
-    api.state.fill = new Spring(0, 0.2);
   },
   over(api, g) {
     const { ctx, brand } = g;
-    const m = g.rect(api.state.meter);
+    const m = api.state.meter ? g.rect(api.state.meter) : null;
     const s = api.state.s;
     if (m && m.w) {
       const colours = [brand.danger, brand.danger, brand.warn, mix(brand.warn, brand.ok, 0.6), brand.ok];
@@ -522,7 +526,98 @@ const number = {
 };
 // #endregion number
 
+// #region mask
+// A fixed pattern: data-mask="#### #### #### ####" (# a digit, A a letter, * either; anything else is
+// put in for you). The characters still to come are drawn faintly after the text. With
+// autocomplete="cc-number" the card scheme is guessed from the first digits and drawn as a badge.
+const SLOT = { '#': /\d/, A: /[a-z]/i, '*': /[a-z0-9]/i };
+export function applyMask(raw, mask) {
+  const chars = [...raw].filter((c) => /[a-z0-9]/i.test(c));
+  let out = '', i = 0;
+  for (const m of mask) {
+    if (i >= chars.length) break;
+    if (SLOT[m]) { while (i < chars.length && !SLOT[m].test(chars[i])) i++; if (i < chars.length) out += chars[i++]; }
+    else out += m;
+  }
+  return out;
+}
+const SCHEMES = [[/^4/, 'VISA', '#1a1f71'], [/^(5[1-5]|2[2-7])/, 'MASTERCARD', '#eb001b'], [/^3[47]/, 'AMEX', '#2e77bb'], [/^6/, 'DISCOVER', '#e55c20']];
+const mask = {
+  build(api) {
+    const { input } = api;
+    const pattern = input.dataset.mask || '';
+    const upper = input.dataset.case === 'upper';
+    const apply = () => {
+      const atEnd = input.selectionStart === input.value.length;
+      let v = applyMask(input.value, pattern);
+      if (upper) v = v.toUpperCase();
+      if (v !== input.value) { input.value = v; if (atEnd) input.setSelectionRange(v.length, v.length); }
+      api.setMessage(v && v.length < pattern.length ? `Enter all ${[...pattern].filter((c) => SLOT[c]).length} characters.` : '');
+      api.request();
+    };
+    api.on(input, 'input', apply); apply();
+  },
+  over(api, g) {
+    const { ctx, brand } = g;
+    const input = api.input, r = g.rect(input), cs = getComputedStyle(input);
+    const pattern = input.dataset.mask || '';
+    if (input.value && g.focus > 0.5 && input.value.length < pattern.length) {
+      const rest = pattern.slice(input.value.length).replace(/[#A*]/g, (c) => (c === '#' ? '0' : c === 'A' ? 'A' : '•'));
+      ctx.save(); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; ctx.fillStyle = alpha(brand.ink, 0.25); ctx.textBaseline = 'middle';
+      ctx.fillText(rest, r.x + parseFloat(cs.paddingLeft) + textWidth(input, input.value) + 1, r.y + r.h / 2 + 1); ctx.restore();
+    }
+    if (input.autocomplete === 'cc-number') {
+      const digits = input.value.replace(/\D/g, '');
+      const scheme = SCHEMES.find(([re]) => re.test(digits));
+      const b = { x: r.x + r.w - 92, y: r.y + r.h / 2 - 11, w: 82, h: 22 };
+      ctx.fillStyle = scheme ? scheme[2] : alpha(brand.ink, 0.12); pill(ctx, b, 5); ctx.fill();
+      text(ctx, scheme ? scheme[1] : 'CARD', b.x + b.w / 2, b.y + 11.5, { size: 10, weight: 700, color: scheme ? '#fff' : alpha(brand.ink, 0.6), align: 'center', font: brand.font });
+    }
+  },
+};
+// #endregion mask
+
+// #region tags
+// A comma list in one text input. Each entry before the last comma becomes a chip (a real button that
+// removes it), Enter ends the entry being typed, and data-max limits the count. The input's value is
+// still the whole list, so the form sends it as it is.
+const tags = {
+  build(api) {
+    const { input, parts, make } = api;
+    const chips = make('div', { class: 'chips', role: 'list', style: 'display:flex;flex-wrap:wrap;gap:6px', hidden: true }, parts.below);
+    api.state.chips = chips;
+    const max = Number(input.dataset.max || 0);
+    const sync = () => {
+      const all = input.value.split(',');
+      const last = all[all.length - 1].trim();
+      const done = all.slice(0, -1).map((t) => t.trim()).filter(Boolean);
+      chips.hidden = !done.length;
+      chips.replaceChildren(...done.map((tag, i) => {
+        const b = make('button', { role: 'listitem', 'data-ok': '1', 'aria-label': `Remove ${tag}`, text: `${tag}  ×` });
+        b.onclick = () => { const rest = done.filter((_, k) => k !== i); api.setValue(input, rest.join(', ') + (rest.length ? ', ' : '') + last); input.focus(); };
+        return b;
+      }));
+      const n = done.length + (last ? 1 : 0);
+      parts.aux.textContent = max ? `${n} / ${max}` : n ? `${n}` : '';
+      api.setMessage(max && n > max ? `No more than ${max}.` : '');
+    };
+    api.on(input, 'keydown', (e) => {
+      if (e.key === 'Enter' && input.value.trim() && !input.value.trim().endsWith(',')) { e.preventDefault(); api.setValue(input, input.value.trim() + ', '); }
+    });
+    api.on(input, 'input', sync); sync();
+  },
+  under(api, g) {
+    const { ctx, brand } = g;
+    for (const b of api.state.chips.children) {
+      const r = g.rect(b); if (!r) continue;
+      ctx.fillStyle = alpha(brand.accent, 0.14); pill(ctx, { x: r.x - 2, y: r.y - 2, w: r.w + 4, h: r.h + 4 }); ctx.fill();
+    }
+  },
+};
+// #endregion tags
+
 export const kinds = {
+  mask, tags,
   text: text_, otp, search, email, url, tel, password, number,
   textarea: text_,
   hidden: { frame: false },

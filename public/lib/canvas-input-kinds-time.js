@@ -10,6 +10,11 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const parseDate = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const rel = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+// How far a date is from today, in the largest unit that fits.
+const away = (d) => {
+  const days = Math.round((d - today()) / DAY), a = Math.abs(days);
+  return a < 45 ? rel.format(days, 'day') : a < 730 ? rel.format(Math.round(days / 30.44), 'month') : rel.format(Math.round(days / 365.25), 'year');
+};
 const quick = (api, items) => {
   const row = api.make('div', { role: 'group', 'aria-label': 'Quick choices', style: 'display:flex;flex-wrap:wrap;gap:6px' }, api.parts.below);
   for (const [label, value] of items) api.make('button', { text: label, onclick: () => { api.setValue(api.input, value()); } }, row);
@@ -25,7 +30,7 @@ const date = {
   build(api) {
     const { input } = api;
     api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
-    quick(api, [
+    if (input.dataset.quick !== 'off') quick(api, [
       ['Today', () => iso(today())],
       ['Tomorrow', () => iso(new Date(+today() + DAY))],
       ['Saturday', () => { const d = today(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); return iso(d); }],
@@ -33,7 +38,7 @@ const date = {
     ]);
     const sync = () => {
       const d = parseDate(input.value);
-      api.parts.aux.textContent = d ? `${d.toLocaleDateString(undefined, { weekday: 'long' })}, ${rel.format(Math.round((d - today()) / DAY), 'day')}` : '';
+      api.parts.aux.textContent = d ? `${d.toLocaleDateString(undefined, { weekday: 'long' })}, ${away(d)}` : '';
       api.state.slide = (api.state.slide ?? new Spring(0, 0.2));
       api.request();
     };

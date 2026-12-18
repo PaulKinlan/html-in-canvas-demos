@@ -255,4 +255,18 @@ runTests(document.getElementById('tests'), [
       return `plain; the input is ${Math.round(b.height)} px tall and is hit at its own point; canvas ${el.canvas.width} by ${el.canvas.height}`;
     },
   },
+  {
+    name: 'A mask groups a card number and a comma list becomes chips',
+    expect: 'pass',
+    why: 'data-mask="#### #### #### ####" with "4242x4242" typed, and kind="tags" with "a, b, c".',
+    run: async () => {
+      const el = await mount('<canvas-input><input data-mask="#### #### #### ####" autocomplete="cc-number"></canvas-input>');
+      el.input.value = '4242x4242'; el.input.dispatchEvent(new Event('input', { bubbles: true }));
+      const card = [el.input.value, el.input.validationMessage];
+      const t = await mount('<canvas-input kind="tags"><input value="a, b, c"></canvas-input>');
+      const chips = t.shadowRoot.querySelectorAll('.chips button').length;
+      if (card[0] !== '4242 4242' || !card[1] || chips !== 2) throw new Error(`${card}, ${chips} chips`);
+      return `"4242x4242" became "${card[0]}", invalid with "${card[1]}"; "a, b, c" gave ${chips} chips and c still being typed`;
+    },
+  },
 ]);

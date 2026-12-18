@@ -136,6 +136,25 @@ class Spring {
   }
 }
 
+// #region queue
+// A page can hold dozens of wrappers. Each is set up in turn, a few milliseconds' worth per frame, so a
+// long form does not block the page while it loads. The ones nearest the top come first.
+const pending = new Set();
+let pump = 0;
+function later(el) {
+  pending.add(el);
+  pump ||= requestAnimationFrame(function run() {
+    pump = 0;
+    const t0 = performance.now();
+    for (const next of pending) {
+      pending.delete(next);
+      if (next.isConnected) next._setup();
+      if (performance.now() - t0 > 6) break;
+    }
+    if (pending.size) pump = requestAnimationFrame(run);
+  });
+}
+// #endregion queue
 const live = new Set();
 const focusing = new WeakSet();
 const attempts = new WeakMap();  // form -> time of the last press of a submit button or Enter in a field   // forms whose first invalid control was focused in this task
@@ -199,7 +218,7 @@ export class CanvasInput extends HTMLElement {
     }
     live.add(this);
     if (this.plain) this.toggleAttribute('plain', true);
-    if (!this.#kind) queueMicrotask(() => this.#setup());
+    if (!this.#kind) later(this);
     nearby?.observe(this);
   }
   disconnectedCallback() {
@@ -211,6 +230,7 @@ export class CanvasInput extends HTMLElement {
   #checked = null;
 
   // #region setup
+  _setup() { this.#setup(); }
   #setup() {
     const input = this.input;
     if (!input || this.#kind || !this.isConnected) return;

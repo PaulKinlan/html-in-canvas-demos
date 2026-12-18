@@ -197,6 +197,7 @@ canvas-input[kind-now=stars] .options > label > span { position: absolute; width
 const fmt = (el, v) => {
   const spec = el.dataset.format || el.closest('canvas-input')?.dataset.format;
   if (!spec) return String(v) + (el.dataset.unit || '');
+  if (spec === 'time') return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;   // minutes since midnight
   const [style, arg] = spec.split(':');
   try { return new Intl.NumberFormat(undefined, style === 'currency' ? { style, currency: arg, maximumFractionDigits: 0 } : style === 'unit' ? { style, unit: arg } : {}).format(v); } catch { return String(v); }
 };
@@ -263,7 +264,9 @@ const rangePair = {
 canvas-input[kind-now=range-pair] > input[type=range]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; appearance: none; width: 28px; height: 28px; border-radius: 50%; cursor: grab; }
 canvas-input[kind-now=range-pair] > input[type=range]::-moz-range-thumb { pointer-events: auto; width: 28px; height: 28px; }`,
   build(api) {
-    api.parts.field.style.height = '110px';
+    api.state.bars = (api.host.dataset.histogram || '').split(',').map(Number).filter((n) => !Number.isNaN(n));
+    if (api.host.dataset.histogram == null || !api.state.bars.length) api.state.bars = null;
+    api.parts.field.style.height = api.state.bars ? '110px' : '48px';
     const [lo, hi] = api.inputs;
     const sync = (e) => {
       if (Number(lo.value) > Number(hi.value)) { if (e?.target === lo) lo.value = hi.value; else hi.value = lo.value; }
@@ -273,11 +276,9 @@ canvas-input[kind-now=range-pair] > input[type=range]::-moz-range-thumb { pointe
         const n = bars.length, min = Number(lo.min || 0), max = Number(lo.max || 100);
         let count = 0;
         bars.forEach((c, i) => { const a = min + (i / n) * (max - min); if (a >= Number(lo.value) && a < Number(hi.value)) count += c; });
-        api.parts.aux.textContent += `, ${count} results`;
+        api.parts.aux.textContent += `, ${count} ${api.host.dataset.noun || 'results'}`;
       }
     };
-    api.state.bars = (api.host.dataset.histogram || '').split(',').map(Number).filter((n) => !Number.isNaN(n));
-    if (!api.state.bars.length) api.state.bars = null;
     api.on(api.host, 'input', sync); sync();
   },
   under(api, g) {

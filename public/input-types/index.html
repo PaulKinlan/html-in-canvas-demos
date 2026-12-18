@@ -131,6 +131,11 @@
   fieldset.plainset legend { font-weight: 600; padding: 0 0 4px; }
   .indent { padding-left: 30px; }
   output.line { display: block; font-size: 13px; color: var(--muted); min-height: 1.4em; overflow-wrap: anywhere; }
+  .type h4.more-h { margin: 14px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .type details.show-code { margin: 4px 0 12px; }
+  #filterList { margin: 0 0 8px; padding-left: 20px; font-size: 15px; }
+  #filterList li[hidden] { display: none; }
+  pre.use { white-space: pre; overflow-x: auto; font-size: 13px; }
   .booking { display: grid; gap: 16px; }
   .booking canvas-input { max-width: 520px; }
 </style>
@@ -140,7 +145,7 @@
 <main>
   <div id="support"></div>
   <h1>Every input type, drawn in a canvas</h1>
-  <p class="lede">There are 22 values of <code>type</code> on <code>&lt;input&gt;</code>. Most React form libraries replace a good number of them with their own components, to add a strength meter, a phone number mask, a drop zone or a price histogram. I wanted to know if each one could get that kind of extra UI while the native input stays the thing you type in, tap, submit and validate. So I wrote <code>&lt;canvas-input&gt;</code>, a web component that draws the native input in a canvas and adds what each type is missing, and used it for every type below. Use them; they're all live.</p>
+  <p class="lede">There are 22 values of <code>type</code> on <code>&lt;input&gt;</code>. Most React form libraries replace a good number of them with their own components, to add a strength meter, a phone number mask, a drop zone or a price histogram. I wanted to know if each one could get that kind of extra UI while the native input stays the thing you type in, tap, submit and validate. So I wrote <code>&lt;canvas-input&gt;</code>, a web component that draws the native input in a canvas and adds what each type is missing, and used it for every type below. Each type has one main example and a few other uses, and the code for each is under it. Use them; they're all live.</p>
 
   <!-- #region controls-html -->
   <div class="controls">
@@ -183,21 +188,55 @@
       <tr><td><a href="#t-reset"><code>reset</code></a></td><td>Puts every field back at once, with no undo</td><td>Usually removed, or a confirm dialog</td><td>Hold to clear, or press twice from the keyboard</td></tr>
       <tr><td><a href="#t-button"><code>button</code></a></td><td>A button that does nothing by itself</td><td>Buttons with ripples and variants</td><td>A ripple from the point you pressed</td></tr>
       <tr><td><a href="#t-otp">one-time code</a></td><td><code>text</code> with <code>autocomplete="one-time-code"</code></td><td>input-otp, pin inputs</td><td>One input drawn as six cells</td></tr>
+      <tr><td><a href="#t-text">mask, tags</a></td><td><code>text</code> with <code>inputmode</code> and <code>pattern</code></td><td>imask, react-number-format, tag inputs</td><td>The characters still to come, a card scheme badge, chips</td></tr>
       <tr><td><a href="#t-switch">switch</a></td><td><code>checkbox</code> with <code>role="switch"</code> (or <code>switch</code> in Safari)</td><td>Switch components</td><td>Track and thumb</td></tr>
       <tr><td><a href="#t-price">price range</a></td><td>Two <code>range</code> inputs</td><td>Two-thumb sliders with a histogram</td><td>One track, a histogram that lights in range</td></tr>
     </tbody>
   </table></div>
 
-  <!-- #region example-html -->
-  <!-- The markup for one field. The input, its label and its note stay in the page's DOM. -->
-  <!--
-  <canvas-input>
-    <label slot="label" for="mail">Email</label>
-    <input id="mail" type="email" name="mail" required autocomplete="email">
-    <span slot="note">For the receipt.</span>
-  </canvas-input>
-  -->
-  <!-- #endregion example-html -->
+  <h2 id="use">Use it on your own page</h2>
+  <p>The component is six module files with no dependencies, and <code>/lib/</code> on this site is served with <code>Access-Control-Allow-Origin: *</code>, so one script tag is enough to try it. For anything you ship, copy the files (<code>canvas-input.js</code>, <code>canvas-input-draw.js</code> and the four <code>canvas-input-kinds*.js</code>) into your own project. It needs the HTML-in-canvas API (Chrome 157 or later); without it every field is shown as plain HTML and still works.</p>
+  <pre class="use"><code>&lt;script type=&quot;module&quot; src=&quot;https://html-in-canvas.page/lib/canvas-input.js&quot;&gt;&lt;/script&gt;
+
+&lt;style&gt;
+  /* Optional. The canvas reads these from your page. */
+  form {
+    --ci-accent: #7c3aed;
+    --ci-surface: #ffffff;
+    --ci-radius: 14;
+    --ci-font: Georgia, serif;
+  }
+&lt;/style&gt;
+
+&lt;form&gt;
+  &lt;canvas-input&gt;
+    &lt;label slot=&quot;label&quot; for=&quot;mail&quot;&gt;Email&lt;/label&gt;
+    &lt;input id=&quot;mail&quot; type=&quot;email&quot; name=&quot;mail&quot; required&gt;
+    &lt;span slot=&quot;note&quot;&gt;For the receipt.&lt;/span&gt;
+  &lt;/canvas-input&gt;
+
+  &lt;canvas-input kind=&quot;otp&quot;&gt;
+    &lt;label slot=&quot;label&quot; for=&quot;code&quot;&gt;Code&lt;/label&gt;
+    &lt;input id=&quot;code&quot; name=&quot;code&quot; maxlength=&quot;6&quot; autocomplete=&quot;one-time-code&quot;&gt;
+  &lt;/canvas-input&gt;
+
+  &lt;canvas-input id=&quot;promo&quot;&gt;
+    &lt;label slot=&quot;label&quot; for=&quot;pc&quot;&gt;Promo code&lt;/label&gt;
+    &lt;input id=&quot;pc&quot; name=&quot;promo&quot;&gt;
+  &lt;/canvas-input&gt;
+
+  &lt;canvas-input&gt;&lt;button type=&quot;submit&quot;&gt;Send&lt;/button&gt;&lt;/canvas-input&gt;
+&lt;/form&gt;
+
+&lt;script type=&quot;module&quot;&gt;
+  // A check of your own. Return &#x27;&#x27; when the value is fine, or a promise of that.
+  document.getElementById(&#x27;promo&#x27;).validate = async (value) =&gt;
+    !value || (await fetch(`/api/promo?code=${value}`)).ok ? &#x27;&#x27; : &#x27;We don\&#x27;t know that code.&#x27;;
+
+  // What a field is doing: dirty, touched, submitted, pending, valid, message.
+  document.addEventListener(&#x27;canvas-input-state&#x27;, (e) =&gt; console.log(e.target, e.detail));
+&lt;/script&gt;</code></pre>
+  <p>Every example below has a "Show the code" listing with its markup and the part of the library that draws it. The attributes are the input's own (<code>min</code>, <code>max</code>, <code>step</code>, <code>maxlength</code>, <code>accept</code>, <code>multiple</code>, <code>list</code>, <code>required</code>) plus a few <code>data-</code> ones for things HTML has no attribute for: <code>data-format</code>, <code>data-mask</code>, <code>data-country</code>, <code>data-swatches</code>, <code>data-zone</code>, <code>data-max-size</code>, <code>data-histogram</code>.</p>
 
   <div id="brandRoot" class="brand-site">
   <h2 id="text-fields">Text fields</h2>
@@ -206,12 +245,46 @@
     <section class="type" id="t-text">
       <h3><code>type="text"</code> <small>the default</small></h3>
       <div class="demo">
+        <!-- #region t-text-html -->
         <canvas-input>
           <label slot="label" for="ti-name">Name on the booking</label>
           <input id="ti-name" name="name" autocomplete="name" maxlength="40" required placeholder="Ada Lovelace">
           <span slot="note">As it is on your passport.</span>
         </canvas-input>
+        <!-- #endregion t-text-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-text-more -->
+        <canvas-input>
+          <label slot="label" for="mx-card">Card number</label>
+          <input id="mx-card" name="card" inputmode="numeric" autocomplete="cc-number" data-mask="#### #### #### ####">
+          <span slot="note">Try 4242 or 5555. The spaces are put in for you.</span>
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-ref">Booking reference</label>
+          <input id="mx-ref" name="ref" data-mask="AAA-####" data-case="upper" autocapitalize="characters">
+          <span slot="note">Three letters, then four digits.</span>
+        </canvas-input>
+        <canvas-input id="userCheck">
+          <label slot="label" for="mx-user">Username</label>
+          <input id="mx-user" name="user" autocomplete="username" minlength="3" autocapitalize="none" spellcheck="false">
+          <span slot="note">Checked against a pretend server. ada and grace are taken.</span>
+        </canvas-input>
+        <canvas-input kind="tags">
+          <label slot="label" for="mx-tags">Dietary needs</label>
+          <input id="mx-tags" name="diet" value="vegetarian, no nuts, " enterkeyhint="enter" data-max="5">
+          <span slot="note">Press Enter or type a comma after each one.</span>
+        </canvas-input>
+        <!-- #endregion t-text-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-text-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-text-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#text"><b>Count bar and clear button.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#mask"><b>A mask, and the card scheme badge.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#tags"><b>Tags as chips.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Names, titles, company names, job titles</li>
@@ -233,12 +306,33 @@
     <section class="type" id="t-otp">
       <h3>One-time code <small><code>type="text"</code> with <code>autocomplete="one-time-code"</code></small></h3>
       <div class="demo">
+        <!-- #region t-otp-html -->
         <canvas-input kind="otp">
           <label slot="label" for="ti-otp">Code from the text message</label>
           <input id="ti-otp" name="code" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required>
           <span slot="note">Six digits. Try typing or pasting 123456.</span>
         </canvas-input>
+        <!-- #endregion t-otp-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-otp-more -->
+        <canvas-input kind="otp">
+          <label slot="label" for="mx-pin">Card PIN</label>
+          <input id="mx-pin" type="password" name="pin" inputmode="numeric" maxlength="4" pattern="\d{4}" autocomplete="off">
+          <span slot="note">A password input drawn as four cells of dots.</span>
+        </canvas-input>
+        <canvas-input kind="otp">
+          <label slot="label" for="mx-pair">Code on the TV screen</label>
+          <input id="mx-pair" name="pair" autocomplete="one-time-code" maxlength="8">
+        </canvas-input>
+        <!-- #endregion t-otp-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-otp-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-otp-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#otp"><b>One input drawn as cells.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Two-step sign in by SMS or an authenticator app</li>
@@ -256,11 +350,29 @@
     <section class="type" id="t-search">
       <h3><code>type="search"</code></h3>
       <div class="demo">
+        <!-- #region t-search-html -->
         <canvas-input>
           <label slot="label" for="ti-search">Search the hotels</label>
           <input id="ti-search" type="search" name="q" placeholder="Town, hotel or postcode" data-shortcut="/" data-recent="Edinburgh,Lake District,Cardiff">
         </canvas-input>
+        <!-- #endregion t-search-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-search-more -->
+        <canvas-input id="filterBox">
+          <label slot="label" for="mx-filter">Filter the list</label>
+          <input id="mx-filter" type="search" name="filter" placeholder="Type to filter" autocomplete="off">
+        </canvas-input>
+        <ul id="filterList"><li>Harbour View, Oban</li><li>The Old Mill, Kendal</li><li>Castle Rooms, Cardiff</li><li>Station Hotel, Inverness</li><li>The Lighthouse, Whitby</li><li>Garden House, Bath</li></ul>
+        <!-- #endregion t-search-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-search-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-search-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#search"><b>The glass, the key hint and recent searches.</b></li>
+        <li data-code="#filter"><b>This page filters its list and writes the count.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Site search in a header</li>
@@ -280,6 +392,7 @@
     <section class="type" id="t-email">
       <h3><code>type="email"</code></h3>
       <div class="demo">
+        <!-- #region t-email-html -->
         <canvas-input>
           <label slot="label" for="ti-email">Email</label>
           <input id="ti-email" type="email" name="email" autocomplete="email" required placeholder="you@example.com" value="ada@gmial.com">
@@ -289,7 +402,23 @@
           <label slot="label" for="ti-emails">Send the receipt to (comma between addresses)</label>
           <input id="ti-emails" type="email" name="cc" multiple value="grace@example.com, alan@example, ">
         </canvas-input>
+        <!-- #endregion t-email-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-email-more -->
+        <canvas-input>
+          <label slot="label" for="mx-news">Offers by email</label>
+          <input id="mx-news" type="email" name="news" autocomplete="email" required placeholder="you@example.com">
+          <span slot="note">A newsletter sign-up: one required field.</span>
+        </canvas-input>
+        <!-- #endregion t-email-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-email-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-email-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#email"><b>The suggestion and the chips.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Sign up and sign in</li>
@@ -309,11 +438,28 @@
     <section class="type" id="t-url">
       <h3><code>type="url"</code></h3>
       <div class="demo">
+        <!-- #region t-url-html -->
         <canvas-input>
           <label slot="label" for="ti-url">Your website</label>
           <input id="ti-url" type="url" name="site" data-web placeholder="https://" value="http://example.com:8080/rooms/garden?nights=3&amp;guests=2#photos">
         </canvas-input>
+        <!-- #endregion t-url-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-url-more -->
+        <canvas-input>
+          <label slot="label" for="mx-hook">Webhook address</label>
+          <input id="mx-hook" type="url" name="hook" data-web required value="https://example.com/hooks/booking">
+          <span slot="note">A developer setting. It has to be http or https.</span>
+        </canvas-input>
+        <!-- #endregion t-url-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-url-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-url-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#url"><b>The padlock and the parts.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Profile and company websites</li>
@@ -331,12 +477,29 @@
     <section class="type" id="t-tel">
       <h3><code>type="tel"</code></h3>
       <div class="demo">
+        <!-- #region t-tel-html -->
         <canvas-input>
           <label slot="label" for="ti-tel">Mobile number</label>
           <input id="ti-tel" type="tel" name="tel" autocomplete="tel-national" data-country="GB">
           <span slot="note">For a text on the day you arrive.</span>
         </canvas-input>
+        <!-- #endregion t-tel-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-tel-more -->
+        <canvas-input>
+          <label slot="label" for="mx-tel2">Emergency contact</label>
+          <input id="mx-tel2" type="tel" name="contact" data-country="US">
+          <span slot="note">Change the country and the grouping changes with it.</span>
+        </canvas-input>
+        <!-- #endregion t-tel-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-tel-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-tel-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#tel"><b>Country, grouping and the digits to come.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Delivery and booking contact numbers</li>
@@ -354,11 +517,32 @@
     <section class="type" id="t-password">
       <h3><code>type="password"</code></h3>
       <div class="demo">
+        <!-- #region t-password-html -->
         <canvas-input>
           <label slot="label" for="ti-pass">New password</label>
           <input id="ti-pass" type="password" name="password" autocomplete="new-password" minlength="12" required>
         </canvas-input>
+        <!-- #endregion t-password-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-password-more -->
+        <canvas-input>
+          <label slot="label" for="mx-signin">Password</label>
+          <input id="mx-signin" type="password" name="current" autocomplete="current-password" required data-rules="off">
+          <span slot="note">A sign-in field: the reveal button only, no meter.</span>
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-wifi">Wi-Fi passphrase</label>
+          <input id="mx-wifi" type="password" name="wifi" minlength="8" data-min-score="2" autocomplete="off">
+        </canvas-input>
+        <!-- #endregion t-password-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-password-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-password-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#password"><b>Reveal, meter and rules.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Sign up, sign in and change password</li>
@@ -376,12 +560,36 @@
     <section class="type" id="t-number">
       <h3><code>type="number"</code></h3>
       <div class="demo">
+        <!-- #region t-number-html -->
         <canvas-input>
           <label slot="label" for="ti-guests">Budget per night</label>
           <input id="ti-guests" type="number" name="budget" min="40" max="400" step="10" value="120" data-format="currency:GBP">
           <span slot="note">Hold + or −, or drag the ⇔ handle sideways.</span>
         </canvas-input>
+        <!-- #endregion t-number-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-number-more -->
+        <canvas-input>
+          <label slot="label" for="mx-rooms">Rooms</label>
+          <input id="mx-rooms" type="number" name="rooms" min="1" max="10" step="1" value="2">
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-tip">Tip</label>
+          <input id="mx-tip" type="number" name="tip" min="0" max="30" step="5" value="10" data-format="percent">
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-height">Height</label>
+          <input id="mx-height" type="number" name="height" min="50" max="250" step="1" value="170" data-format="unit:centimeter">
+        </canvas-input>
+        <!-- #endregion t-number-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-number-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-number-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds.js#number"><b>Steppers, the drag handle and the bar.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Quantity in a basket</li>
@@ -421,7 +629,7 @@
     <section class="type" id="t-checkbox">
       <h3><code>type="checkbox"</code></h3>
       <div class="demo">
-        <!-- #region select-all-html -->
+        <!-- #region t-checkbox-html -->
         <canvas-input>
           <fieldset class="plainset">
             <legend>Add to the room</legend>
@@ -433,11 +641,35 @@
             </div>
           </fieldset>
         </canvas-input>
-        <!-- #endregion select-all-html -->
         <canvas-input>
           <input type="checkbox" id="cb-terms" name="terms" required><label for="cb-terms">I accept the booking terms</label>
         </canvas-input>
+        <!-- #endregion t-checkbox-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-checkbox-more -->
+        <canvas-input>
+          <fieldset class="plainset">
+            <legend>Facilities</legend>
+            <div class="group-list">
+              <div class="row"><input type="checkbox" id="mx-f1" name="has" value="pool" checked><label for="mx-f1">Pool</label></div>
+              <div class="row"><input type="checkbox" id="mx-f2" name="has" value="gym"><label for="mx-f2">Gym</label></div>
+              <div class="row"><input type="checkbox" id="mx-f3" name="has" value="spa" checked><label for="mx-f3">Spa</label></div>
+              <div class="row"><input type="checkbox" id="mx-f4" name="has" value="dogs"><label for="mx-f4">Dogs welcome</label></div>
+            </div>
+          </fieldset>
+        </canvas-input>
+        <canvas-input>
+          <input type="checkbox" id="mx-offers" name="offers"><label for="mx-offers">Email me offers, about once a month</label>
+        </canvas-input>
+        <!-- #endregion t-checkbox-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-checkbox-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-checkbox-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#checkbox"><b>The box and the tick.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Accepting terms, consent to marketing</li>
@@ -456,10 +688,31 @@
     <section class="type" id="t-switch">
       <h3>Switch <small><code>type="checkbox"</code> with <code>role="switch"</code></small></h3>
       <div class="demo">
+        <!-- #region t-switch-html -->
         <canvas-input>
           <input type="checkbox" role="switch" id="sw-1" name="quiet" checked><label for="sw-1">Quiet room, away from the lift</label>
         </canvas-input>
+        <!-- #endregion t-switch-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-switch-more -->
+        <canvas-input>
+          <input type="checkbox" role="switch" id="mx-s1" name="sms" checked><label for="mx-s1">Text me on the day I arrive</label>
+        </canvas-input>
+        <canvas-input>
+          <input type="checkbox" role="switch" id="mx-s2" name="paperless"><label for="mx-s2">Paperless receipts</label>
+        </canvas-input>
+        <canvas-input>
+          <input type="checkbox" role="switch" id="mx-s3" name="yearly"><label for="mx-s3">Show yearly prices</label>
+        </canvas-input>
+        <!-- #endregion t-switch-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-switch-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-switch-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#switch"><b>Track and thumb.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Settings that apply at once: notifications, dark mode, Wi-Fi</li>
@@ -475,6 +728,7 @@
     <section class="type" id="t-radio">
       <h3><code>type="radio"</code></h3>
       <div class="demo">
+        <!-- #region t-radio-html -->
         <canvas-input kind="segmented">
           <fieldset>
             <legend>Beds</legend>
@@ -506,7 +760,41 @@
             </div>
           </fieldset>
         </canvas-input>
+        <!-- #endregion t-radio-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-radio-more -->
+        <canvas-input kind="segmented">
+          <fieldset>
+            <legend>Robe size</legend>
+            <div class="options">
+              <label><input type="radio" name="robe" value="s">S</label>
+              <label><input type="radio" name="robe" value="m" checked>M</label>
+              <label><input type="radio" name="robe" value="l">L</label>
+              <label><input type="radio" name="robe" value="xl">XL</label>
+            </div>
+          </fieldset>
+        </canvas-input>
+        <canvas-input kind="cards">
+          <fieldset>
+            <legend>Pay with</legend>
+            <div class="options">
+              <label><input type="radio" name="pay" value="card" checked><b>Card</b><span>Visa, Mastercard, Amex</span></label>
+              <label><input type="radio" name="pay" value="paypal"><b>PayPal</b><span>You go to PayPal to confirm</span></label>
+              <label><input type="radio" name="pay" value="hotel"><b>At the hotel</b><span>Pay when you arrive</span></label>
+            </div>
+          </fieldset>
+        </canvas-input>
+        <!-- #endregion t-radio-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-radio-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-radio-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#segmented"><b>Segmented control.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#cards"><b>Cards.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#stars"><b>Stars.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Delivery speed, room rate, plan or tier</li>
@@ -528,12 +816,37 @@
     <section class="type" id="t-range">
       <h3><code>type="range"</code></h3>
       <div class="demo">
+        <!-- #region t-range-html -->
         <canvas-input>
           <label slot="label" for="rg-dist">Distance from the centre</label>
           <input id="rg-dist" type="range" name="km" min="0" max="20" step="1" value="5" list="rg-marks" data-format="unit:kilometer">
           <datalist id="rg-marks"><option value="0" label="Centre"></option><option value="5" label="5 km"></option><option value="10" label="10 km"></option><option value="20" label="20 km"></option></datalist>
         </canvas-input>
+        <!-- #endregion t-range-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-range-more -->
+        <canvas-input>
+          <label slot="label" for="mx-vol">Volume</label>
+          <input id="mx-vol" type="range" name="volume" min="0" max="100" value="60" data-unit="%">
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-loan">Loan amount</label>
+          <input id="mx-loan" type="range" name="loan" min="1000" max="25000" step="500" value="8000" data-format="currency:GBP">
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-sat">How clean was the room?</label>
+          <input id="mx-sat" type="range" name="clean" min="1" max="5" step="1" value="4" list="mx-sat-marks">
+          <datalist id="mx-sat-marks"><option value="1" label="Poor"></option><option value="3" label="OK"></option><option value="5" label="Spotless"></option></datalist>
+        </canvas-input>
+        <!-- #endregion t-range-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-range-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-range-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#range"><b>Track, ticks, thumb and bubble.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Volume, brightness, zoom</li>
@@ -552,12 +865,34 @@
     <section class="type" id="t-price">
       <h3>Price range <small>two <code>type="range"</code> inputs</small></h3>
       <div class="demo">
+        <!-- #region t-price-html -->
         <canvas-input kind="range-pair" data-format="currency:GBP" data-histogram="2,5,9,14,22,30,34,31,26,20,16,12,9,7,5,4,3,2,2,1">
           <span slot="label">Price per night</span>
           <input type="range" name="min" min="40" max="440" step="10" value="90" aria-label="Lowest price">
           <input type="range" name="max" min="40" max="440" step="10" value="240" aria-label="Highest price">
         </canvas-input>
+        <!-- #endregion t-price-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-price-more -->
+        <canvas-input kind="range-pair" data-format="time" data-noun="flights" data-histogram="1,3,6,8,7,5,4,3,3,4,5,6,7,6,4,2">
+          <span slot="label">Depart between</span>
+          <input type="range" name="from" min="360" max="1320" step="30" value="480" aria-label="Earliest departure">
+          <input type="range" name="to" min="360" max="1320" step="30" value="720" aria-label="Latest departure">
+        </canvas-input>
+        <canvas-input kind="range-pair">
+          <span slot="label">Age of the guests</span>
+          <input type="range" name="age-min" min="18" max="90" value="25" aria-label="Youngest">
+          <input type="range" name="age-max" min="18" max="90" value="60" aria-label="Oldest">
+        </canvas-input>
+        <!-- #endregion t-price-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-price-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-price-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#range-pair"><b>Two ranges, one track, a histogram.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Price filters in shops and on travel sites</li>
@@ -573,11 +908,27 @@
     <section class="type" id="t-color">
       <h3><code>type="color"</code></h3>
       <div class="demo">
+        <!-- #region t-color-html -->
         <canvas-input>
           <label slot="label" for="co-1">Colour for your name badge</label>
           <input id="co-1" type="color" name="badge" value="#2563eb" data-swatches="#2563eb,#0f766e,#b45309,#be185d,#facc15,#94a3b8">
         </canvas-input>
+        <!-- #endregion t-color-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-color-more -->
+        <canvas-input>
+          <label slot="label" for="mx-cal">Calendar colour</label>
+          <input id="mx-cal" type="color" name="calendar" value="#0f766e" data-swatches="#0f766e,#be185d,#b45309">
+        </canvas-input>
+        <!-- #endregion t-color-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-color-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-color-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#color"><b>Swatches and the contrast ratio.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Brand colours in a theme or site builder</li>
@@ -598,11 +949,33 @@
     <section class="type" id="t-date">
       <h3><code>type="date"</code></h3>
       <div class="demo">
+        <!-- #region t-date-html -->
         <canvas-input>
           <label slot="label" for="dt-in">Check in</label>
           <input id="dt-in" type="date" name="checkin" required>
         </canvas-input>
+        <!-- #endregion t-date-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-date-more -->
+        <canvas-input>
+          <label slot="label" for="mx-dob">Date of birth</label>
+          <input id="mx-dob" type="date" name="dob" autocomplete="bday" value="1990-06-15" data-quick="off">
+          <span slot="note">max is today, set by the page.</span>
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-deliver">Deliver the luggage on</label>
+          <input id="mx-deliver" type="date" name="deliver">
+          <span slot="note">Only the next 14 days: min and max are set by the page, and the strip strikes through the rest.</span>
+        </canvas-input>
+        <!-- #endregion t-date-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-date-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-date-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-time.js#date"><b>Weekday, week strip and quick choices.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Check-in and check-out, flights, car hire</li>
@@ -621,11 +994,32 @@
     <section class="type" id="t-time">
       <h3><code>type="time"</code></h3>
       <div class="demo">
+        <!-- #region t-time-html -->
         <canvas-input>
           <label slot="label" for="dt-time">Arriving at</label>
           <input id="dt-time" type="time" name="arrive" value="15:30" step="300">
         </canvas-input>
+        <!-- #endregion t-time-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-time-more -->
+        <canvas-input>
+          <label slot="label" for="mx-wake">Wake-up call</label>
+          <input id="mx-wake" type="time" name="wake" value="06:45">
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-dinner">Table for dinner</label>
+          <input id="mx-dinner" type="time" name="dinner" min="18:00" max="21:30" step="900" value="19:30">
+          <span slot="note">Between 18:00 and 21:30, in steps of 15 minutes.</span>
+        </canvas-input>
+        <!-- #endregion t-time-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-time-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-time-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-time.js#time"><b>The clock face.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Arrival and collection times</li>
@@ -642,11 +1036,28 @@
     <section class="type" id="t-datetime-local">
       <h3><code>type="datetime-local"</code></h3>
       <div class="demo">
+        <!-- #region t-datetime-local-html -->
         <canvas-input>
           <label slot="label" for="dt-call">Call with the hotel</label>
           <input id="dt-call" type="datetime-local" name="call" value="2027-03-12T10:30" data-zone="Europe/London" data-zones="Europe/London,America/New_York,Asia/Tokyo,Australia/Sydney">
         </canvas-input>
+        <!-- #endregion t-datetime-local-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-datetime-local-more -->
+        <canvas-input>
+          <label slot="label" for="mx-publish">Publish the offer at</label>
+          <input id="mx-publish" type="datetime-local" name="publish" value="2027-01-04T09:00" data-zones="America/Los_Angeles,Europe/Paris,Asia/Kolkata">
+          <span slot="note">No data-zone here, so the value is read in your own time zone.</span>
+        </canvas-input>
+        <!-- #endregion t-datetime-local-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-datetime-local-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-datetime-local-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-time.js#datetime"><b>Other time zones.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Scheduling a meeting or a post</li>
@@ -662,11 +1073,27 @@
     <section class="type" id="t-month">
       <h3><code>type="month"</code></h3>
       <div class="demo">
+        <!-- #region t-month-html -->
         <canvas-input>
           <label slot="label" for="dt-month">Card expiry, as a month</label>
           <input id="dt-month" type="month" name="expiry" value="2027-08">
         </canvas-input>
+        <!-- #endregion t-month-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-month-more -->
+        <canvas-input>
+          <label slot="label" for="mx-statement">Statement for</label>
+          <input id="mx-statement" type="month" name="statement" value="2026-11">
+        </canvas-input>
+        <!-- #endregion t-month-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-month-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-month-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-time.js#month"><b>The year as a bar.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Card expiry (most sites use two text fields instead)</li>
@@ -682,11 +1109,27 @@
     <section class="type" id="t-week">
       <h3><code>type="week"</code></h3>
       <div class="demo">
+        <!-- #region t-week-html -->
         <canvas-input>
           <label slot="label" for="dt-week">Week of the rota</label>
           <input id="dt-week" type="week" name="week" value="2027-W11">
         </canvas-input>
+        <!-- #endregion t-week-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-week-more -->
+        <canvas-input>
+          <label slot="label" for="mx-sheet">Timesheet week</label>
+          <input id="mx-sheet" type="week" name="sheet" value="2026-W51">
+        </canvas-input>
+        <!-- #endregion t-week-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-week-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-week-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-time.js#week"><b>The seven dates.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Rotas and timesheets</li>
@@ -705,12 +1148,34 @@
     <section class="type" id="t-file">
       <h3><code>type="file"</code></h3>
       <div class="demo">
+        <!-- #region t-file-html -->
         <canvas-input>
           <label slot="label" for="fi-1">Photos of your ID</label>
           <input id="fi-1" type="file" name="id" accept="image/*,.pdf" multiple data-max-size="5">
           <span slot="note">Images or PDF, up to 5 MB each.</span>
         </canvas-input>
+        <!-- #endregion t-file-html -->
       </div>
+      <h4 class="more-h">Other uses</h4>
+      <div class="demo">
+        <!-- #region t-file-more -->
+        <canvas-input>
+          <label slot="label" for="mx-avatar">Profile picture</label>
+          <input id="mx-avatar" type="file" name="avatar" accept="image/*" data-max-size="2">
+          <span slot="note">One image, up to 2 MB.</span>
+        </canvas-input>
+        <canvas-input>
+          <label slot="label" for="mx-csv">Guest list</label>
+          <input id="mx-csv" type="file" name="guests" accept=".csv">
+          <span slot="note">A CSV file.</span>
+        </canvas-input>
+        <!-- #endregion t-file-more -->
+      </div>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-file-html"><b>The markup of the example above.</b></li>
+        <li data-code="#t-file-more"><b>The markup of the other uses.</b></li>
+        <li data-code="/lib/canvas-input-kinds-choice.js#file"><b>The drop zone and the checks.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul>
           <li>Profile pictures and cover photos</li>
@@ -752,7 +1217,13 @@
     </section>
     <section class="type" id="t-submit">
       <h3><code>type="submit"</code></h3>
+      <!-- #region t-submit-html -->
       <canvas-input><button type="submit">Book the room</button></canvas-input>
+      <!-- #endregion t-submit-html -->
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-submit-html"><b>The markup of the example above.</b></li>
+        <li data-code="/lib/canvas-input-kinds-action.js#submit"><b>The submit button.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul><li>Pay, book, sign up, send, save, search</li><li>More than one per form, told apart by <code>name</code> and <code>value</code> or <code>formaction</code></li></ul></div>
         <div><h4>Libraries that replace it</h4><p>MUI <code>Button</code> with <code>loading</code>, Ant Design <code>Button loading</code>, React Aria <code>Button isPending</code>.</p>
@@ -761,7 +1232,13 @@
     </section>
     <section class="type" id="t-reset">
       <h3><code>type="reset"</code></h3>
+      <!-- #region t-reset-html -->
       <canvas-input><button type="reset">Start again</button></canvas-input>
+      <!-- #endregion t-reset-html -->
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-reset-html"><b>The markup of the example above.</b></li>
+        <li data-code="/lib/canvas-input-kinds-action.js#reset"><b>Hold to reset.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul><li>Clearing a filter panel</li><li>Long forms filled in at a counter or a kiosk</li></ul></div>
         <div><h4>Libraries that replace it</h4><p>Most design systems leave it out, because one stray press loses everything. Where it stays it gets a confirm dialog.</p>
@@ -770,8 +1247,14 @@
     </section>
     <section class="type" id="t-button">
       <h3><code>type="button"</code></h3>
+      <!-- #region t-button-html -->
       <canvas-input><input type="button" id="bk-copy" value="Copy the booking as text"></canvas-input>
+      <!-- #endregion t-button-html -->
       <output class="line" id="copyOut"></output>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-button-html"><b>The markup of the example above.</b></li>
+        <li data-code="/lib/canvas-input-kinds-action.js#button"><b>The ripple.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul><li>Anything a script does: copy, preview, add another row, open a dialog</li></ul></div>
         <div><h4>Libraries that replace it</h4><p>Every design system has a <code>Button</code>. Material's ripple is the effect copied here.</p>
@@ -780,8 +1263,14 @@
     </section>
     <section class="type" id="t-image">
       <h3><code>type="image"</code></h3>
+      <!-- #region t-image-html -->
       <canvas-input><input type="image" id="bk-table" name="table" src="/input-types/plan.svg" alt="Floor plan of the restaurant. Press where you'd like to sit to book with that table." width="640" height="300"></canvas-input>
+      <!-- #endregion t-image-html -->
       <output class="line" id="tableOut">Press the plan. It submits the form with the point.</output>
+      <details class="show-code"><summary>Show the code</summary><ol>
+        <li data-code="#t-image-html"><b>The markup of the example above.</b></li>
+        <li data-code="/lib/canvas-input-kinds-action.js#image"><b>The cross and the pin.</b></li>
+      </ol></details>
       <div class="facts">
         <div><h4>Used for</h4><ul><li>Choosing a place on a plan, a map or a diagram, with no script</li><li>Old image-map style navigation</li></ul></div>
         <div><h4>Libraries that replace it</h4><p>Seat maps (seats.io), SVG plans with a click handler per shape, Leaflet click-to-pick.</p>
@@ -793,11 +1282,11 @@
   </div>
 
   <details class="show-code"><summary>Show the code</summary><ol>
-    <li data-code="#example-html"><b>The markup for one field.</b></li>
     <li data-code="/lib/canvas-input.js#setup"><b>The wrapper picks a kind and adds the error line.</b></li>
     <li data-code="/lib/canvas-input.js#lifecycle"><b>Dirty, touched and submitted, and the invalid event.</b></li>
     <li data-code="/lib/canvas-input.js#validate"><b>The browser's checks, the kind's and the page's, sync or async.</b></li>
     <li data-code="/lib/canvas-input.js#paint"><b>One paint: the box, the kind's drawing, the layout, the state.</b></li>
+    <li data-code="/lib/canvas-input.js#queue"><b>Set-up is spread over frames.</b></li>
     <li data-code="/lib/canvas-input.js#brand"><b>Colours come from the page's CSS.</b></li>
     <li data-code="#brand-css"><b>The three brands.</b></li>
     <li data-code="/lib/canvas-input-kinds.js#otp"><b>A one-time code drawn as cells.</b></li>
@@ -817,7 +1306,7 @@
     <li><b>Controls drawn whole.</b> For a checkbox, a switch, radios, a range and a file input, the input is at opacity 0 over its own drawing. It still takes the tap, the drag, the drop and the focus, so the canvas never has to work out what was pressed.</li>
     <li><b>The lifecycle.</b> Each wrapper keeps <code>dirty</code> (the value differs from the one the page loaded with), <code>touched</code> (it has lost focus once), <code>submitted</code> (a submit was tried) and <code>pending</code> (an async check is running). An error shows once the field is touched or a submit was tried. The browser's <code>invalid</code> event is cancelled so its bubble doesn't show, and the field shakes and says why. A check of the page's own is <code>element.validate = (value) =&gt; message</code>, or a promise of one. While it's pending the input has the custom error "Checking…", so the form can't be sent. A form reset clears the state.</li>
     <li><b>Brand from the page.</b> Colours, radius and font are custom properties read from the wrapper's computed style each time they change, so the page's own stylesheet brands the canvas.</li>
-    <li><b>Memory.</b> One 2D context per wrapper and no WebGL. A wrapper more than a screen away sets its canvas to 0 by 0. Frames are asked for only while something moves.</li>
+    <li><b>Memory.</b> One 2D context per wrapper and no WebGL. A wrapper more than a screen away sets its canvas to 0 by 0. Frames are asked for only while something moves. There are 70 wrappers on this page, so each is set up in turn, about 6 ms of work per frame.</li>
   </ul>
 
   <h2 id="checks">Live checks</h2>
@@ -883,7 +1372,28 @@
     const d = new FormData(form);
     $('copyOut').textContent = [...d].filter(([, v]) => typeof v === 'string').map(([k, v]) => `${k}: ${v || '(empty)'}`).join(', ');
   });
+  // A username checked by a pretend server.
+  $('userCheck').validate = (value) => !value ? '' : new Promise((ok) => setTimeout(() => ok(['ada', 'grace'].includes(value.toLowerCase()) ? `${value} is taken.` : ''), 800));
+
+  // Limits the HTML can't hold because they depend on today's date.
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  $('mx-dob').max = day(0);
+  Object.assign($('mx-deliver'), { min: day(0), max: day(14) });
+  $('dt-in').min = day(0);
   // #endregion wire
+
+  // #region filter
+  // A search field that filters a list. The count goes in the wrapper's label row.
+  const box = $('filterBox'), items = [...$('filterList').children];
+  const filter = () => {
+    const q = $('mx-filter').value.trim().toLowerCase();
+    let n = 0;
+    for (const li of items) { li.hidden = !li.textContent.toLowerCase().includes(q); if (!li.hidden) n++; }
+    box.parts.aux.textContent = `${n} of ${items.length}`;
+  };
+  $('mx-filter').addEventListener('input', filter);
+  customElements.whenDefined('canvas-input').then(() => setTimeout(filter));
+  // #endregion filter
 </script>
 <script type="module" src="/input-types/checks.js"></script>
 </body>
