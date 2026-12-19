@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A heading in liquid silk</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .stage { display: block; width: 100%; max-width: 640px; height: 340px; border: 1px solid var(--line); border-radius: 14px; background: #fbfaf7; touch-action: pan-y; }
+  #mark { box-sizing: border-box; margin: 0; padding: 34px 40px; font: 900 clamp(64px, 19vw, 104px)/0.86 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.06em; color: #121212; outline: none; caret-color: #ff2d6f; white-space: nowrap; }
+  /* Magenta is the mark the shader looks for. Anything coloured #f0f becomes silk. */
+  #mark .silk { color: #f0f; }
+  .plain-fallback #mark .silk { background: linear-gradient(100deg, #ffb000, #ff3d6e 40%, #c41cff 70%, #ff7a1a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 12px 0; }
+  .controls label { display: flex; gap: 8px; align-items: center; }
+  /* #endregion styles */
+  .plain-fallback { padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: #fbfaf7; overflow: hidden; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>A heading in liquid silk</h1>
+  <p class="lede">
+    The word "pop" is silk: folds of colour flow through it, it has a sheen and it glows onto the page. Tap or drag across it to push ripples through the silk. The heading is a real editable <code>&lt;h2&gt;</code>, so tap it and type. Anything you type inside the silk word is silk too.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/make-it-pop/index.html">Make it pop</a> by Jhey Tompkins. The shader and the palettes are mine.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="stage" content="drawable" layoutsubtree>
+    <h2 id="mark" drawable contenteditable="plaintext-only" spellcheck="false">make<br>it <span class="silk">pop</span></h2>
+  </canvas>
+  <div class="controls">
+    <label>Colours <select id="palette"><option value="candy">Candy</option><option value="ocean">Ocean</option><option value="gold">Gold leaf</option><option value="oil">Oil slick</option></select></label>
+    <label>Flow <input type="range" id="flow" min="0" max="2.5" step="0.05" value="1.1"></label>
+    <button type="button" id="reset">Put the words back</button>
+  </div>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the shader, the draw, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> One editable heading in the canvas. The silk word is a span coloured magenta.</li>
+      <li data-code="#styles"><b>Styles.</b> <code>#f0f</code> is the mark. Without WebGL the same span gets a CSS gradient instead.</li>
+      <li data-code="demo.js#shader"><b>The shader.</b> Finds the magenta pixels, gives them a folded height field, a rounded edge from the letter's own alpha, a sheen and a glow.</li>
+      <li data-code="demo.js#draw"><b>The draw.</b> The texture is uploaded only when the heading changes. The heading's hit box is moved to where the quad is drawn.</li>
+      <li data-code="demo.js#input"><b>The input.</b> A press sets where the ripples start. The colours and the flow are ordinary controls outside the canvas.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>The heading is an <code>&lt;h2 contenteditable="plaintext-only"&gt;</code> inside a WebGL 2 canvas. The page uploads its picture into a texture with <code>texElementSubImage2D()</code>, through the site's <code>ElementGL</code> helper, and draws it on one quad with one fragment shader. The upload happens only when a <code>paint</code> event names the heading in <code>changedElements</code>, which is when you type, or the caret blinks. The silk moves every frame without a new upload.</p>
+  <p><b>Which pixels are silk.</b> I didn't want a second copy of the text as a mask, so the mark is a colour. The silk word is a span with <code>color: #f0f</code>, and the shader treats a pixel as silk in proportion to how magenta it is once its alpha is taken out. The soft edges of a letter keep the hue, so they get the material too and the letters don't get a hard outline. Black text in the same heading is left alone.</p>
+  <p><b>The material.</b> Each silk pixel gets a height from a few sine waves bent by other sine waves, moving over time. Its normal comes from the slope of that height and from the slope of the letter's own alpha 2 px either side, which rounds the edges. The colour comes from one of four palettes, picked by the height and the normal, then a sheen and a rim light go on top. Round the silk letters, 48 samples of the magenta at three distances give a glow that falls onto the page.</p>
+  <p><b>Ripples.</b> A press sends rings through the height field from the point you pressed, and they fade over a second or so. Dragging with the button down moves the centre.</p>
+  <p><b>Editing.</b> The heading's hit box and caret are moved to where the quad is drawn with <code>updateElementGeometry()</code>, so tapping a letter puts the caret there. Type over "pop" and the new letters are silk, because they're inside the magenta span.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small 2D canvases in the corner of the window, so they don't open a second WebGL context.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A colour works as a mask. Drawn in a canvas, the magenta word's soft edge pixels keep their hue once the alpha is divided out, and no pixel of the heading lands between magenta and black (live check, Chromium 157).</li>
+    <li>Changing the text of a drawn editable heading raises a <code>paint</code> event that names it in <code>changedElements</code>, so the page uploads a new texture only then.</li>
+    <li><code>caretPositionFromPoint()</code> over the drawn "p" of "pop", after the heading was moved with <code>updateElementGeometry()</code>, returns a position in the silk span's text. Tapping the drawn letters places the caret.</li>
+    <li>A blinking caret is a change to the heading, so each blink costs an upload. That's two uploads a second while you're editing and none when you're not.</li>
+    <li>Without WebGL, or without the API, the heading is plain HTML and the silk word gets a CSS gradient.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

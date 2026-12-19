@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold to flip a coin into the tip button</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .counter { display: block; width: 100%; max-width: 560px; height: 360px; border: 1px solid var(--line); border-radius: 14px; background: #152429; touch-action: pan-y; }
+  #tip { all: revert; position: relative; display: inline-flex; white-space: nowrap; align-items: center; gap: 12px; box-sizing: border-box; width: 250px; height: 60px; padding: 0 18px 0 22px; border: 0; border-radius: 30px;
+    background: linear-gradient(#3f7cff, #1f56e0); color: #fff; font: 600 18px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 4px 0 #1640a8; }
+  #tip:active { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 0 #1640a8; }
+  #tip:focus-visible { outline: 3px solid #ffd24a; outline-offset: 3px; }
+  /* The slot runs along the top edge of the button. */
+  #slot { position: absolute; left: 112px; top: 5px; width: 56px; height: 9px; border-radius: 5px; background: #0a1a40; box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.7); }
+  #tip .label { flex: 1; text-align: left; }
+  #total { font: 600 14px/1 var(--mono); opacity: 0.85; }
+  /* The coin is a button with two faces. The page draws one face and puts the button's hit box over it. */
+  .coin { --size: 60px; all: revert; display: block; box-sizing: border-box; width: var(--size); height: var(--size); padding: 0; border: 0; border-radius: 50%; background: transparent; }
+  .face { box-sizing: border-box; display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; font: 800 20px/1 Georgia, serif; color: #6b4d07;
+    background: radial-gradient(circle at 35% 30%, #fff6c4, #f0c64a 45%, #c8961e 80%); box-shadow: inset 0 0 0 4px #d9a93a, inset 0 0 0 6px #fbe7a2; }
+  #tails { font: 700 10px/1.15 system-ui, sans-serif; letter-spacing: 0.08em; text-align: center; }
+  #charge { display: block; width: 180px; height: 16px; }
+  /* #endregion styles */
+  .plain-fallback .face, .plain-fallback .coin { display: inline-grid; margin: 6px; }
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>Hold to flip a coin into the tip button</h1>
+  <p class="lede">
+    Press and hold the button. It leans back and the meter fills, and the longer you hold the bigger the coin. Let go to flick it. Land it in the slot to leave a tip, or tap the coin while it's in the air to catch it.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/flip-to-tip/index.html">Flip to tip</a> by Jhey Tompkins. The coins, the slot and the meter rules are mine.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="counter" content="drawable" layoutsubtree>
+    <button id="tip" drawable type="button" aria-describedby="how"><span id="slot" aria-hidden="true"></span><span class="label">Leave a tip</span><output id="total" for="tip">£0.00</output></button>
+    <meter id="charge" drawable min="0" max="1" low="0.4" high="0.8" optimum="0.68" value="0" aria-label="Flick strength"></meter>
+    <button id="coin" class="coin" drawable type="button" aria-label="Flick the coin"></button>
+    <div id="heads" class="face" drawable aria-hidden="true">£1</div>
+    <div id="tails" class="face" drawable aria-hidden="true">TIP<br>2026</div>
+  </canvas>
+  <p id="how" hidden>Hold Space or Enter on the button, then let go.</p>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the coin, the paint, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> The tip button with its slot and total, a native <code>&lt;meter&gt;</code>, a button for the coin and its two faces.</li>
+      <li data-code="#styles"><b>Styles.</b> The coin faces are CSS gradients and text. Nothing here moves anything: the canvas does that.</li>
+      <li data-code="demo.js#model"><b>The coin.</b> Rest, in the air, bouncing off and sinking into the slot. The charge picks the coin and how hard it's flicked.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> The meter, the button leaning about its right end, the coin's shadow and edge, the face, and the coin button over the face with no alpha.</li>
+      <li data-code="demo.js#input"><b>The input.</b> Hold and let go with a pointer, Space or Enter. A click with no press before it flicks with a good charge.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>Everything you see except the shadows and the coin's edge is HTML drawn by one 2D canvas with <code>drawElementImage()</code>: the tip button with its slot and running total, a native <code>&lt;meter&gt;</code>, and two faces for the coin.</p>
+  <p><b>The charge.</b> Holding the button fills the meter over 1.4 seconds and leans the button back about its right end, like a lever. The meter has <code>low="0.4"</code>, <code>high="0.8"</code> and <code>optimum="0.68"</code>, so the browser colours the bar itself: the middle band is the one that lands in the slot. The charge also picks the coin inside that band, 50p, £1 or £2 from weakest to strongest, and the face's text changes to match.</p>
+  <p><b>The flick.</b> Letting go throws the coin up and forward. A charge of 0.68 lands it in the middle of the slot. Less lands it short and more lands it long, and either way it bounces off the button and falls off the counter. The coin turns as it flies: the page draws it with its height scaled by the cosine of the turn, and swaps to the other face when that goes below zero. A darker ellipse under it is the coin's edge. In the slot it's clipped to the button's top and slides down out of sight.</p>
+  <p><b>Catching it.</b> The faces are only pictures. The coin itself is an empty <code>&lt;button&gt;</code>, drawn over the face under the same matrix with no alpha, so its hit box goes wherever the face is drawn, edge-on and upside down included. Tap it in the air to catch it, or tap it at rest for a small flick.</p>
+  <p><b>Keyboard and assistive tech.</b> Holding Space or Enter on the button charges it and letting go flicks. A click with no press before it, which is what a screen reader or switch access sends, flicks with the good charge. The total is an <code>&lt;output&gt;</code> inside the button, and each result is written into a status output.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A coin drawn edge-on, at 4% of its height, still takes a tap on the thin line it's drawn as, and nothing 6 px above it (live check, Chromium 157). The hit box is the drawn shape, however thin.</li>
+    <li>A coin drawn upside down, under a negative scale and a rotation, keeps its hit box on the drawn ellipse (live check).</li>
+    <li>A native <code>&lt;meter&gt;</code> drawn in a canvas keeps the browser's colours for its bands: the bar is a different colour at 0.2 than at 0.7 in the optimum band (live check). So the meter says where the sweet spot is without any drawing of mine.</li>
+    <li>A button held with a finger has to have <code>touch-action: none</code> on itself, or the page scrolls during the hold. It's set on the button, since the canvas has <code>pan-y</code> so the page still scrolls over the rest of the counter.</li>
+    <li>Without the API the button, meter and coin are plain HTML and a click leaves a £1 tip.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
