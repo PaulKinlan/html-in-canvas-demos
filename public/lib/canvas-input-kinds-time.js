@@ -5,7 +5,7 @@
 // same moment in other time zones, the month in its year, the days of a week. Quick choices are buttons.
 
 import { alpha, text, pill, clamp, Spring } from './canvas-input-draw.js';
-import { ownPicker, pickerCss, calendar, monthGrid, timeGrid, isoWeek } from './canvas-input-pickers.js';
+import { ownPicker, pickerCss, calendar, monthGrid, timeGrid, isoWeek, dayStrip, birthSteps, timeSlots } from './canvas-input-pickers.js';
 
 const DAY = 86400000;
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -33,8 +33,9 @@ const date = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a date');
-    if (picker) calendar(api, picker, { get: () => input.value, put: (d) => api.setValue(input, d), limits: () => [parseDate(input.min), parseDate(input.max)] });
-    api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
+    // data-pick="strip" is a week of days at a time, "birth" is decade, year, month, day. The default is a month.
+    if (picker) ({ strip: dayStrip, birth: birthSteps }[input.dataset.pick] || calendar)(api, picker, { get: () => input.value, put: (d) => api.setValue(input, d), limits: () => [parseDate(input.min), parseDate(input.max)] });
+    if (!input.dataset.pick) api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     if (input.dataset.quick !== 'off') quick(api, [
       ['Today', () => iso(today())],
       ['Tomorrow', () => iso(new Date(+today() + DAY))],
@@ -51,6 +52,7 @@ const date = {
   },
   over(api, g) {
     const { ctx, brand } = g;
+    if (!api.state.strip) return;
     const r = g.rect(api.state.strip); if (!r) return;
     const d = parseDate(api.input.value) || today();
     const start = weekStart(d);
@@ -82,13 +84,14 @@ const time = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a time');
-    if (picker) timeGrid(api, picker, { get: () => input.value.slice(0, 5), put: (t) => api.setValue(input, t), limits: () => [input.min, input.max] });
+    // data-pick="slots" is one button per bookable time. The default is hours and minutes.
+    if (picker) (input.dataset.pick === 'slots' ? timeSlots : timeGrid)(api, picker, { get: () => input.value.slice(0, 5), put: (t) => api.setValue(input, t), limits: () => [input.min, input.max] });
     api.state.face = api.make('span', { style: 'display:block;width:44px;height:44px;margin-right:2px', 'aria-hidden': 'true' }, api.parts.after);
-    quick(api, [['Now', () => { const d = new Date(); return add('00:00', d.getHours() * 60 + d.getMinutes()); }], ['−15 min', () => add(input.value, -15)], ['+15 min', () => add(input.value, 15)], ['+1 hour', () => add(input.value, 60)]]);
+    if (input.dataset.pick !== 'slots') quick(api, [['Now', () => { const d = new Date(); return add('00:00', d.getHours() * 60 + d.getMinutes()); }], ['−15 min', () => add(input.value, -15)], ['+15 min', () => add(input.value, 15)], ['+1 hour', () => add(input.value, 60)]]);
     api.state.h = new Spring(0, 0.18);
     const sync = () => {
       const [h, m] = (input.value || '').split(':').map(Number);
-      if (Number.isFinite(h)) {
+      if (input.value && Number.isFinite(h) && Number.isFinite(m)) {
         const d = new Date(2000, 0, 1, h, m);
         api.parts.aux.textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
         // Turn the shorter way round.

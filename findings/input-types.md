@@ -95,3 +95,16 @@ Not verified (all need the phone, Chrome 159 on Android):
 - The `:autofill` line in `npm run reports`: each form reports once, with token names and no values, the first time a field is filled.
 
 For the index: `/input-types/` is now an overview with one example per type; pickers are in `public/lib/canvas-input-pickers.js`; the drawn card is `public/lib/card-face.js`.
+
+## 2026-12-19, later: picker variations
+
+`data-pick` on a colour, date or time input chooses the picker: colour `sliders`, `rgb`, `wheel`, `square`, `palette`, `shades`, `contrast`; date `strip`, `birth`; time `slots`. All are in `public/lib/canvas-input-pickers.js`.
+
+| Result | Browser, date | How |
+|---|---|---|
+| A touch on the wheel set the colour input from #e0a458 to #9c50e7, on the square from #3f8fd2 to #1789e6, on a palette cell to that cell's colour | Headless Chromium 157 as a Pixel 7, 2026-12-19 | scripted touch |
+| The contrast palette disabled 25 of 40 colours against the site's surface colour at 4.5:1 | same | counted from the page |
+| Four touches (decade, year, month, day) set an empty date input to 1933-05-09 | same | scripted touch |
+| A touch on a slot set the time input to 18:00; three taken slots were disabled | same | scripted touch |
+
+Not verified: finger drags on the wheel and the square on the phone (they use pointer capture and `touch-action: none`), and "Pick from the screen" (the EyeDropper API, which Android doesn't have).

@@ -44,7 +44,30 @@ Last read: 2026-12-19.
 - It filled `cc-exp` as `08/2029` into a field with room for it, and a UK number as `7700900123` with no leading 0.
 - A bare `email` token in a `shipping` section was not filled.
 
+## Pickers by job (built 2026-12-19)
+
+Paul's point after trying the first set on his phone: there are many ways to pick a colour, for many different jobs. The same holds for dates and times. What's built, chosen with `data-pick` on the input:
+
+| Input | `data-pick` | The job |
+|---|---|---|
+| `color` | `sliders` (default) | Any colour, by hue, saturation and lightness |
+| `color` | `rgb` | A brand colour you already have as a hex value |
+| `color` | `wheel` | Choosing by eye: paint, lighting |
+| `color` | `square` | What design tools show: saturation and brightness, then hue |
+| `color` | `palette` (+ `data-palette`) | A tag, a label, a team: a handful of fixed colours |
+| `color` | `shades` | A theme colour: one hue as a ramp of nine |
+| `color` | `contrast` (+ `data-on`, `data-ratio`) | Text colour: only what passes on the background |
+| `date` | default | A month of days |
+| `date` | `strip` | A delivery or collection day in the next week or two |
+| `date` | `birth` | A date decades ago: decade, year, month, day |
+| `time` | default | Hours and minutes that the step allows |
+| `time` | `slots` (+ `data-taken`) | A table, an appointment: one button per free time |
+
 ## Ideas this points at, not built yet
+
+- More colour pickers: one that takes colours from an uploaded image, a gradient of two colours, recent colours, alpha.
+- A date picker with a price or a status under each day, and a range over two inputs (the date pickers page has the hotel version).
+- A time picker as a dial, and a duration (hours and minutes that isn't a time of day).
 
 - A date of birth as three fields over one hidden-from-sight date input, with `bday-day`, `bday-month`, `bday-year`.
 - "At least one of these" for a checkbox group, as a validity rule on the fieldset's wrapper.

@@ -161,6 +161,8 @@ export const TYPES = [
     ],
     tokens: [['transaction-amount', 'The amount of a payment'], ['bday-day, bday-month, bday-year', 'A date of birth in three fields. GOV.UK uses text fields with <code>inputmode="numeric"</code> for these'], ['none', 'Most quantities: there\'s nothing for the browser to remember']],
     more: [
+      f('x-qty', 'Quantity in the basket', 'type="number" name="qty" min="1" max="99" step="1" value="1"'),
+      f('x-price', 'Your offer', 'type="number" name="offer" min="0" step="5" value="250" data-format="currency:GBP"'),
       f('x-guests', 'Guests', 'type="number" name="guests" min="1" max="8" step="1" value="2"'),
       f('x-parcel', 'Weight of the parcel', 'type="number" name="weight" min="0.1" max="30" step="0.1" value="1.5" data-format="unit:kilogram"'),
       f('x-account', 'Account number (not a quantity, so not this type)', 'name="account" inputmode="numeric" data-mask="########"', 'A text field with <code>inputmode="numeric"</code>: a leading zero stays.'),
@@ -232,6 +234,8 @@ export const TYPES = [
     more: [
       radios('cards', 'Delivery', 'speed', [['std', '<b>Standard</b><span>3 to 5 days, free</span>', true], ['next', '<b>Next day</b><span>Order by 8pm, £4.99</span>'], ['slot', '<b>Pick a slot</b><span>A one hour window, £6.99</span>']]),
       radios('segmented', 'Tip', 'tipr', [['0', 'None'], ['10', '10%', true], ['15', '15%'], ['20', '20%']]),
+      radios('segmented', 'Billing', 'billing', [['month', 'Monthly', true], ['year', 'Yearly, two months free']]),
+      radios('cards', 'Plan', 'plan', [['free', '<b>Free</b><span>One project</span>'], ['pro', '<b>Pro</b><span>Unlimited projects, £8 a month</span>', true], ['team', '<b>Team</b><span>Shared projects, £20 a month</span>']]),
       radios('segmented', 'Units', 'units', [['metric', 'Metric', true], ['imperial', 'Imperial']]),
     ],
   },
@@ -248,6 +252,8 @@ export const TYPES = [
     more: [
       f('x-bright', 'Screen brightness', 'type="range" name="bright" min="0" max="100" value="70" data-unit="%"'),
       f('x-budget', 'Monthly budget', 'type="range" name="budget" min="200" max="3000" step="50" value="1200" data-format="currency:GBP"'),
+      f('x-spice', 'How spicy?', 'type="range" name="spice" min="0" max="4" step="1" value="2" list="x-spice-marks"') .replace('</canvas-input>', '  <datalist id="x-spice-marks"><option value="0" label="None"></option><option value="2" label="Medium"></option><option value="4" label="Hot"></option></datalist>\n</canvas-input>'),
+      f('x-zoom', 'Map zoom', 'type="range" name="zoom" min="1" max="20" step="1" value="12"'),
       f('x-walk', 'How far would you walk?', 'type="range" name="walk" min="5" max="60" step="5" value="15" data-unit=" min"'),
     ],
   },
@@ -269,13 +275,21 @@ export const TYPES = [
     slug: 'color', group: 'ranges', name: 'color', title: 'input type=color, drawn in a canvas',
     intent: `<code>color</code> holds one colour as <code>#rrggbb</code> and opens whatever colour dialog the system has.`,
     limits: [
-      `The dialog is the problem. It's different on every platform, it can't be styled, and on Android it's a full-screen dialog that's hard to use for something as small as picking a label colour. So this page never opens it: the swatches and three sliders drawn by the canvas set the input's value.`,
+      `The dialog is the problem. It's different on every platform, it can't be styled, and on Android it's a full-screen dialog that's hard to use for something as small as picking a label colour. So this page never opens it. There are seven pickers here, each drawn by the canvas and each writing the input's value: sliders, red green and blue with a hex box, a wheel, a square, a fixed palette, tints of one hue, and a palette that only offers colours you can read. Which one is <code>data-pick</code> on the input.`,
+      `One picker can't suit every job. A tag needs six colours, a theme needs a ramp, text needs contrast, and a designer wants the square they know. The system dialog offers the same thing to all of them.`,
       `It can't be empty. The value is <code>#000000</code> until something else is chosen, so "no colour" needs a checkbox beside it.`,
       `No alpha and no palette of your own, short of a <code>&lt;datalist&gt;</code> that only some pickers show.`,
     ],
     tokens: [],
     more: [
       f('x-label', 'Label colour', 'type="color" name="label" value="#be185d" data-swatches="#be185d,#0f766e,#1d4ed8,#b45309,#6d28d9,#475569"'),
+      f('x-brand', 'Brand colour, from the style guide', 'type="color" name="brand" value="#7c3aed" data-pick="rgb"', 'Red, green and blue, and a box to paste a hex value into.'),
+      f('x-paint', 'Paint for the wall', 'type="color" name="paint" value="#e0a458" data-pick="wheel" data-picker="open"', 'A wheel: the angle is the hue, the distance from the middle is how strong it is.'),
+      f('x-photo', 'Tint for the photo', 'type="color" name="tint" value="#3f8fd2" data-pick="square"', 'The square that design tools use: saturation across, brightness down, hue underneath.'),
+      f('x-tag', 'Tag colour', 'type="color" name="tag" value="#e25555" data-pick="palette"', 'A fixed palette of 40. Nobody needs sixteen million colours for a tag.'),
+      f('x-team', 'Team colour', 'type="color" name="team" value="#1d4ed8" data-pick="palette" data-palette="#1d4ed8,#b91c1c,#15803d,#f59e0b,#111827,#f8fafc"', 'Six colours from <code>data-palette</code>: the only ones the kit comes in.'),
+      f('x-theme', 'Theme colour', 'type="color" name="theme" value="#0f766e" data-pick="shades"', 'One hue, nine tints and shades of it, the way a design system names them.'),
+      f('x-ink', 'Text colour', 'type="color" name="ink" value="#334155" data-pick="contrast"', 'Colours that would fail 4.5:1 on the background are struck out and can\'t be pressed.'),
       f('x-high', 'Highlighter', 'type="color" name="highlight" value="#fde047" data-swatches="#fde047,#86efac,#93c5fd,#f9a8d4"', 'Pale colours fail the contrast check, which is the point of showing it.'),
     ],
   },
@@ -283,7 +297,7 @@ export const TYPES = [
     slug: 'date', group: 'dates', name: 'date', title: 'input type=date, drawn in a canvas',
     intent: `<code>date</code> holds a calendar day as <code>YYYY-MM-DD</code> whatever the person's locale, with <code>min</code>, <code>max</code> and <code>step</code>. That value, and the validation that comes with it, is the part worth keeping.`,
     limits: [
-      `The picker is the system's, it can't be styled or given prices, closed days or a range, and on Android it's a dialog that's slow for anything far from today. So nothing on this page opens it: the calendar under the field is drawn by the canvas and writes the input's value.`,
+      `The picker is the system's, it can't be styled or given prices, closed days or a range, and on Android it's a dialog that's slow for anything far from today. So nothing on this page opens it. A month of days, a week strip for a date that's soon, and decade-year-month-day for a date of birth are all drawn by the canvas and write the input's value.`,
       `For a date someone knows by heart, such as a date of birth, a calendar is the wrong tool. <a href="${GOVUK_DATES}">GOV.UK asks for day, month and year in three text fields</a>.`,
       `The field shows the date in the browser's locale, not the page's language, and has no placeholder.`,
       `A range is two inputs. That's the subject of <a href="/date-pickers/">the date pickers page</a>.`,
@@ -292,6 +306,8 @@ export const TYPES = [
     more: [
       f('x-passport', 'Passport expires', 'type="date" name="passport" data-quick="off" data-min-today', 'Days before today are struck through and can\'t be pressed.'),
       f('x-return', 'Return by', 'type="date" name="return" data-min-today'),
+      f('x-slot', 'Delivery day', 'type="date" name="delivery" data-pick="strip" data-picker="open" data-quick="off" data-min-today', 'A week at a time, for a date that\'s soon.'),
+      f('x-born', 'Date of birth', 'type="date" name="bday" autocomplete="bday" data-pick="birth" data-quick="off" data-max-today', 'Decade, year, month, day: four presses and no scrolling back through 480 months.'),
     ],
   },
   {
@@ -299,12 +315,14 @@ export const TYPES = [
     intent: `<code>time</code> holds a time of day as <code>HH:MM</code> in 24-hour form, with <code>step</code> for seconds or for slots.`,
     limits: [
       `Whether the field shows 12 or 24 hours follows the device and ignores the page.`,
-      `The system picker is a dial or a pair of wheels and ignores slots: with <code>step="1800"</code> it still offers every minute and fails validation afterwards. The picker drawn here only offers the minutes the step allows.`,
+      `The system picker is a dial or a pair of wheels and ignores slots: with <code>step="1800"</code> it still offers every minute and fails validation afterwards. The picker drawn here only offers the minutes the step allows, and <code>data-pick="slots"</code> turns it into one button per bookable time.`,
       `It has no time zone and can't hold a duration longer than a day.`,
     ],
     tokens: [],
     more: [
       f('x-remind', 'Remind me at', 'type="time" name="remind" step="900" value="08:15"', 'Quarter hours, from <code>step="900"</code>.'),
+      f('x-table', 'Table for two', 'type="time" name="table" data-pick="slots" data-picker="open" min="17:30" max="21:30" step="1800" data-taken="19:00,19:30,20:00" required', 'One button per table time. The ones already booked are struck out.'),
+      f('x-doctor', 'Appointment', 'type="time" name="appointment" data-pick="slots" min="09:00" max="12:00" step="900" data-taken="09:15,10:00,10:45,11:30"', 'Quarter-hour slots between <code>min</code> and <code>max</code>.'),
       f('x-collect', 'Collect between 10 and 4', 'type="time" name="collect" min="10:00" max="16:00" step="1800" value="11:30"', 'Hours outside <code>min</code> and <code>max</code> can\'t be pressed.'),
     ],
   },
