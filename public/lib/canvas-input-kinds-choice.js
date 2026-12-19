@@ -3,6 +3,7 @@
 // draw the control whole (draws: true), so the light-DOM input is at opacity 0 over its drawn picture.
 
 import { mix, alpha, text, pill, ring, clamp, contrast, Spring } from './canvas-input-draw.js';
+import { ownPicker, pickerCss, colourMixer } from './canvas-input-pickers.js';
 
 const springs = new WeakMap();
 const spring = (el, v, k) => { let s = springs.get(el); if (!s) { s = new Spring(v, k); springs.set(el, s); } return s; };
@@ -316,7 +317,7 @@ canvas-input[kind-now=range-pair] > input[type=range]::-moz-range-thumb { pointe
 // real buttons drawn as dots, a line of sample text in the chosen colour, and its WCAG contrast ratio
 // against the brand's surface colour, with AA and AAA marked.
 const color = {
-  css: `canvas-input[kind-now=color] > input[type=color] { width: 64px; height: 40px; border: 0; padding: 0; margin: 3px 6px; background: none; cursor: pointer; }`,
+  css: `canvas-input[kind-now=color] > input[type=color] { width: 64px; height: 40px; border: 0; padding: 0; margin: 3px 6px; background: none; cursor: pointer; }` + pickerCss('color', 'color'),
   build(api) {
     const { input, parts, make } = api;
     parts.field.style.cssText = 'flex-direction:row;align-items:center';
@@ -326,6 +327,9 @@ const color = {
     const row = make('div', { role: 'group', 'aria-label': 'Swatches', style: 'display:flex;gap:6px;flex-wrap:wrap' }, parts.below);
     api.state.sw = sw.map((c) => make('button', { class: 'icon swatch', 'aria-label': c, 'data-c': c, style: 'width:34px;height:34px;background:transparent;border:0', onclick: () => api.setValue(input, c) }, row));
     api.state.ratio = ratio;
+    // The system colour dialog is replaced by three sliders the canvas draws.
+    const picker = ownPicker(api, 'Mix a colour');
+    if (picker) api.state.mixer = colourMixer(api, picker);
     const sync = () => {
       const c = input.value, bg = api.host._brand?.surface || '#ffffff';
       sample.textContent = 'Sample text';
@@ -344,6 +348,7 @@ const color = {
     const k = api.state.k;
     const r = g.rect(api.state.ratio);
     if (r) { ctx.fillStyle = alpha(k >= 4.5 ? brand.ok : k >= 3 ? brand.warn : brand.danger, 0.16); pill(ctx, r, 6); ctx.fill(); }
+    api.state.mixer?.(api, g);
     for (const b of api.state.sw) {
       const s = g.rect(b); if (!s) continue;
       const on = b.getAttribute('aria-pressed') === 'true';

@@ -1,9 +1,11 @@
 // canvas-input-kinds-time.js: kinds for date, time, datetime-local, month and week.
-// The native input and its system picker are kept: the field is typed in or opened as usual. What is
-// added is what the field does not show: the day of the week and how far away it is, a clock face, the
+// The native input is kept for its value, its form and its validation. Its system picker is not: each
+// kind has a picker of its own from canvas-input-pickers.js, a panel of real buttons drawn by the same
+// canvas (data-picker="native" on the input keeps the system one). Also added is what the field does not show: the day of the week and how far away it is, a clock face, the
 // same moment in other time zones, the month in its year, the days of a week. Quick choices are buttons.
 
 import { alpha, text, pill, clamp, Spring } from './canvas-input-draw.js';
+import { ownPicker, pickerCss, calendar, monthGrid, timeGrid, isoWeek } from './canvas-input-pickers.js';
 
 const DAY = 86400000;
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -27,8 +29,11 @@ const weekStart = (d) => { const s = new Date(d); s.setDate(s.getDate() - ((s.ge
 // The weekday and the distance from today in words, a week strip drawn under the field with the chosen
 // day marked and days outside min and max struck through, and quick choices.
 const date = {
+  css: pickerCss('date', 'date'),
   build(api) {
     const { input } = api;
+    const picker = ownPicker(api, 'Choose a date');
+    if (picker) calendar(api, picker, { get: () => input.value, put: (d) => api.setValue(input, d), limits: () => [parseDate(input.min), parseDate(input.max)] });
     api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     if (input.dataset.quick !== 'off') quick(api, [
       ['Today', () => iso(today())],
@@ -73,8 +78,11 @@ const date = {
 // words, and buttons that move it by 15 minutes or an hour.
 const add = (v, mins) => { const [h, m] = (v || '09:00').split(':').map(Number); const t = (((h * 60 + m + mins) % 1440) + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const time = {
+  css: pickerCss('time', 'time'),
   build(api) {
     const { input } = api;
+    const picker = ownPicker(api, 'Choose a time');
+    if (picker) timeGrid(api, picker, { get: () => input.value.slice(0, 5), put: (t) => api.setValue(input, t), limits: () => [input.min, input.max] });
     api.state.face = api.make('span', { style: 'display:block;width:44px;height:44px;margin-right:2px', 'aria-hidden': 'true' }, api.parts.after);
     quick(api, [['Now', () => { const d = new Date(); return add('00:00', d.getHours() * 60 + d.getMinutes()); }], ['−15 min', () => add(input.value, -15)], ['+15 min', () => add(input.value, 15)], ['+1 hour', () => add(input.value, 60)]]);
     api.state.h = new Spring(0, 0.18);
@@ -128,8 +136,15 @@ export function instantFrom(value, zone) {
   return new Date(guess - zoneOffset(zone, guess - zoneOffset(zone, guess)));
 }
 const datetime = {
+  css: pickerCss('datetime', 'datetime-local'),
   build(api) {
     const { input } = api;
+    const picker = ownPicker(api, 'Choose a date and time');
+    if (picker) {
+      const part = (i) => input.value.split('T')[i] || '';
+      calendar(api, picker, { keepOpen: true, get: () => part(0), put: (d) => api.setValue(input, `${d}T${part(1).slice(0, 5) || '09:00'}`), limits: () => [parseDate(input.min), parseDate(input.max)] });
+      timeGrid(api, picker, { get: () => part(1).slice(0, 5), put: (t) => api.setValue(input, `${part(0) || iso(today())}T${t}`) });
+    }
     const zones = (input.dataset.zones || 'Europe/London,America/New_York,Asia/Tokyo').split(',').map((s) => s.trim());
     const list = api.make('div', { role: 'list', 'aria-label': 'In other time zones', style: 'display:grid;gap:4px;width:100%' }, api.parts.below);
     api.state.rows = zones.map((z) => {
@@ -176,8 +191,11 @@ const datetime = {
 // The twelve months of the chosen year drawn as a bar under the field, with the chosen one filled, and
 // buttons for the month before and after.
 const month = {
+  css: pickerCss('month', 'month'),
   build(api) {
     const { input } = api;
+    const picker = ownPicker(api, 'Choose a month');
+    if (picker) monthGrid(api, picker, { get: () => input.value, put: (m) => api.setValue(input, m), limits: () => [input.min, input.max] });
     const shift = (n) => () => { const [y, m] = (input.value || iso(today()).slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
     api.state.bar = api.make('div', { style: 'height:34px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     quick(api, [['Previous month', shift(-1)], ['This month', () => iso(today()).slice(0, 7)], ['Next month', shift(1)]]);
@@ -208,8 +226,11 @@ export function weekDates(value) {
   return Array.from({ length: 7 }, (_, i) => new Date(+start + i * DAY));
 }
 const week = {
+  css: pickerCss('week', 'week'),
   build(api) {
     const { input } = api;
+    const picker = ownPicker(api, 'Choose a week');
+    if (picker) calendar(api, picker, { week: true, get: () => { const d = weekDates(input.value); return d ? iso(d[0]) : ''; }, put: (d) => api.setValue(input, isoWeek(parseDate(d))), limits: () => [weekDates(input.min)?.[0] ?? null, weekDates(input.max)?.[6] ?? null] });
     api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     const sync = () => {
       const days = weekDates(input.value);

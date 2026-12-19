@@ -1,0 +1,55 @@
+# Form controls: what each input type is for, and why people leave it
+
+Notes behind the pages under `/input-types/`. I keep adding to this as I read more. Each page's "Where it falls short" list comes from here, through `tools/input-types/types.mjs`.
+
+Last read: 2026-12-19.
+
+## What people say they can't get
+
+- Styling is the top complaint. In the State of HTML 2024 survey, styling and customising form controls was the most-named pain point for forms (https://2024.stateofhtml.com/en-US/features/forms/). I couldn't find the 2025 results when I looked.
+- Pickers are the second. The date, time and colour inputs open a dialog that belongs to the operating system. It can't be styled, it differs on every platform, and on Android it covers the screen. My own note from testing on a phone: the colour dialog is the worst of them, and the date dialog is slow for any date far from today.
+- The value and the validation are the part people want to keep: an ISO date whatever the locale, `min`, `max`, `step`, `required`, the form's own submit and reset, and the browser's autofill. Rebuilding a control as `div`s loses all of that, and form-associated custom elements get the form value back but not autofill.
+- Autofill inside shadow DOM has been unreliable across browsers, which is the reason `<canvas-input>` keeps its inputs in the light DOM. Chrome's `:autofill` matches a native control in a shadow tree, but password managers and Safari and Firefox have had open bugs finding fields there. I have not re-tested each browser.
+
+## Type by type
+
+| Type | What it is for | Why it gets replaced | Source |
+|---|---|---|---|
+| `number` | A quantity you could step up or down | Mouse wheel changes the value, letters such as `e` are let in, `value` is empty when the text isn't a number, trouble with some assistive technology. GOV.UK moved to `type="text" inputmode="numeric" pattern="[0-9]*"` | https://technology.blog.gov.uk/2020/02/24/why-the-gov-uk-design-system-team-changed-the-input-type-for-numbers/ |
+| `date` | A calendar day as `YYYY-MM-DD` | The system picker: no styling, no prices or closed days, no range. For a date known by heart GOV.UK asks for three text fields | https://design-system.service.gov.uk/patterns/dates/ |
+| `month`, `week` | A year and month, an ISO week | No picker outside Chromium on a desktop (`month`) or outside Chromium at all (`week`) | MDN compatibility tables, not re-tested |
+| `time`, `datetime-local` | A time of day, a date and time with no zone | 12 or 24 hours follows the device, the picker ignores `step`, there is no time zone | HTML standard |
+| `color` | One `#rrggbb` colour | The system dialog, no alpha, no palette, can't be empty | HTML standard |
+| `tel` | The phone keypad | No validation or formatting by design, so libphonenumber and a country picker are added | HTML standard |
+| `url` | An absolute URL | `example.com` fails without a scheme | HTML standard |
+| `email` | An address, or a comma list with `multiple` | Shape check only, no typo help, the list is a plain line of text | HTML standard |
+| `password` | Hidden text the password manager knows about | No reveal in Chromium, no strength, rules can't be told to a password manager | https://web.dev/articles/sign-in-form-best-practices |
+| `file` | The system chooser | No preview, size, progress or removal, `accept` isn't enforced for a drop (measured on `/input-types/`) | Measured |
+| `range` | A rough position | No visible value, one thumb, can't be empty | HTML standard |
+| `checkbox`, `radio` | Yes or no, one of a few | Hard to restyle into switches, cards, segments and stars | State of HTML 2024 |
+| one-time code | Not a type: `text` with `autocomplete="one-time-code"` | Six inputs break the keyboard's suggestion, paste and screen readers | https://web.dev/articles/sms-otp-form |
+
+## Autofill rules I built the forms from
+
+- Every field has an `autocomplete` value from the HTML standard's list (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill), a stable `name` and `id`, and sits in a `<form>` with a submit button.
+- Sign in: `username` on the email field even though it's `type="email"`, `current-password` on the password. Sign up and change: `new-password`. Ask for the password once. Don't block paste. (https://web.dev/articles/sign-in-form-best-practices)
+- Cards: `cc-name`, `cc-number`, `cc-exp`, `cc-csc`, all text fields, `inputmode="numeric"` on the digits, never `type="number"`, and not `type="password"` for the code. (https://web.dev/articles/payment-and-address-form-best-practices)
+- Addresses: `shipping` or `billing` in front of every token in the section, the contact fields included. One textarea with `street-address` copes with more address formats than numbered lines.
+- Codes: one input, `autocomplete="one-time-code"`, `inputmode="numeric"`. The text message ends with `@domain #code` for WebOTP and for Safari's suggestion. (https://web.dev/articles/sms-otp-form)
+- A filled field matches `:autofill` until it's edited. Firefox only matches it on username and password fields, according to the modern-web-guidance guide I read. Not re-tested.
+
+## What I measured (see findings/input-types.md)
+
+- Chromium 158's own card and address autofill, triggered through the DevTools protocol, filled inputs that are drawn by a canvas: 4 of 4 card fields on the drawn card, 9 of 9 delivery fields.
+- It filled `cc-exp` as `08/2029` into a field with room for it, and a UK number as `7700900123` with no leading 0.
+- A bare `email` token in a `shipping` section was not filled.
+
+## Ideas this points at, not built yet
+
+- A date of birth as three fields over one hidden-from-sight date input, with `bday-day`, `bday-month`, `bday-year`.
+- "At least one of these" for a checkbox group, as a validity rule on the fieldset's wrapper.
+- A combobox for `search` with the suggestions drawn by the canvas and the input left native.
+- A colour input with alpha, once I've checked what the `alpha` attribute does in Chrome.
+- A file input that can remove one file from several, by rebuilding `files` from a `DataTransfer`.
+- A two-step sign-in (email, then password) that a password manager still follows.
+- Passkeys with a real server behind `autocomplete="username webauthn"`.

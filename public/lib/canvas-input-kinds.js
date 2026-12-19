@@ -19,6 +19,7 @@ import * as action from './canvas-input-kinds-action.js';
 export function kindFor(el) {
   if (el.localName === 'fieldset') return el.querySelector('input[type=checkbox]') ? 'checkbox' : 'segmented';
   if (el.localName === 'button') return el.type;   // submit, reset or button
+  if (el.localName === 'select') return 'select';
   const type = (el.getAttribute('type') || 'text').toLowerCase();
   if (type === 'text' && el.autocomplete === 'one-time-code') return 'otp';
   if (type === 'text' && el.dataset.mask) return 'mask';
@@ -297,12 +298,12 @@ const url = {
 // A country select (a real select) before the field, the number grouped as it is typed, and the digits
 // still to come drawn faintly after the caret, measured in the input's own font.
 export const COUNTRIES = {
-  GB: { name: 'United Kingdom', code: '+44', pattern: '##### ######', example: '07700 900123' },
+  GB: { trunk: '0', name: 'United Kingdom', code: '+44', pattern: '##### ######', example: '07700 900123' },
   US: { name: 'United States', code: '+1', pattern: '(###) ###-####', example: '(201) 555-0123' },
-  FR: { name: 'France', code: '+33', pattern: '## ## ## ## ##', example: '06 12 34 56 78' },
-  DE: { name: 'Germany', code: '+49', pattern: '#### ########', example: '0151 23456789' },
+  FR: { trunk: '0', name: 'France', code: '+33', pattern: '## ## ## ## ##', example: '06 12 34 56 78' },
+  DE: { trunk: '0', name: 'Germany', code: '+49', pattern: '#### ########', example: '0151 23456789' },
   IN: { name: 'India', code: '+91', pattern: '##### #####', example: '81234 56789' },
-  JP: { name: 'Japan', code: '+81', pattern: '###-####-####', example: '090-1234-5678' },
+  JP: { trunk: '0', name: 'Japan', code: '+81', pattern: '###-####-####', example: '090-1234-5678' },
 };
 export function formatTel(digits, pattern) {
   let out = '', i = 0;
@@ -320,10 +321,25 @@ const tel = {
     sel.value = input.dataset.country || 'GB';
     api.state.sel = sel;
     input.setAttribute('inputmode', 'tel');
-    const apply = () => {
-      const c = COUNTRIES[sel.value];
+    const apply = (e) => {
+      let c = COUNTRIES[sel.value];
       const atEnd = input.selectionStart === input.value.length;
-      const digits = input.value.replace(/\D/g, '').slice(0, c.pattern.split('#').length - 1);
+      // Chromium's autofill can give a national number without its leading 0 (7700 900123). When a whole
+      // number arrives in one go, one digit short and without the trunk digit, the 0 is put back.
+      const whole = e && e.isTrusted && (!e.inputType || e.inputType === 'insertReplacementText' || e.inputType === 'insertFromPaste');
+      const bare = input.value.replace(/\D/g, '');
+      if (whole && c.trunk && !/^\s*(\+|00)/.test(input.value) && !bare.startsWith(c.trunk) && bare.length === c.pattern.split('#').length - 2) input.value = c.trunk + bare;
+      // Autofill and paste often give the international form (+44 7700 900123). The country is set from
+      // the prefix and the number is shown in its national form.
+      const intl = /^\s*(\+|00)/.test(input.value) && Object.entries(COUNTRIES).find(([, k]) => input.value.replace(/^\s*00/, '+').replace(/[^\d+]/g, '').startsWith(k.code));
+      if (intl) {
+        sel.value = intl[0];
+        const rest = input.value.replace(/^\s*00/, '+').replace(/[^\d+]/g, '').slice(intl[1].code.length);
+        input.value = (COUNTRIES[intl[0]].trunk ?? '') + rest;
+      }
+      const c2 = COUNTRIES[sel.value];
+      const digits = input.value.replace(/\D/g, '').slice(0, c2.pattern.split('#').length - 1);
+      c = c2;
       const v = formatTel(digits, c.pattern);
       if (v !== input.value) { input.value = v; if (atEnd) input.setSelectionRange(v.length, v.length); }
       input.placeholder = c.example;
@@ -549,6 +565,10 @@ const mask = {
     const upper = input.dataset.case === 'upper';
     const apply = () => {
       const atEnd = input.selectionStart === input.value.length;
+      // Chrome fills an expiry field as 08/2029 when the field has no maxlength. A ##/## mask takes the
+      // last two digits of the year.
+      const long = input.autocomplete === 'cc-exp' && /^\s*(\d{1,2})\s*[/-]\s*(\d{4})\s*$/.exec(input.value);
+      if (long) input.value = `${long[1].padStart(2, '0')}/${long[2].slice(2)}`;
       let v = applyMask(input.value, pattern);
       if (upper) v = v.toUpperCase();
       if (v !== input.value) { input.value = v; if (atEnd) input.setSelectionRange(v.length, v.length); }
@@ -620,6 +640,16 @@ export const kinds = {
   mask, tags,
   text: text_, otp, search, email, url, tel, password, number,
   textarea: text_,
+  // A select is drawn in the field's box like a text field, with a chevron where the system arrow was.
+  select: {
+    css: `canvas-input[kind-now=select] > select { appearance: none; -webkit-appearance: none; padding-right: 40px; width: 100%; }`,
+    over(api, g) {
+      const { ctx, brand, field } = g; if (!field) return;
+      const x = field.x + field.w - 22, y = field.y + field.h / 2;
+      ctx.save(); ctx.strokeStyle = brand.ink; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(x - 5, y - 3); ctx.lineTo(x, y + 3); ctx.lineTo(x + 5, y - 3); ctx.stroke(); ctx.restore();
+    },
+  },
   hidden: { frame: false },
   ...choice.kinds, ...time.kinds, ...action.kinds,
 };

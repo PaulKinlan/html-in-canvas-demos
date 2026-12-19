@@ -61,3 +61,37 @@ Also seen while building (C157, not in a live check):
 - Forms: `accept` is not checked for files set through `DataTransfer`; validity stays true.
 - Forms: two `type="range"` inputs with `pointer-events: none` and thumb `pointer-events: auto` are hit tested by thumb when drawn at opacity 0 in a canvas.
 - Drawing: `drawElementImage()` on a hidden input throws "No cached paint record"; without `drawable` it throws that descendants must have the attribute.
+
+## 2026-12-19: pages per type, drawn pickers, autofill
+
+Pages: `/input-types/<type>.html` for 22 types and patterns, and five autofill pages (`autofill-sign-in`, `-sign-up`, `-card`, `-address`, `-code`). They are written by `node tools/input-types/build.mjs` from `tools/input-types/src/` and `types.mjs`. `node tools/input-types/measure.mjs` records each page's live checks and `node tools/input-types/autofill.mjs` records the browser's own autofill, both into `tools/input-types/measured.json`, and the pages' Findings are written from that file. Research notes: `docs/form-controls-research.md`.
+
+| Result | Browser, date | How |
+|---|---|---|
+| Live checks pass on all 27 new pages (6 each, 2 on hidden, 7 on the card page) | Headless Chromium 157, 2026-12-19 | `measure.mjs` |
+| 28 of 28 pages hold still | Headless Chromium 157, 2026-12-19 | `npm run check:jank` |
+| A date, time, datetime-local, month, week or colour input with `pointer-events: none` and its click cancelled never opened a picker; a touch on the field opened the drawn panel; a touch on a day button set `value` to 2026-12-22 and fired input | Headless Chromium 157 as a Pixel 7, 2026-12-19 | scripted touch |
+| Card autofill fills the four inputs drawn on the card (`<card-face>`), each `:autofill` and valid; the number is regrouped and 08/2029 becomes 08/29 while the mark stays | Chromium 158 (full build), 2026-12-19 | `autofill.mjs` (CDP `Autofill.trigger`) |
+| Address autofill fills 9 of 9 delivery fields, a `<select>` with `shipping country` included, and 4 of 4 of the one-box billing form (a textarea got both street lines) | Chromium 158, 2026-12-19 | `autofill.mjs` |
+| Sign-up: `name`, `username` (the email) and `tel` filled from an address profile; `given-name`, `family-name`, `organization` filled; `nickname`, `organization-title`, `bday`, `url` were left empty | Chromium 158, 2026-12-19 | `autofill.mjs` |
+| `autocomplete="email"` in a form whose other fields say `shipping` was left empty; `shipping email` was filled | Chromium 158, 2026-12-19 | `autofill.mjs`, before and after the change |
+| A UK number was filled as 7700900123 (no leading 0) | Chromium 158, 2026-12-19 | `autofill.mjs` |
+| The browser's autofill background is gone with `transition: background-color 600000s` on `:autofill` (computed alpha 0) | Chromium 158, 2026-12-19 | computed style after a fill |
+
+Things that bit:
+
+- A click dispatched on a slotted input also passes through the shadow tree's field box, so the panel opened and shut in one event. The field's handler ignores a click whose first target is the input.
+- The headless shell has no `Autofill` protocol domain. The full Chromium build has, and it is version 158 here while the shell is 157.
+- `Autofill.trigger` refuses a card and an address in one call.
+- The test stage is 340 px tall, so six fixtures mounted together were clipped and set to 0 by 0. The checks mount one at a time.
+
+Not verified (all need the phone, Chrome 159 on Android):
+
+- That no system dialog opens for date, time, month, week and colour, including when a failed submit calls `focus()` on one.
+- A saved password, a generated password and a passkey on the sign-in and sign-up pages. The DevTools protocol can't fill those.
+- The code from a text message on `/input-types/autofill-code.html` (the message to send is on the page).
+- A real saved card and address from Chrome's own list, and Google Pay's card prompt.
+- The touch keyboard for each `inputmode`, touch drags of the colour sliders, and frame rate of the card turning.
+- The `:autofill` line in `npm run reports`: each form reports once, with token names and no values, the first time a field is filled.
+
+For the index: `/input-types/` is now an overview with one example per type; pickers are in `public/lib/canvas-input-pickers.js`; the drawn card is `public/lib/card-face.js`.

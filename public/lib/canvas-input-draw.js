@@ -55,9 +55,14 @@ export function drawFrame(g) {
   const r = Math.min(brand.radius, field.h / 2);
   ctx.save();
   ctx.shadowColor = brand.shadow; ctx.shadowBlur = 6 + 10 * g.focus; ctx.shadowOffsetY = 2;
-  ctx.fillStyle = brand.surface;
+  // A field the browser filled is tinted with the accent and gets a bar down its left edge.
+  ctx.fillStyle = g.filled > 0.01 ? mix(brand.surface, brand.accent, 0.1 * g.filled) : brand.surface;
   ctx.beginPath(); ctx.roundRect(field.x, field.y, field.w, field.h, r); ctx.fill();
   ctx.restore();
+  if (g.filled > 0.01) {
+    ctx.save(); ctx.beginPath(); ctx.roundRect(field.x, field.y, field.w, field.h, r); ctx.clip();
+    ctx.fillStyle = brand.accent; ctx.globalAlpha = g.filled; ctx.fillRect(field.x, field.y, 4, field.h); ctx.restore();
+  }
   ctx.save();
   ctx.lineWidth = 1 + g.focus * 1.2 + g.bad * 0.6;
   ctx.strokeStyle = g.bad > 0.01 ? mix(brand.line, brand.danger, g.bad) : mix(brand.line, brand.accent, g.focus);

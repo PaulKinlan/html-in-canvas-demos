@@ -23,7 +23,7 @@
 //                                 a check of your own, after the browser's. An empty string is valid.
 //                                 While a promise is pending the input is invalid ("Checking…"), so the
 //                                 form cannot be sent with an unchecked value.
-//   element.state                 { dirty, touched, submitted, pending, valid, message, shown }
+//   element.state                 { dirty, touched, submitted, pending, valid, message, shown, autofilled }
 //   event "canvas-input-state"    fired on the wrapper when state changes
 //   CanvasInput.restyle(root?)    read the brand tokens again after the page changed its CSS
 //
@@ -53,6 +53,9 @@ canvas-input:not([plain]) > :is(input, textarea, select):not([type=checkbox], [t
   min-height: 46px; padding: 11px 14px; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none;
   font: inherit; font-size: max(16px, 1em); color: inherit;
 }
+/* A field the browser filled gets a background the page cannot override. A transition this long keeps the
+   field's own colours, and the canvas draws the filled state instead. */
+canvas-input:not([plain]) :is(input, select, textarea):is(:autofill, :-webkit-autofill) { transition: background-color 600000s 0s, color 600000s 0s; }
 canvas-input:not([plain]) > input::placeholder { color: color-mix(in srgb, currentColor 45%, transparent); }
 canvas-input:not([plain])[draws] > input, canvas-input:not([plain])[draws] > fieldset input { opacity: 0; }
 canvas-input:not([plain]) > [slot=label] { display: block; font-weight: 600; font-size: 0.95em; }
@@ -172,12 +175,12 @@ export class CanvasInput extends HTMLElement {
 
   #canvas = null; #ctx = null; #content = null; #box = null;
   #near = true; #w = 0; #h = 0; #pending = 0; #raf = 0; #until = 0; #kind = null; #api = null; #seq = 0;
-  #springs = { focus: new Spring(), bad: new Spring(), good: new Spring(), hover: new Spring() };
+  #springs = { focus: new Spring(), bad: new Spring(), good: new Spring(), hover: new Spring(), fill: new Spring() };
   #shake = -1e9; #pointer = null;
   _brand = null;
   paints = 0;
   plain = !SUPPORTED;
-  state = { dirty: false, touched: false, submitted: false, pending: false, valid: true, message: '', shown: false };
+  state = { dirty: false, touched: false, submitted: false, pending: false, valid: true, message: '', shown: false, autofilled: false };
   validate = null;
 
   constructor() {
@@ -365,6 +368,7 @@ export class CanvasInput extends HTMLElement {
     // there is none (an async check that passed leaves "Checking…" behind otherwise).
     const native = targets.find((el) => el.validity.valid === false && !el.validity.customError)?.validationMessage;
     input.setCustomValidity(message && message !== native ? message : '');
+    this.state.autofilled = this.#filled();
     const valid = !message;
     const shown = !valid && (this.state.touched || this.state.submitted);
     Object.assign(this.state, { valid, message, shown });
@@ -374,9 +378,18 @@ export class CanvasInput extends HTMLElement {
     this.toggleAttribute('dirty', this.state.dirty);
     this.toggleAttribute('touched', this.state.touched);
     this.toggleAttribute('pending', this.state.pending);
+    this.toggleAttribute('autofilled', this.state.autofilled);
     this.#emit();
     this.request();
   }
+  // #region autofill
+  // The browser fills the real input, fires input and change on it, and marks it :autofill until the
+  // person edits it. Nothing is copied: the wrapper only reads the mark, at each event and each paint
+  // (a suggestion that is being previewed sets the mark with no event).
+  #filled() {
+    try { return this.inputs.some((el) => el.matches(':autofill')); } catch { return false; }
+  }
+  // #endregion autofill
   #emit() { this.dispatchEvent(new CustomEvent('canvas-input-state', { bubbles: true, detail: { ...this.state } })); }
   // #endregion validate
 
@@ -429,7 +442,10 @@ export class CanvasInput extends HTMLElement {
     };
     const input = this.input;
     const focusIn = this.matches(':focus-within');
+    const filled = this.#filled();
+    if (filled !== this.state.autofilled) queueMicrotask(() => this.revalidate());
     const sp = this.#springs;
+    sp.fill.set(filled ? 1 : 0);
     sp.focus.set(focusIn ? 1 : 0);
     sp.bad.set(this.state.shown ? 1 : 0);
     sp.good.set(this.state.valid && this.state.dirty && this.state.touched && !this.state.pending ? 1 : 0);
@@ -445,7 +461,7 @@ export class CanvasInput extends HTMLElement {
     ctx.translate(BLEED + dx, BLEED);
     const g = {
       ctx, w, h, brand, rect, input, now, t: now / 1000, dx,
-      focus: sp.focus.v, bad: sp.bad.v, good: sp.good.v, hover: sp.hover.v,
+      focus: sp.focus.v, bad: sp.bad.v, good: sp.good.v, hover: sp.hover.v, filled: sp.fill.v,
       focusVisible: !!this.querySelector(':focus-visible') || !!this.shadowRoot.querySelector(':focus-visible'),
       state: this.state, pointer: this.#pointer,
       field: rect(this.parts.row),
