@@ -15,7 +15,7 @@
 // made by the card. Before this script runs, or without it, the fields are plain labelled inputs.
 //
 // Elements: <stay-picker>, <fare-picker>, <table-picker>, <meeting-picker>, <alarm-picker>, <report-picker>,
-// <week-picker>, <statement-picker>, <birth-picker>.
+// <week-picker>, <statement-picker>, <birth-picker>, <when-picker>, <zones-picker>, <clock-picker>, <repeat-picker>.
 // Attributes: today="YYYY-MM-DD" (the first day on sale, default the real date), min-age on <birth-picker>, and class, which is copied to
 // the canvas so that a brand class works. Property: card, the object from stay.js and the others.
 import { todayISO, toDay, toISO, weekdayOf } from './core.js';
@@ -28,6 +28,10 @@ import { ReportCard } from './report.js';
 import { WeekCard } from './week.js';
 import { StatementCard } from './statement.js';
 import { BirthCard } from './birth.js';
+import { WordsCard } from './words.js';
+import { ZonesCard } from './zones.js';
+import { DialCard } from './dial.js';
+import { RepeatCard } from './repeat.js';
 
 // The stylesheet, unless the page already links it (linking it in the <head> avoids a restyle).
 const css = new URL('./pickers.css', import.meta.url).href;
@@ -58,6 +62,10 @@ const KINDS = {
   'week-picker': ['week', (canvas, today, v) => new WeekCard(canvas, { today, week: v('week') })],
   'statement-picker': ['statement', (canvas, today, v) => new StatementCard(canvas, { today, month: v('month') })],
   'birth-picker': ['birth', (canvas, today, v, el) => new BirthCard(canvas, { today, minAge: +(el.getAttribute('min-age') ?? 18) })],
+  'when-picker': ['words', (canvas, today, v, el) => new WordsCard(canvas, { ...(el.getAttribute('now') ? { now: el.getAttribute('now') } : {}), text: canvas.fields.find((f) => f.type === 'text')?.value ?? '' })],
+  'zones-picker': ['zones', (canvas, today, v) => new ZonesCard(canvas, { today, start: v('datetime-local') })],
+  'clock-picker': ['dial', (canvas, today, v) => { const own = canvas.fields.find((f) => f.type === 'time'); return new DialCard(canvas, { time: v('time') || '10:30', open: own?.min || '07:00', close: own?.max || '19:00' }); }],
+  'repeat-picker': ['repeat', (canvas, today, v) => new RepeatCard(canvas, { today, start: v('date', 0) || today })],
 };
 // #endregion kinds
 

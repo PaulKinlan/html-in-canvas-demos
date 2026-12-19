@@ -55,3 +55,12 @@ Date of birth:
 
 What `/date-pickers/` does with that: the field is a native date input that starts empty and can be typed, with `min`, `max` and `autocomplete="bday"`. For a tap, the choice is split into decade, year, month and day, each one screen of buttons, so there's no list to scroll and no default to undo.
 
+## Patterns beyond the calendar (added 2026-12-19)
+
+- Typed in words. Todoist's quick add reads the date out of the task text and highlights the part it read, and Fantastical does the same for events. ([MacStories on building a natural language parser](https://www.macstories.net/ios/things-automation-building-a-natural-language-parser-in-workflow/), [The Sweet Setup on Todoist](https://thesweetsetup.com/using-natural-language-with-todoist/)). The chrono library is the usual JavaScript parser, and a [Discourse proposal](https://meta.discourse.org/t/natural-language-processing-for-date-chooser/199608?tl=en) asks for "next friday at 10am" beside its calendar.
+- Clock face. Android's time picker has a dial and a typed input, and Material says the dial should not be the only way in. ([Android time pickers](https://developer.android.com/develop/ui/compose/components/time-pickers), [Material 2 time pickers](https://m2.material.io/components/time-pickers))
+- Time zones. World Time Buddy lines up each city's day and moves one slider across them, with work hours marked. A [GNOME Calendar issue](https://gitlab.gnome.org/GNOME/gnome-calendar/-/issues/38) asks for the same in its event dialog.
+- Repeats. Calendar apps store an RFC 5545 RRULE: a frequency, an interval, days and an end. ([MUI scheduler on recurring events](https://mui.com/x/react-scheduler/recurring-events/))
+
+`/date-patterns/` builds one card for each on the native inputs.
+

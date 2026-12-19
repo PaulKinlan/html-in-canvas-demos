@@ -124,15 +124,37 @@ export class Card {
     ctx.restore();
     return b;
   }
+  // #region guard
   /**
-   * Keep a native date or time field from opening the system dialog on a touch, because the picker is
-   * already on screen in the card. Typing with a keyboard is left alone.
+   * Keep a native date or time field from opening the system's own dialog on a touch: the picker is
+   * already on screen in the card, and the dialog is only wanted when the card can't be drawn. Three things
+   * stop it. On a touch screen the stylesheet takes the input out of hit testing, so the tap lands on its
+   * label. The label's click is cancelled, so it isn't passed on to the input. And if a touch does reach
+   * the input, it is read-only for that tap and its click is cancelled. A mouse and a keyboard still type
+   * in the field. None of this runs when the card fell back to plain HTML.
    */
   guard(input, onTap) {
-    input.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { input.readOnly = true; input.dataset.guard = '1'; } onTap?.(); });
-    input.addEventListener('click', (e) => { if (input.dataset.guard) e.preventDefault(); });
-    input.addEventListener('blur', () => { if (input.dataset.guard) { input.readOnly = false; delete input.dataset.guard; } });
+    const label = input.closest('label') ?? input;
+    let touch = false;
+    const live = () => touch && !this.stage?.plain;
+    const release = () => { if (input.dataset.guard) { input.readOnly = false; delete input.dataset.guard; } };
+    label.addEventListener('pointerdown', (e) => {
+      touch = e.pointerType !== 'mouse';
+      onTap?.();
+      if (!live() || e.target !== input) return;
+      // Read-only also bars the input from validation, so it's given back as soon as the tap is over.
+      input.readOnly = true; input.dataset.guard = '1';
+      setTimeout(() => { if (document.activeElement !== input) release(); }, 700);
+    });
+    label.addEventListener('click', (e) => { if (live()) e.preventDefault(); });
+    input.addEventListener('blur', release);
   }
+  // #endregion guard
+  /**
+   * True for a press on a part of the card that the canvas paints itself (a graph, a strip, a row of dots).
+   * The target there is the canvas or the empty box that reserves the space, never a control.
+   */
+  bare(e) { return !e.target.closest?.('button, input, select, label, a'); }
   /** A copy of the pixels under an element, to slide or zoom away while what replaces it comes in. */
   snap(el) {
     if (!this.stage || this.stage.plain || reducedMotion()) return null;

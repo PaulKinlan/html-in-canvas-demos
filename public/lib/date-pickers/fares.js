@@ -31,9 +31,9 @@ export class FareCard extends RangeCard {
     canvas.addEventListener('change', (e) => { if (e.target.name === 'trip') this.sync(); });
     // The graph has no elements in it: the canvas maps a press on it to a day.
     const dayAt = (e) => { const r = canvas.getBoundingClientRect(), b = boxIn(canvas, this.chart), x = e.clientX - r.left - b.x, y = e.clientY - r.top - b.y; return x >= 0 && x <= b.w && y >= 0 && y <= b.h ? toISO(toDay(fares.today) + clamp(Math.floor((x / b.w) * FareCard.SPAN), 0, FareCard.SPAN - 1)) : null; };
-    canvas.addEventListener('pointermove', (e) => { const d = e.target === canvas ? dayAt(e) : null; if (d !== this.scrub) { this.scrub = d; this.request(); } });
+    canvas.addEventListener('pointermove', (e) => { const d = this.bare(e) ? dayAt(e) : null; if (d !== this.scrub) { this.scrub = d; this.request(); } });
     canvas.addEventListener('pointerleave', () => { this.scrub = null; });
-    canvas.addEventListener('click', (e) => { const d = e.target === canvas ? dayAt(e) : null; if (d) { this.show(d); this.pick(d); } });
+    canvas.addEventListener('click', (e) => { const d = this.bare(e) ? dayAt(e) : null; if (d) { this.show(d); this.pick(d); } });
     this.heights = [];
     this.start();
   }

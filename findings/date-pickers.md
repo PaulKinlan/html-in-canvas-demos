@@ -52,9 +52,19 @@ Where the types are used, from the research for these three (sources in docs/dat
 - A card taller than the check panel isn't hit tested below about 400 px, so the checks move a card up with a negative margin to test its lower parts.
 - The month slide copies the old month with `drawImage()` into a plain canvas before rebuilding the buttons, and frees it when the slide ends.
 
+## The touch guard (2026-12-19)
+
+Paul on the project chat: he never wants the native date picker to appear when the canvas picker can do the job, and the native one is only the fallback. `guard()` in `core.js` and one rule in `pickers.css`:
+
+- `@media (pointer: coarse)`: `pointer-events: none` on the date, time, datetime-local, month and week inputs inside a card (not inside the plain fallback). A tap lands on the label.
+- The label's `click` is cancelled after a non-mouse `pointerdown`, so it is not forwarded to the input.
+- If a touch does reach the input (a hybrid device whose first pointer is fine), the input is read-only for that tap and its click is cancelled. Read-only bars an input from validation, so it's given back on blur or after 700 ms.
+- Because a touch can't open the field, every date a card needs has a drawn control: the zones card has day buttons and the repeat card's dots set the first and last class.
+- A press on a painted region (fare graph, zone strips, repeat dots) has the empty layout box as its target, not the canvas. Handlers test "not a control" with `Card.bare(e)`. Before this the fare graph ignored real taps.
+
 ## Not verified
 
-- A159: whether read-only for the tap stops the Android date, time, datetime-local and month dialogs; finger drags on the strip and the drums (`touch-action` is `pan-y` on the strip and `none` on the drums); frame rates.
+- A159: whether the touch guard keeps the Android date, time, datetime-local, month and week dialogs shut. Measured in C157 with a Pixel 7 emulated (2026-12-19): `(pointer: coarse)` matches, a tap on each card's field fires no `pointerdown`, `click` or `focus` on the input, and the input is not read-only and still validates. What is left is the phone itself; finger drags on the strip and the drums (`touch-action` is `pan-y` on the strip and `none` on the drums); frame rates.
 - The back button restoring values on the phone (the cards re-read their inputs on `pageshow` when `persisted`).
 - Screen readers. Days have an `aria-label` with the date, price and state, and `aria-pressed` on the ends of a range.
 
