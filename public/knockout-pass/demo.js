@@ -56,7 +56,9 @@ const stage = mount(bench, (ctx, w, h, now) => {
   ctx.fillStyle = '#e4e2dd'; ctx.fillRect(-w, -h, w * 3, h * 3);
   ctx.restore();
   const moving = Math.abs(tilt.x - tilt.tx) + Math.abs(tilt.y - tilt.ty) > 0.002;
-  return moving || (fill.value === 'video' ? !video.paused : !reducedMotion());
+  // The video asks for a paint on each of its own frames (below), so the canvas doesn't redraw at 60 Hz for a
+  // 30 Hz clip. The gradients move every frame.
+  return moving || (fill.value !== 'video' && !reducedMotion());
 });
 // #endregion paint
 
@@ -79,6 +81,8 @@ new IntersectionObserver(([e]) => {
   stage.request();
 }, { rootMargin: '200px' }).observe(bench);
 video.addEventListener('playing', () => stage.request());
+const onFrame = () => { if (fill.value === 'video') stage.request(); video.requestVideoFrameCallback?.(onFrame); };
+video.requestVideoFrameCallback?.(onFrame);
 // #endregion input
 
 if (stage.plain) status.textContent = 'Without the API the pass and the word are plain HTML, and the word is plain text in an input.';

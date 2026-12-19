@@ -18,6 +18,8 @@ The idea is Knockout Video Card by Jhey Tompkins (jhey.dev). The pass, the edita
 
 ## Not verified
 
+- Cost on the phone. In the test browser `check:jank` logged about 6.3 s of long tasks over its run with the video playing, before and after I moved the repaint to `requestVideoFrameCallback()`, so the cost seems to be the software video decode and draw there, not the paint rate. Measure on the phone.
+
 - Video decode and the knockout together on the phone, and whether the video starts muted without a tap there.
 - The on-screen keyboard over the pass, and whether the canvas scrolls the word into view when it opens.
 
