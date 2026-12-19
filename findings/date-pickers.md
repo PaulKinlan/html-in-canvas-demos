@@ -91,3 +91,11 @@ Not verified: any of this on the phone, and which of the three states the phone 
 - Forms: a native date, time, datetime-local or month input works as the field of a drawn card, with validation, reset, disabled and FormData unchanged (`/date-pickers/`).
 - Hit testing: many elements can share one CSS box and be hit where each is drawn, scaled or squashed (`/date-pickers/`, strip and drums).
 - Layout inside a drawable canvas: `position: absolute` computes to `static`; block children shrink to fit; children's `offsetParent` is the canvas only when the canvas is a containing block.
+
+## One page per picker (2026-12-19)
+
+Paul asked for each picker as its own demo in the list of all pages, with /date-pickers/ and /date-patterns/ as the pages that gather them. Thirteen pages, each with the one card, its listing, the checks for that card and its findings: /stay-picker/, /fare-picker/, /table-picker/, /meeting-picker/, /alarm-picker/, /report-picker/, /week-picker/, /statement-picker/, /birth-picker/, /when-picker/, /zones-picker/, /clock-picker/, /repeat-picker/. The two older pages keep every card and link to each page.
+
+- The checks aren't copied. A single page loads `/date-pickers/checks.js?only=stay` (or `/date-patterns/checks.js?only=zones`), and the file runs the checks whose names start with that card's name, plus the first and the last.
+- Run with a Pixel 7 emulated, two checks on the hotel card failed: they expected the date field to be hit, and on a touch screen the stylesheet takes it out of hit testing. They now accept the field's label there. They would have failed on the phone on /date-pickers/ too.
+- Measured in C157, Pixel 7 emulation, 2026-12-19: every check passes on all thirteen pages apart from the language model one on /when-picker/, which is expected in the test browser.

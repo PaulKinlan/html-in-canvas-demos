@@ -201,7 +201,7 @@ const tests = [
       return 'the label\'s click is cancelled after a touch and the input sees no click and no focus. After a mouse press the click goes through. The input is not read-only and still validates';
     },
   },
-  stillDrawn(() => ['when', 'zones', 'clock', 'repeat'].map((id) => ({
+  stillDrawn(() => ['when', 'zones', 'clock', 'repeat'].filter((id) => $(id + 'Picker')).map((id) => ({
     name: id,
     note: 'off screen',
     ink: () => {
@@ -214,9 +214,15 @@ const tests = [
   }))),
 ];
 
+// A page for one picker loads this file as checks.js?only=<card> and runs that card's checks, the first
+// one and the last.
+const only = new URL(import.meta.url).searchParams.get('only');
+const CARD = { 'Words': 'words', 'Zones': 'zones', 'Dial': 'dial', 'Repeat': 'repeat' };
+const cardOf = (t) => Object.entries(CARD).find(([start]) => t.name?.startsWith(start))?.[1];
+const chosen = only ? tests.filter((t, i) => i === 0 || i === tests.length - 1 || cardOf(t) === only) : tests;
 if (supported) {
   bench = checkBench();
-  runTests($('results'), tests).then(() => { for (const c of bench.querySelectorAll('canvas')) window.__gfx?.retire(c); bench.done(); });
+  runTests($('results'), chosen).then(() => { for (const c of bench.querySelectorAll('canvas')) window.__gfx?.retire(c); bench.done(); });
 } else {
-  runTests($('results'), tests.slice(0, 1));
+  runTests($('results'), chosen.slice(0, 1));
 }

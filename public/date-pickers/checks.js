@@ -23,6 +23,8 @@ function pixel(canvas, x, y) {
   ctx.drawImage(canvas, Math.round(x * k), Math.round(y * k), 1, 1, 0, 0, 1, 1);
   return [...ctx.getImageData(0, 0, 1, 1).data];
 }
+// On a touch screen the stylesheet takes a date field out of hit testing so the system dialog can't open, and its label is hit there.
+const fieldHit = (input, r) => { const el = document.elementFromPoint(r.left + 30, r.top + r.height / 2); return el === input || (matchMedia('(pointer: coarse)').matches && el === input.closest('label')); };
 const type = (input, v) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
 const events = (inputs) => { const seen = []; for (const input of inputs) for (const t of ['input', 'change']) input.addEventListener(t, () => seen.push(`${input.name}:${t}`)); return seen; };
 
@@ -56,7 +58,7 @@ const tests = [
       card = make(StayCard, 'stay', 600, { rates, checkIn: good, checkOut: toISO(toDay(good) + 3) }, 110);
       await wait(600);
       const input = card.from, r = input.getBoundingClientRect();
-      const hitField = document.elementFromPoint(r.left + 30, r.top + r.height / 2) === input;
+      const hitField = fieldHit(input, r);
       const days = ['2027-01-06', '2027-01-12', '2027-01-15'].map((d) => card.byDate.get(d));
       const hits = days.map((d) => { const p = at(d); return document.elementFromPoint(p.x, p.y)?.closest('.dp-day') === d; });
       const fb = card.box(input.closest('.dp-field')), ink = pixel(card.canvas, fb.x + 14, fb.y + 11);
@@ -294,7 +296,7 @@ const tests = [
       await wait(500);
       const same = card.from === a && a.hasAttribute('data-mine') && a.closest('canvas') === el.canvas, inForm = [...form.elements].includes(a) && [...form.elements].includes(b);
       const go = el.querySelector('button.dp-go'), cap = a.closest('.dp-field').querySelector('span').textContent, r = a.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + 30, r.top + r.height / 2) === a;
+      const hit = fieldHit(a, r);
       card.byDate.get(good).click(); card.byDate.get(toISO(toDay(good) + 2)).click();
       const data = String(new URLSearchParams(new FormData(form)));
       if (!same || !inForm || go?.textContent !== 'Book it' || cap !== 'Arrive' || !hit || !b.required || !data.includes('arrive=' + good) || !data.includes('leave=')) throw new Error(`same node ${same}, in form ${inForm}, button "${go?.textContent}", caption "${cap}", hit ${hit}, required copied ${b.required}, data ${data}`);
@@ -376,7 +378,7 @@ const tests = [
       return `${a.offsetWidth} px`;
     },
   },
-  stillDrawn(() => ['stay', 'fare', 'table', 'meeting', 'alarm', 'report', 'week', 'statement', 'birth'].map((id) => ({
+  stillDrawn(() => ['stay', 'fare', 'table', 'meeting', 'alarm', 'report', 'week', 'statement', 'birth'].filter((id) => $(id + 'Picker')).map((id) => ({
     name: id,
     note: 'off screen',
     ink: () => {
@@ -389,10 +391,16 @@ const tests = [
   }))),
 ];
 
+// A page for one picker loads this file as checks.js?only=<card> and runs that card's checks, the first
+// one and the last.
+const only = new URL(import.meta.url).searchParams.get('only');
+const CARD = { 'Hotel': 'stay', 'Fares': 'fares', 'Table': 'table', 'Meeting': 'meeting', 'Alarm': 'alarm', 'Report': 'report', 'Week': 'week', 'Month': 'month', 'Date of birth': 'birth', 'Element: <stay': 'stay', 'Element: an <alarm': 'alarm', 'No API': 'stay', 'A canvas that stays lost': 'stay' };
+const cardOf = (t) => Object.entries(CARD).find(([start]) => t.name?.startsWith(start))?.[1];
+const chosen = only ? tests.filter((t, i) => i === 0 || i === tests.length - 1 || cardOf(t) === only) : tests;
 if (supported) {
   bench = checkBench();
-  runTests($('results'), tests).then(() => { for (const c of bench.querySelectorAll('canvas')) window.__gfx?.retire(c); bench.done(); });
+  runTests($('results'), chosen).then(() => { for (const c of bench.querySelectorAll('canvas')) window.__gfx?.retire(c); bench.done(); });
 } else {
   bench = checkBench();
-  runTests($('results'), [tests[0], ...tests.filter((t) => t.plain)]).then(() => bench.done());
+  runTests($('results'), [tests[0], ...chosen.filter((t) => t.plain)]).then(() => bench.done());
 }
