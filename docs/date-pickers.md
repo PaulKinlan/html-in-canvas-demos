@@ -1,6 +1,6 @@
 # What date pickers do, and what the browser's own inputs already do
 
-Notes I made before building [/date-pickers/](https://html-in-canvas.page/date-pickers/) (2026-12-18). The question was which parts of a hotel-style date picker need a library, and which parts the platform's `<input type="date">`, `time`, `datetime-local`, `month` and `week` already handle if a canvas only does the drawing. Library features come from each project's documentation and package pages, read on 2026-12-18. I didn't run the libraries.
+Notes I made before building [/date-pickers/](https://html-in-canvas.page/date-pickers/) (2026-12-18). The question was which parts of the date pickers that products build need a library, and which parts the platform's `<input type="date">`, `time`, `datetime-local`, `month` and `week` already handle if a canvas only does the drawing. Library features come from each project's documentation and package pages, read on 2026-12-18. I didn't run the libraries.
 
 ## What the libraries offer
 
@@ -38,4 +38,4 @@ The [GOV.UK dates pattern](https://design-system.service.gov.uk/patterns/dates) 
 | Time zones | `Temporal.PlainDateTime` and `ZonedDateTime` | Shipped in Chrome 144 ([InfoQ](https://www.infoq.com/news/2026/02/chrome-temporal-date-api)). `datetime-local` has no zone, so the page decides whose clock it is |
 | Typing, the system picker | The input's own field | The system picker can't be styled beyond `color-scheme` and `accent-color` ([one summary](https://blog.openreplay.com/custom-date-picker/)) |
 
-What none of the inputs do: show more than one value on one calendar (a range is two inputs), show data on a day (a price), say why a day can't be picked, or look like the brand. That is the part a canvas draws on /date-pickers/, from buttons that are ordinary elements, so the page's CSS styles them.
+What none of the inputs do: show more than one value on one calendar (a range is two inputs), show data on a day (a price), say why a day can't be picked, or look like the brand. That is the part a canvas draws on /date-pickers/, with the native input as the field of each card and buttons for the days and times, which the page's CSS styles.

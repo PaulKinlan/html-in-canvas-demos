@@ -1,12 +1,17 @@
-// Live checks for /date-pickers/. They build a second booking form in a panel at the bottom of the window
-// and never touch the pickers in the page. Taps are click() calls, typing is a value plus an input event.
-// Pixels are read from a 1 by 1 drawImage() copy, never from the drawable canvas itself.
+// Live checks for /date-pickers/. They build their own cards in a panel at the bottom of the window and
+// never touch the ones in the page. Taps are click() calls, typing is a value plus an input event. Pixels
+// are read from a 1 by 1 drawImage() copy, never from the drawable canvas itself.
 import { runTests, checkBench, stillDrawn, inkFraction, supported } from '/shared/support.js';
-import { StayCalendar, ArrivalSlots, FlightPickup, hotelRates, checkStay, wallTimeIn, toDay, toISO, weekdayOf } from '/lib/stay-dates.js';
+import { toDay, toISO, weekdayOf, wallTimeIn } from '/lib/date-pickers/core.js';
+import { StayCard, hotelRates } from '/lib/date-pickers/stay.js';
+import { FareCard, fareTable } from '/lib/date-pickers/fares.js';
+import { TableCard, tableAt } from '/lib/date-pickers/table.js';
+import { MeetingCard, firstFree, busyOn } from '/lib/date-pickers/meeting.js';
+import { AlarmCard } from '/lib/date-pickers/alarm.js';
+import { ReportCard } from '/lib/date-pickers/report.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** One pixel of a canvas at a point in its CSS px, read from a copy. */
 function pixel(canvas, x, y) {
   const k = canvas.width / canvas.clientWidth, copy = document.createElement('canvas');
   copy.width = copy.height = 1;
@@ -14,270 +19,236 @@ function pixel(canvas, x, y) {
   ctx.drawImage(canvas, Math.round(x * k), Math.round(y * k), 1, 1, 0, 0, 1, 1);
   return [...ctx.getImageData(0, 0, 1, 1).data];
 }
+const type = (input, v) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
 const events = (inputs) => { const seen = []; for (const input of inputs) for (const t of ['input', 'change']) input.addEventListener(t, () => seen.push(`${input.name}:${t}`)); return seen; };
 
 // A fixed "today", a Monday, so the same nights are sold out on every run.
-const TODAY = '2027-01-04';
-const rates = hotelRates({ today: TODAY });
-const first = toDay(TODAY);
-/** The first day from `from` that passes a test. */
-const find = (test, from = first + 1) => { for (let d = from; d < from + 120; d++) if (test(toISO(d), d)) return toISO(d); throw new Error('no such day in 120 days'); };
+const TODAY = '2027-01-04', rates = hotelRates({ today: TODAY }), first = toDay(TODAY);
+const find = (test, from = first + 1) => { for (let d = from; d < from + 150; d++) if (test(toISO(d), d)) return toISO(d); throw new Error('no such day in 150 days'); };
 const clean = (iso) => !rates.soldOut(iso) && !rates.closedToArrival(iso);
+const good = find((iso, d) => clean(iso) && weekdayOf(d) < 4 && [1, 2, 3].every((n) => !rates.soldOut(toISO(d + n))) && iso.slice(0, 7) === '2027-01');
 
-let bench, form, stay;
-function build() {
-  bench.innerHTML = `
-    <style>
-      #fxForm { --cell-h: 36px; display: flex; gap: 8px; align-items: start; }
-      #fxForm .stay-canvas { width: 300px; height: calc(46px + 24px + 6 * 36px + 16px); flex: none; }
-      #fxForm.fx-red .sd-day { background: rgb(255, 0, 0); }
-      #fxForm.fx-green { --band: rgb(0, 255, 0); --heat-lo: transparent; --heat-hi: transparent; }
-      #fxForm .slot-canvas { width: 300px; height: 200px; flex: none; }
-      #fxForm .flight-canvas { width: 300px; height: 200px; flex: none; }
-    </style>
-    <form class="booking" id="fxForm">
-      <fieldset id="fxSet">
-        <input type="date" name="in" id="fxIn" required><input type="date" name="out" id="fxOut" required>
-        <canvas id="fxStay" content="drawable" layoutsubtree></canvas>
-      </fieldset>
-    </form>`;
+let bench, form, card;
+/** A card of the given class in the bench, in a form, 340 px wide. The panel is about 400 px tall, so a
+ * card is moved up by `up` to bring the part under test into it. */
+function make(Card, cls, height, options, up = 0) {
+  bench.innerHTML = `<form id="fxForm"><canvas class="dp-canvas ${cls}" id="fxCanvas" content="drawable" layoutsubtree style="width:340px;height:${height}px;margin:-${up}px 0 0;filter:none"></canvas></form>`;
   form = $('fxForm');
-  $('fxIn').defaultValue = find((iso, d) => clean(iso) && weekdayOf(d) < 4 && [1, 2, 3].every((n) => !rates.soldOut(toISO(d + n))));
-  $('fxOut').defaultValue = toISO(toDay($('fxIn').defaultValue) + 3);
-  stay = new StayCalendar($('fxStay'), { checkIn: $('fxIn'), checkOut: $('fxOut'), rates, months: 1 });
+  form.addEventListener('submit', (e) => e.preventDefault());
+  return new Card($('fxCanvas'), options);
 }
-/** The middle of a day button, in window coordinates, where the canvas drew it. */
-function spot(iso) {
-  const btn = stay.byDate.get(iso), box = stay.boxes?.get(btn), r = stay.canvas.getBoundingClientRect();
-  if (!box) throw new Error(`${iso} is not in the month shown`);
-  return { btn, box, x: r.left + box.x + box.w / 2, y: r.top + box.y + box.h / 2 };
-}
-const settle = () => wait(750); // the days slide in for about 31 × 9 + 320 ms
+const at = (el) => { const b = card.box(el), r = card.canvas.getBoundingClientRect(); return { b, x: r.left + b.x + b.w / 2, y: r.top + b.y + b.h / 2 }; };
 
 const tests = [
   {
     name: 'HTML-in-canvas is available',
-    run: () => { if (!supported) throw new Error('drawElementImage() is missing. The inputs are ordinary inputs and the canvases show their buttons as plain HTML.'); return 'drawElementImage() exists'; },
+    run: () => { if (!supported) throw new Error('drawElementImage() is missing. The cards are shown as plain HTML forms.'); return 'drawElementImage() exists'; },
   },
   {
-    name: 'The day buttons are drawn where CSS laid them out, and hit tested there',
-    why: 'A calendar of January 2027 in a 300 px canvas. elementFromPoint() at the middle of three days, where the canvas drew them.',
-    keepBench: true,
+    name: 'Hotel: the native date input is drawn in the card and is hit tested there, and so are the days',
+    why: 'elementFromPoint() at the middle of the check-in field and of three days.',
+    keepBench: true, timeout: 8000,
     run: async () => {
-      build();
-      await settle();
-      const days = ['2027-01-05', '2027-01-14', '2027-01-27'].map(spot);
-      const hits = days.map((d) => document.elementFromPoint(d.x, d.y)?.closest('.sd-day') === d.btn);
-      const ink = inkFraction((() => { const c = new OffscreenCanvas(stay.canvas.width, stay.canvas.height).getContext('2d'); c.drawImage(stay.canvas, 0, 0); return c; })());
-      if (hits.includes(false)) throw new Error(`hit tests: ${hits}. Boxes ${days.map((d) => `${d.box.x},${d.box.y}`)}`);
-      return `${stay.days.length} buttons, ${(ink * 100).toFixed(0)}% of the canvas has ink, the three days are hit where they are drawn`;
+      card = make(StayCard, 'stay', 600, { rates, checkIn: good, checkOut: toISO(toDay(good) + 3) }, 110);
+      await wait(600);
+      const input = card.from, r = input.getBoundingClientRect();
+      const hitField = document.elementFromPoint(r.left + 30, r.top + r.height / 2) === input;
+      const days = ['2027-01-06', '2027-01-12', '2027-01-15'].map((d) => card.byDate.get(d));
+      const hits = days.map((d) => { const p = at(d); return document.elementFromPoint(p.x, p.y)?.closest('.dp-day') === d; });
+      const fb = card.box(input.closest('.dp-field')), ink = pixel(card.canvas, fb.x + 14, fb.y + 11);
+      if (!hitField || hits.includes(false)) throw new Error(`field hit ${hitField}, days hit ${hits}`);
+      return `field hit, ${card.days.length} day buttons, three hit where drawn. A pixel of the field's caption has alpha ${ink[3]}`;
     },
   },
   {
-    name: 'Two taps write both date inputs and fire input and change, the same as typing',
+    name: 'Hotel: two taps write both date inputs and fire input and change',
     keepBench: true,
     run: async () => {
-      const a = find((iso, d) => clean(iso) && weekdayOf(d) < 4 && !rates.soldOut(toISO(d + 1)) && !rates.soldOut(toISO(d + 2)) && iso.slice(0, 7) === '2027-01');
-      const b = toISO(toDay(a) + 2);
-      const seen = events([$('fxIn'), $('fxOut')]);
-      spot(a).btn.click();
-      spot(b).btn.click();
-      if ($('fxIn').value !== a || $('fxOut').value !== b) throw new Error(`check in ${$('fxIn').value}, check out ${$('fxOut').value}, wanted ${a} and ${b}`);
-      if (!$('fxIn').validity.valid || !$('fxOut').validity.valid) throw new Error(`${$('fxIn').validationMessage} ${$('fxOut').validationMessage}`);
-      return `${a} to ${b}. Events: ${seen.join(', ')}`;
+      const a = toISO(toDay(good) + 7 - 7), b = toISO(toDay(good) + 2), seen = events([card.from, card.to]);
+      card.byDate.get(a).click(); card.byDate.get(b).click();
+      if (card.from.value !== a || card.to.value !== b || !form.checkValidity()) throw new Error(`${card.from.value} to ${card.to.value}, ${card.to.validationMessage}`);
+      return `${a} to ${b}, valid. Events: ${seen.join(', ')}`;
     },
   },
   {
-    name: 'The canvas paints the band in the colour of a custom property',
-    why: 'The form gets --band: rgb(0, 255, 0) and no price field. The pixel between two nights of the stay is read.',
+    name: 'Hotel: the band is painted in the colour of a custom property, and a page rule restyles the drawn days',
+    why: 'The canvas gets --band: rgb(0, 255, 0) inline. Then a <style> rule gives every day a red background.',
     keepBench: true,
     run: async () => {
-      form.classList.add('fx-green');
-      stay.stage.request();
+      card.canvas.style.setProperty('--band', 'rgb(0, 255, 0)');
+      card.request(); await wait(300);
+      const mid = card.byDate.get(toISO(toDay(card.from.value) + 1)), b = card.box(mid);
+      const band = pixel(card.canvas, b.x + 2, b.y + b.h / 2);
+      const style = document.createElement('style'); style.textContent = '#fxCanvas .dp-day { background: rgb(255, 0, 0); border-radius: 0; }'; bench.append(style);
       await wait(300);
-      const a = spot($('fxIn').value), mid = toISO(toDay($('fxIn').value) + 1), m = spot(mid);
-      // The left edge of the middle night, at the height of the band: under the band, outside the text.
-      const r = stay.canvas.getBoundingClientRect();
-      const px = pixel(stay.canvas, m.box.x + 1, m.box.y + m.box.h / 2);
-      form.classList.remove('fx-green');
-      if (!(px[1] > 150 && px[0] < 90)) throw new Error(`pixel at the edge of ${mid}: rgba(${px}). Check-in drawn at ${a.box.x}, ${a.box.y}`);
-      return `rgba(${px}) at the edge of ${mid}, read with getComputedStyle() on the canvas at paint time (${r.width.toFixed(0)} px canvas)`;
+      const free = card.byDate.get(toISO(toDay(card.to.value) + 2)), fb = card.box(free), red = pixel(card.canvas, fb.x + 2, fb.y + 2);
+      style.remove(); card.canvas.style.removeProperty('--band');
+      if (!(band[1] > 200 && band[0] < 60) || !(red[0] > 200 && red[1] < 60)) throw new Error(`band rgba(${band}), day rgba(${red})`);
+      return `band rgba(${band}), day corner rgba(${red}) with no call to the canvas`;
     },
   },
   {
-    name: 'A rule in the page\'s stylesheet changes the drawn picture of every day',
-    why: 'A class on the form turns on .sd-day { background: red } from a <style> element. The canvas is not told: the change of style asks for a paint.',
+    name: 'Hotel: the rules reach the inputs: no Sunday arrivals, minimum stay, sold-out night, check-out before check-in',
+    why: 'Dates typed into the fields. A tap on a sold-out or Sunday night as the first night is refused.',
     keepBench: true,
     run: async () => {
-      const d = spot(find((iso) => !rates.soldOut(iso) && iso > $('fxOut').value && iso.slice(0, 7) === '2027-01'));
-      const before = pixel(stay.canvas, d.box.x + 3, d.box.y + 3);
-      form.classList.add('fx-red');
-      await wait(300);
-      const after = pixel(stay.canvas, d.box.x + 3, d.box.y + 3);
-      form.classList.remove('fx-red');
-      if (!(after[0] > 200 && after[1] < 70 && after[2] < 70)) throw new Error(`pixel before rgba(${before}), after rgba(${after})`);
-      return `corner of ${d.btn.dataset.date}: rgba(${before}) before, rgba(${after}) after`;
-    },
-  },
-  {
-    name: 'Typing a date into the input moves the calendar to its month',
-    keepBench: true,
-    run: async () => {
-      const input = $('fxIn'), target = '2027-04-14';
-      input.value = target;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      const title = stay.canvas.querySelector('.sd-title').textContent;
-      const edge = stay.byDate.get(target)?.hasAttribute('data-edge');
-      if (!/April 2027/.test(title) || !edge) throw new Error(`title "${title}", day marked ${edge}`);
-      return `title "${title}", ${target} marked as the check-in`;
-    },
-  },
-  {
-    name: 'The hotel\'s rules are reported by the inputs: closed to arrival, minimum stay, sold-out night, check-out before check-in',
-    why: 'Values typed into the fields. Each rule is set with setCustomValidity() on the field it belongs to, or by min.',
-    keepBench: true,
-    run: async () => {
-      const type = (input, v) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
       const sunday = find((iso, d) => weekdayOf(d) === 6 && !rates.soldOut(iso));
-      type($('fxIn'), sunday); type($('fxOut'), toISO(toDay(sunday) + 2));
-      const cta = $('fxIn').validationMessage;
+      type(card.from, sunday); type(card.to, toISO(toDay(sunday) + 2));
+      const cta = card.from.validationMessage;
       const friday = find((iso, d) => weekdayOf(d) === 4 && clean(iso));
-      type($('fxIn'), friday); type($('fxOut'), toISO(toDay(friday) + 1));
-      const min = $('fxOut').validationMessage;
+      type(card.from, friday); type(card.to, toISO(toDay(friday) + 1));
+      const min = card.to.validationMessage;
       const sold = find((iso, d) => rates.soldOut(iso) && clean(toISO(d - 1)) && weekdayOf(d - 1) < 4);
-      type($('fxIn'), toISO(toDay(sold) - 1)); type($('fxOut'), toISO(toDay(sold) + 2));
-      const night = $('fxOut').validationMessage, badDrawn = stay.byDate.get(sold)?.hasAttribute('data-bad') ?? 'not shown';
-      type($('fxIn'), friday); type($('fxOut'), toISO(toDay(friday) - 2));
-      const under = $('fxOut').validity.rangeUnderflow;
-      if (!/Sundays/.test(cta) || !/at least 2/.test(min) || !/sold out/.test(night) || !under) throw new Error(`messages: "${cta}" / "${min}" / "${night}" / rangeUnderflow ${under}`);
-      return `"${cta}" / "${min}" / "${night}" (night marked ${badDrawn}) / rangeUnderflow from min=${$('fxOut').min}`;
+      type(card.from, toISO(toDay(sold) - 1)); type(card.to, toISO(toDay(sold) + 2));
+      const night = card.to.validationMessage;
+      type(card.to, toISO(toDay(sold) - 3));
+      const under = card.to.validity.rangeUnderflow;
+      type(card.from, good); type(card.to, '');
+      card.phase = 'start';
+      const refused = card.pick(sold), still = card.from.value === good;
+      if (!/Sundays/.test(cta) || !/2-night/.test(min) || !/sold out/.test(night) || !under || !refused || !still) throw new Error(`"${cta}" / "${min}" / "${night}" / underflow ${under} / refused "${refused}"`);
+      return `"${cta}" / "${min}" / "${night}" / rangeUnderflow / tap on a sold-out night: "${refused}"`;
     },
   },
   {
-    name: 'checkValidity() on the form fires invalid on the broken field, and submit is blocked',
+    name: 'Hotel: submit is blocked while a rule is broken, reset restores the first dates, and a disabled fieldset is left out',
     keepBench: true,
     run: async () => {
-      const seen = [];
-      form.addEventListener('invalid', (e) => seen.push(e.target.name), { capture: true });
-      let submitted = false;
-      form.addEventListener('submit', (e) => { submitted = true; e.preventDefault(); });
-      const ok = form.checkValidity();
-      form.requestSubmit();
-      if (ok || !seen.includes('out') || submitted) throw new Error(`checkValidity ${ok}, invalid on ${seen}, submitted ${submitted}`);
-      return `checkValidity() false, invalid fired on ${[...new Set(seen)].join(', ')}, requestSubmit() did not submit`;
+      const friday = find((iso, d) => weekdayOf(d) === 4 && clean(iso));
+      type(card.from, friday); type(card.to, toISO(toDay(friday) + 1));
+      let submitted = 0; const invalid = [];
+      form.addEventListener('submit', () => submitted++);
+      form.addEventListener('invalid', (e) => { invalid.push(e.target.name); e.preventDefault(); }, true);
+      form.requestSubmit(card.$('.dp-go'));
+      form.reset(); await wait(60);
+      const back = card.from.value === good && card.byDate.get(good)?.hasAttribute('data-edge') && form.checkValidity();
+      const set = document.createElement('fieldset'); form.append(set); set.append(card.canvas); set.disabled = true;
+      const keys = [...new FormData(form).keys()], off = card.days.every((d) => d.matches(':disabled'));
+      if (submitted || !invalid.includes('checkout') || !back || keys.length || !off) throw new Error(`submitted ${submitted}, invalid ${invalid}, reset ok ${back}, keys ${keys}, days disabled ${off}`);
+      return `invalid fired on ${invalid.join(', ')}, no submit. After reset: ${card.from.value}, valid. In a disabled fieldset: every day :disabled, FormData empty`;
     },
   },
   {
-    name: 'form.reset() puts both inputs back to their defaults and the calendar follows',
+    name: 'Fares: one way disables the return input and takes it out of FormData, and the month input pages the calendar',
+    timeout: 8000,
+    run: async () => {
+      card = make(FareCard, 'fares', 694, { fares: fareTable({ today: TODAY }), depart: '2027-01-12', back: '2027-01-19' });
+      await wait(300);
+      const before = [...new FormData(form).keys()];
+      const one = card.$('input[value="oneway"]'); one.checked = true; one.dispatchEvent(new Event('change', { bubbles: true }));
+      const after = [...new FormData(form).keys()], valid = form.checkValidity();
+      type(card.monthIn, '2027-03');
+      const title = card.$('.dp-title').textContent;
+      card.step(1);
+      if (!before.includes('return') || after.includes('return') || !valid || !/March/.test(title) || card.monthIn.value !== '2027-04') throw new Error(`before ${before}, after ${after}, valid ${valid}, title ${title}, month ${card.monthIn.value}`);
+      return `fields before: ${before.join(', ')}; one way: ${after.join(', ')}, valid. Month input 2027-03 showed "${title}", and the next arrow set it to ${card.monthIn.value}`;
+    },
+  },
+  {
+    name: 'Table: 28 day buttons share one CSS box and are hit tested where the strip draws them',
+    why: 'Every .tb-chip is in the same grid cell. The canvas draws each at its place on the curve, scaled.',
+    keepBench: true, timeout: 8000,
+    run: async () => {
+      card = make(TableCard, 'table', 650, { today: TODAY, date: '2027-01-06' }, 110);
+      await wait(700);
+      const same = new Set(card.chips.map((c) => `${c.offsetLeft},${c.offsetTop}`)).size;
+      const r = card.canvas.getBoundingClientRect(), strip = card.$('.tb-strip'), y = r.top + strip.offsetTop + 44, cx = r.left + r.width / 2;
+      const hits = [-1, 0, 1].map((d) => document.elementFromPoint(cx + d * 62, y)?.closest('.tb-chip')?.dataset.date);
+      if (same !== 1 || hits.join() !== '2027-01-05,2027-01-06,2027-01-07') throw new Error(`${same} distinct CSS boxes, hits ${hits}`);
+      return `1 CSS box for 28 buttons. At the centre and 62 px either side: ${hits.join(', ')}`;
+    },
+  },
+  {
+    name: 'Table: a slot writes the time input, and the kitchen gap and a Monday are custom errors',
     keepBench: true,
     run: async () => {
-      form.reset();
-      await wait(50);
-      const a = $('fxIn').value, b = $('fxOut').value, edges = stay.days.filter((el) => el.hasAttribute('data-edge')).map((el) => el.dataset.date);
-      if (a !== $('fxIn').defaultValue || !edges.includes(a) || $('fxOut').validationMessage) throw new Error(`values ${a} ${b}, edges ${edges}, message "${$('fxOut').validationMessage}"`);
-      return `back to ${a} to ${b}, days marked ${edges.join(' and ')}, both valid`;
+      const free = card.slots.find((s) => !s.disabled && s.dataset.time !== card.time.value);
+      free.click();
+      const picked = card.time.value;
+      type(card.time, '16:00'); const gap = card.time.validationMessage;
+      type(card.time, '19:10'); const step = card.time.validity.stepMismatch;
+      type(card.time, picked); type(card.date, '2027-01-11'); const monday = card.date.validationMessage;
+      if (picked !== free.dataset.time || !/closed between/.test(gap) || !step || !/Mondays/.test(monday)) throw new Error(`picked ${picked}, "${gap}", stepMismatch ${step}, "${monday}"`);
+      return `tap gave ${picked}. 16:00: "${gap}" 19:10: stepMismatch. Monday: "${monday}" and ${card.slots.filter((s) => s.disabled).length} of 14 slots disabled`;
     },
   },
   {
-    name: 'A disabled fieldset disables the drawn day buttons and leaves the form data out',
-    keepBench: true,
+    name: 'Meeting: a slot writes a datetime-local value, a longer call that overlaps a meeting is invalid, and Temporal gives the guest\'s time',
+    timeout: 8000,
     run: async () => {
-      $('fxSet').disabled = true;
-      await wait(100);
-      const off = stay.days.filter((b) => b.matches(':disabled')).length;
-      const before = $('fxIn').value;
-      stay.days.find((b) => !b.hasAttribute('data-sold') && b.dataset.date !== before).click();
-      const data = [...new FormData(form).keys()];
-      $('fxSet').disabled = false;
-      if (off !== stay.days.length || $('fxIn').value !== before || data.length) throw new Error(`${off} of ${stay.days.length} disabled, value ${$('fxIn').value}, form data ${data}`);
-      return `${off} of ${stay.days.length} buttons :disabled, a click changed nothing, FormData empty`;
+      const start = firstFree(TODAY);
+      card = make(MeetingCard, 'meeting', 744, { today: TODAY, start });
+      await wait(300);
+      const iso = start.slice(0, 10), busy = busyOn(iso), [a] = busy[0];
+      const before = card.slots.find((s) => s.dataset.at === `${iso}T${String(Math.floor((a - 30) / 60)).padStart(2, '0')}:${String((a - 30) % 60).padStart(2, '0')}`);
+      before.click();
+      const v = card.input.value, ok = card.input.validity.valid;
+      card.length.value = '60'; card.length.dispatchEvent(new Event('input', { bubbles: true }));
+      const why = card.input.validationMessage;
+      const ny = wallTimeIn('2027-07-01T10:00', 'Europe/London', 'America/New_York'), tokyo = wallTimeIn('2027-01-05T10:00', 'Europe/London', 'Asia/Tokyo');
+      if (v !== before.dataset.at || !ok || !/overlaps/.test(why) || ny.text !== '2027-07-01T05:00' || tokyo.text !== '2027-01-05T19:00') throw new Error(`value ${v} valid ${ok}, "${why}", NY ${ny.text}, Tokyo ${tokyo.text}`);
+      return `${v}, valid at 30 minutes. At 1 hour: "${why}" 10:00 London is ${ny.text.slice(11)} in New York in July and ${tokyo.text.slice(11)} in Tokyo in January (${ny.via})`;
     },
   },
   {
-    name: 'Time slots come from min, max and step, and a typed time off the step is a stepMismatch',
-    why: 'An <input type="time" min="15:00" max="23:30" step="1800">. Then 15:10 is typed.',
+    name: 'Alarm: a tap on a drum number turns the drum and writes the time input, and typing turns the drums',
+    timeout: 8000,
     run: async () => {
-      bench.innerHTML = '<form class="booking" id="fxForm"><input type="time" id="fxTime" min="15:00" max="23:30" step="1800"><canvas id="fxSlots" class="slot-canvas" content="drawable" layoutsubtree></canvas></form>';
-      bench.querySelector('canvas').style.cssText = 'width:300px;height:200px';
-      const input = $('fxTime'), slots = new ArrivalSlots($('fxSlots'), input);
-      await wait(200);
-      const count = slots.slots.length;
-      slots.slots[4].click();
-      const picked = input.value;
-      input.value = '15:10'; input.dispatchEvent(new Event('input', { bubbles: true }));
-      const pressed = slots.slots.filter((b) => b.getAttribute('aria-pressed') === 'true').length;
-      input.min = '18:00';
-      await wait(50);
-      const early = slots.slots.filter((b) => b.disabled).length;
-      if (count !== 18 || early !== 6 || picked !== '17:00' || !input.validity.stepMismatch || pressed) throw new Error(`${count} slots, ${early} disabled, picked ${picked}, stepMismatch ${input.validity.stepMismatch}, pressed ${pressed}`);
-      return `18 slots, a tap gave ${picked}, 15:10 is a stepMismatch ("${input.validationMessage}") with no slot pressed. After min=18:00, ${early} slots are disabled`;
+      card = make(AlarmCard, 'alarm', 520, { time: '07:00' }, 40);
+      await wait(700);
+      const [hours, mins] = card.drums, r = card.canvas.getBoundingClientRect(), box = card.$('.al-drums'), cy = r.top + box.offsetTop + box.offsetHeight / 2;
+      const under = document.elementFromPoint(r.left + r.width / 2 - 56, cy + 40)?.closest('.al-num');
+      under?.click();
+      const tapped = card.input.value;
+      type(card.input, '21:35'); await wait(700);
+      const turned = [((Math.round(hours.pos) % 24) + 24) % 24, (((Math.round(mins.pos) % 12) + 12) % 12) * 5];
+      type(card.input, '07:03');
+      const mismatch = card.input.validity.stepMismatch;
+      if (under?.dataset.v !== '8' || tapped !== '08:00' || turned.join() !== '21,35' || !mismatch) throw new Error(`button under the row below the middle: ${under?.dataset.v}, value ${tapped}, drums at ${turned}, stepMismatch ${mismatch}`);
+      return `the button drawn one row below the middle is 08, and a tap gave ${tapped}. Typing 21:35 turned the drums to ${turned.join(':')}. 07:03 is a stepMismatch`;
     },
   },
   {
-    name: 'A flight sets a datetime-local pickup on the step, and moving the arrival day carries the time over',
+    name: 'Report: a preset radio fills both date inputs, a hand-picked range unchecks the presets, and days after today are disabled',
+    timeout: 8000,
     run: async () => {
-      bench.innerHTML = '<form class="booking" id="fxForm"><input type="date" id="fxDay" value="2027-02-03"><input type="datetime-local" id="fxPickup" step="900"><canvas id="fxFlights" class="flight-canvas" content="drawable" layoutsubtree></canvas></form>';
-      bench.querySelector('canvas').style.cssText = 'width:300px;height:200px';
-      const input = $('fxPickup'), day = $('fxDay'), pick = new FlightPickup($('fxFlights'), input, { date: day });
-      await wait(200);
-      pick.buttons[0].click();
-      const v = input.value, valid = input.validity.valid, mins = +v.slice(14, 16);
-      day.value = '2027-02-05'; day.dispatchEvent(new Event('input', { bubbles: true }));
-      const carried = input.value;
-      if (!valid || mins % 15 || carried !== '2027-02-05' + v.slice(10) || input.min !== '2027-02-05T00:00') throw new Error(`value ${v} valid ${valid}, after the move ${carried}, min ${input.min}`);
-      return `${pick.buttons[0].getAttribute('aria-label')} gave ${v}, valid. After the day moved: ${carried}, min ${input.min}`;
-    },
-  },
-  {
-    name: 'Temporal turns a hotel wall time into the visitor\'s time, and agrees with the Intl fallback',
-    why: '10:00 on 1 July 2027 in Lisbon (summer time, UTC+1), and 10:00 on 1 December 2027 (UTC+0).',
-    run: () => {
-      if (!globalThis.Temporal) throw new Error('No Temporal in this browser. The page uses the Intl fallback.');
-      const summer = wallTimeIn('2027-07-01T10:00', 'Europe/Lisbon', 'UTC'), winter = wallTimeIn('2027-12-01T10:00', 'Europe/Lisbon', 'UTC');
-      const T = globalThis.Temporal; delete globalThis.Temporal;
-      let fallback;
-      try { fallback = wallTimeIn('2027-07-01T10:00', 'Europe/Lisbon', 'UTC'); } finally { globalThis.Temporal = T; }
-      if (summer.text !== '2027-07-01T09:00' || winter.text !== '2027-12-01T10:00' || fallback.text !== summer.text) throw new Error(`summer ${summer.text}, winter ${winter.text}, Intl ${fallback.text}`);
-      return `summer ${summer.instant} (${summer.via}), winter ${winter.instant}, Intl fallback ${fallback.instant}`;
+      card = make(ReportCard, 'report', 690, { today: '2027-01-20' });
+      await wait(300);
+      const week = card.$('input[value="7d"]'); week.checked = true; week.dispatchEvent(new Event('change', { bubbles: true }));
+      const range = `${card.from.value} to ${card.to.value}`;
+      card.byDate.get('2027-01-05').click(); card.byDate.get('2027-01-09').click();
+      const checked = card.$$('input[name="preset"]').filter((x) => x.checked).length, later = card.byDate.get('2027-01-21').disabled;
+      if (range !== '2027-01-14 to 2027-01-20' || checked || !later || card.to.value !== '2027-01-09') throw new Error(`7 days gave ${range}, ${checked} presets checked, 21 Jan disabled ${later}, to ${card.to.value}`);
+      return `7 days: ${range}. After two taps: ${card.from.value} to ${card.to.value}, no preset checked, total ${card.$('.rp-total').textContent}`;
     },
   },
   {
     name: 'position: absolute works on a child of a drawable canvas',
     expect: 'fail',
-    why: 'The previous and next buttons were first placed with position: absolute. This is why they sit in a grid row now.',
+    why: 'Why the cards are laid out with grid.',
     run: async () => {
-      bench.innerHTML = '<canvas content="drawable" layoutsubtree style="width:200px;height:80px;position:relative;display:block"><button drawable style="position:absolute;right:4px;top:4px">x</button><div drawable style="background:red">block</div></canvas>';
+      bench.innerHTML = '<canvas content="drawable" layoutsubtree style="width:200px;height:80px;position:relative;display:block"><button drawable style="position:absolute;right:4px;top:4px">x</button></canvas>';
       const btn = bench.querySelector('button'), pos = getComputedStyle(btn).position;
       if (pos !== 'absolute') throw new Error(`computed position is "${pos}", offsetLeft ${btn.offsetLeft}`);
-      return `computed position ${pos}, offsetLeft ${btn.offsetLeft}`;
+      return `computed position ${pos}`;
     },
   },
   {
     name: 'A block child of a drawable canvas is as wide as the canvas',
     expect: 'fail',
-    why: 'A <div> with no width in a 200 px canvas. The grids on this page set width: 100% because of this.',
+    why: 'Why .dp-card has width: 100%.',
     run: async () => {
-      bench.innerHTML = '<canvas content="drawable" layoutsubtree style="width:200px;height:80px;display:block"><div drawable>short</div><div drawable style="width:100%">full</div></canvas>';
-      const [a, b] = bench.querySelectorAll('div');
-      if (a.offsetWidth < 199) throw new Error(`the div is ${a.offsetWidth} px wide (its text), with width: 100% it is ${b.offsetWidth} px`);
+      bench.innerHTML = '<canvas content="drawable" layoutsubtree style="width:200px;height:80px;display:block"><div drawable>short</div></canvas>';
+      const a = bench.querySelector('div');
+      if (a.offsetWidth < 199) throw new Error(`the div is ${a.offsetWidth} px wide, the width of its text`);
       return `${a.offsetWidth} px`;
     },
   },
-  {
-    name: 'The form in the page sends nights, total and the pickup in UTC from its formdata listener',
-    why: 'Reads new FormData() of the page\'s form, which fires its formdata event. Nothing is changed.',
-    run: () => {
-      const data = new FormData($('booking'));
-      const names = [...data.keys()];
-      if (!names.includes('checkin')) throw new Error(`fields: ${names}`);
-      return `fields sent: ${names.join(', ')}`;
-    },
-  },
-  stillDrawn(() => ['stayCanvas', 'slotCanvas', 'flightCanvas', 'monthCanvas'].map((id) => ({
-    name: id.replace('Canvas', ''),
+  stillDrawn(() => ['stay', 'fare', 'table', 'meeting', 'alarm', 'report'].map((id) => ({
+    name: id,
     note: 'off screen',
     ink: () => {
-      const canvas = $(id), r = canvas.getBoundingClientRect();
+      const canvas = $(id + 'Canvas'), r = canvas.getBoundingClientRect();
       if (canvas.hidden || r.bottom < 0 || r.top > innerHeight) return null; // a canvas that is not on screen is not painted
       const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d');
       copy.drawImage(canvas, 0, 0);
