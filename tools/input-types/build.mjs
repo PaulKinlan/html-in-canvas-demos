@@ -14,7 +14,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TYPES, AUTOFILL, GROUPS } from './types.mjs';
+import { TYPES, AUTOFILL, GROUPS, CONTROLS } from './types.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, '../../public/input-types');
@@ -27,7 +27,7 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 const plain = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const indent = (s, n) => s.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join('\n');
 
-const CONTROLS = `  <!-- #region controls-html -->
+const BRAND_BAR = `  <!-- #region controls-html -->
   <div class="controls">
     <label>Brand <select id="brand">
       <option value="site">This site</option>
@@ -45,6 +45,7 @@ function others(current) {
     <li><a href="/input-types/">Overview</a></li>
 ${TYPES.map((t) => '    ' + link(t.slug, t.name)).join('\n')}
 ${AUTOFILL.map((t) => '    ' + link(t.slug, 'Autofill: ' + t.name.toLowerCase())).join('\n')}
+${CONTROLS.map((t) => '    ' + link(t.slug, 'Borrowed: ' + t.name.toLowerCase())).join('\n')}
   </ul>`;
 }
 const tokenTable = (tokens) => tokens.length ? `  <div class="table-wrap"><table class="tokens">
@@ -84,7 +85,7 @@ ${social}<link rel="stylesheet" href="/shared/style.css">
   <h1>${title}</h1>
   <p class="lede">${lede}</p>
 
-${CONTROLS}
+${BRAND_BAR}
 
   <div id="brandRoot" class="brand-site">
 ${body}
@@ -126,6 +127,7 @@ for (const t of TYPES) {
 ${indent(t.pro.map(([from, html]) => `<p class="from">${from}</p>\n${html}`).join('\n'), 2)}
   <!-- #endregion t-${t.slug}-pro -->
 </div>
+<p class="go">${CONTROLS.filter((c) => c.take.some(([slug]) => slug === t.slug)).map((c) => `<a href="/input-types/${c.slug}.html">${c.name}: more uses and how it works</a>`).join(' · ')}</p>
 `;
     const at = frag.indexOf('<h4 class="more-h">'), code = frag.indexOf('<details class="show-code">');
     const cut = at !== -1 ? at : code !== -1 ? code : frag.length;
@@ -251,6 +253,76 @@ ${card ? "  import '/lib/card-face.js';\n" : ''}  import '/input-types/wire.js';
     result: m ? `${m.checks.filter((c) => c.ok).length} of ${m.checks.length} live checks pass in headless Chromium ${m.browser} (${m.date}).${m.note ? ' ' + m.note : ''} Not yet run on a phone.` : 'Not measured yet.',
     first: ['/input-types/'],
     api: ['drawElementImage()', 'paint', ':autofill', 'autocomplete'],
+  }, null, 2) + '\n';
+}
+
+// One page per control borrowed from another platform
+for (const c of CONTROLS) {
+  const taken = c.take.map(([slug, i]) => TYPES.find((t) => t.slug === slug).pro[i]);
+  const frag = `<h3>${c.name}</h3>
+<div class="demo">
+  <!-- #region c-main -->
+${indent(taken.map(([, html]) => html).join('\n'), 2)}
+  <!-- #endregion c-main -->
+</div>
+${c.more.length ? `<h4 class="more-h">Other uses</h4>
+<div class="demo">
+  <!-- #region c-more -->
+${indent(c.more.join('\n'), 2)}
+  <!-- #endregion c-more -->
+</div>
+` : ''}<details class="show-code"><summary>Show the code</summary><ol>
+  <li data-code="#c-main"><b>The markup of the example above.</b></li>
+${c.more.length ? '  <li data-code="#c-more"><b>The markup of the other uses.</b></li>\n' : ''}${c.code.map(([ref, what]) => `  <li data-code="${ref}"><b>${what}</b></li>`).join('\n')}
+  <li data-code="/lib/canvas-input.js#paint"><b>One paint of the wrapper: the kind draws under and over the layout.</b></li>
+</ol></details>`;
+  const body = `  <div class="types">
+    <section class="type" id="c-${c.slug.replace('control-', '')}">
+${indent(frag.trimEnd(), 4)}
+    </section>
+  </div>`;
+  const typeLinks = c.types.map((s) => `<a href="/input-types/${s}.html">${esc(TYPES.find((t) => t.slug === s).name)}</a>`).join(', ');
+  const after = `  <h2 id="from">Where it comes from</h2>
+  <p>${c.from}</p>
+
+  <h2 id="kept">What stays native</h2>
+  <p>${c.kept}</p>
+  <p>You ask for it with ${c.ask}. With no canvas the wrapper shows the browser's own control. The type ${c.types.length > 1 ? 'pages are' : 'page is'} ${typeLinks}.</p>
+
+  <h2 id="how">How it works</h2>
+  <ul>
+${c.how.map((l) => `    <li>${l}</li>`).join('\n')}
+    <li>Colours, corner radius and font come from CSS custom properties on the page, which is what the Brand menu changes. <a href="/input-types/#how">The overview</a> has the code of the component.</li>
+  </ul>
+
+  <h2 id="phone">Not verified</h2>
+  <p>I've only run this in the test browser, with touch events sent by a script. These need a phone:</p>
+  <ul>
+${c.phone.map((l) => `    <li>${l}.</li>`).join('\n')}
+  </ul>`;
+  const scripts = `<template id="fixtures">
+${fixtures(frag)}
+</template>
+<script type="module">
+  import { banner } from '/shared/support.js';
+  import '/lib/canvas-input.js';
+  import '/input-types/wire.js';
+  banner();
+</script>
+<script type="module" src="/input-types/type-checks.js"></script>`;
+  const file = path.join(out, `${c.slug}.html`);
+  const title = c.title.replace(/input type=([\w-]+)/, 'input <code>type="$1"</code>');
+  pages[file] = await shell({ slug: c.slug, title, crumb: 'Borrowed from other platforms', lede: c.lede, body, after, scripts, old: await read(file) });
+  const m = measured[c.slug];
+  pages[path.join(out, `${c.slug}.page.json`)] = JSON.stringify({
+    group: 'forms', added: ADDED, order: 18,
+    title: plain(c.title),
+    blurb: plain(c.lede).split('. ').slice(0, 2).join('. ').replace(/\.$/, '') + '.',
+    tags: ['form controls', c.name.toLowerCase(), ...c.types.map((s) => `input type ${s}`), 'canvas-input'],
+    question: `Can ${c.name.toLowerCase() === 'wheels' ? 'rolling wheels' : c.name.toLowerCase().replace(/^(pin)/, 'a PIN').replace(/^(?!a |slide|filter|faces)/, 'a ')} be built on the native input that holds the value?`,
+    result: m ? `${m.checks.filter((x) => x.ok).length} of ${m.checks.length} live checks pass in headless Chromium ${m.browser} (${m.date}). Not yet run on a phone.` : 'Not measured yet.',
+    first: ['/input-types/'],
+    api: ['drawElementImage()', 'paint', 'shadow DOM slot in a drawable canvas'],
   }, null, 2) + '\n';
 }
 

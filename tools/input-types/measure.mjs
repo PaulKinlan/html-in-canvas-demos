@@ -13,12 +13,12 @@ import { createRequire } from 'node:module';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TYPES, AUTOFILL } from './types.mjs';
+import { TYPES, AUTOFILL, CONTROLS } from './types.mjs';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'measured.json');
 const only = process.argv.slice(2);
-const slugs = [...TYPES, ...AUTOFILL].map((t) => t.slug).filter((s) => !only.length || only.includes(s));
+const slugs = [...TYPES, ...AUTOFILL, ...CONTROLS].map((t) => t.slug).filter((s) => !only.length || only.includes(s));
 const measured = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
 const browser = await chromium.launch();
 const date = new Date().toISOString().slice(0, 10);

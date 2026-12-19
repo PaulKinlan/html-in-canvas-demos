@@ -528,3 +528,288 @@ export const AUTOFILL = [
     ],
   },
 ];
+
+// One page per control borrowed from another platform. `take` reuses examples from a type's `pro` list
+// ([type slug, index]); `more` adds uses that are only on the control's own page.
+const HIG_PICKERS = 'https://developer.apple.com/design/human-interface-guidelines/pickers';
+const M3_TIME = 'https://m3.material.io/components/time-pickers/overview';
+const M3_CHIPS = 'https://m3.material.io/components/chips/overview';
+const APG_SPIN = 'https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/';
+const APG_COMBO = 'https://www.w3.org/WAI/ARIA/apg/patterns/combobox/';
+const RA_NUMBER = 'https://react-spectrum.adobe.com/react-aria/NumberField.html';
+const MDN_INPUTMODE = 'https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inputmode';
+const MDN_FIELD_SIZING = 'https://developer.mozilla.org/en-US/docs/Web/CSS/field-sizing';
+const list = (id, options) => `  <datalist id="${id}">${options.map((o) => (Array.isArray(o) ? `<option value="${o[0]}" label="${o[1]}"></option>` : `<option value="${o}"></option>`)).join('')}</datalist>\n</canvas-input>`;
+
+export const CONTROLS = [
+  {
+    slug: 'control-wheels', name: 'Wheels', title: 'Rolling wheels for date and time inputs, drawn in a canvas', types: ['time', 'date', 'month', 'week', 'datetime-local'],
+    ask: '<code>data-pick="wheels"</code> on the input',
+    lede: `iOS picks a time or a date with columns that roll under a finger and settle on a row. I wanted to know if the five date and time inputs could each have that, with the input still holding the value. Flick a column, tap a row, or use the arrow keys on it.`,
+    from: `The wheels style of iOS's <code>UIDatePicker</code> (<a href="${HIG_PICKERS}">Apple's guidance on pickers</a>) and Flutter's <code>CupertinoPicker</code>. The week wheel is my own: no platform I looked at has one, and each row says the dates of the week so nobody has to know what week 3 is.`,
+    kept: `The value in the input's own format (<code>06:45</code>, <code>2031-03-14</code>, <code>2026-11</code>, <code>2027-W03</code>), <code>min</code>, <code>max</code> and <code>step</code>, <code>required</code>, the form and the label. Rows outside <code>min</code> and <code>max</code> are dimmed and a wheel won't settle on one.`,
+    how: [
+      `Each column is one focusable element with <code>role="spinbutton"</code>, following <a href="${APG_SPIN}">the spinbutton pattern</a>: Arrow Up and Down move a row, Page Up and Down five, Home and End go to the ends, and <code>aria-valuetext</code> says the row it's on.`,
+      `A column has a position and a speed. While a finger is down the position follows it. When it lifts, the speed decays, and under a row and a half a second the column springs to the nearest row that's allowed. The input is written once, when the column settles.`,
+      `The rows are text the canvas draws on a cylinder: each row's height is scaled by the cosine of its angle. There are no row elements, so a year wheel of 110 years costs the same as one of 10.`,
+      `The day wheel is rebuilt when the month or year settles, so February has 28 or 29 rows.`,
+    ],
+    take: [['time', 0], ['date', 0], ['month', 0], ['week', 0], ['datetime-local', 0]],
+    more: [
+      f('c-born', 'Date of birth', 'type="date" name="born" autocomplete="bday" max="2010-12-31" min="1920-01-01" value="1984-07-22" data-pick="wheels" data-quick="off"', 'Closed until you tap the field.'),
+      f('c-timer', 'Oven timer ends at', 'type="time" name="timer" value="18:20" step="600" data-pick="wheels"', 'A step of ten minutes gives six rows.'),
+    ],
+    code: [[`${WH}#drums`, 'A column that rolls, slows and settles.'], [`${WH}#wheels`, 'The columns for each input type.']],
+    phone: ['How the wheels feel under a finger: the speed they keep and where they settle', 'That the page doesn\'t scroll while a wheel is dragged', 'A screen reader on the spinbutton columns'],
+  },
+  {
+    slug: 'control-clock', name: 'Clock dial', title: 'A clock dial for input type=time, drawn in a canvas', types: ['time'],
+    ask: '<code>data-pick="clock"</code> on the input',
+    lede: `Android sets a time on a clock face: press the hour, then the minute. I wanted that on a <code>time</code> input without the system dialog that normally brings it. Press or drag on the dial. Letting go of the hour moves on to the minutes.`,
+    from: `The <a href="${M3_TIME}">Material 3 time picker</a>'s dial. Where the visitor's locale counts 24 hours the dial has an inner ring for 13 to 00, as Material's does, and where it counts 12 there are am and pm buttons.`,
+    kept: `The value as <code>HH:MM</code>, <code>min</code> and <code>max</code> (a time outside them is pulled back to the nearest end), the form, the label and validation.`,
+    how: [
+      `The dial is one element with <code>role="spinbutton"</code>. The arrow keys move the hour or the minute by one and Enter moves from hours to minutes.`,
+      `The angle of the press from the centre is the value: twelve positions for hours, sixty for minutes. The distance from the centre picks the inner or outer ring.`,
+      `The hand is drawn by the canvas and turns the shorter way round to the new value.`,
+      `The two large buttons above the dial are real buttons that say which part the dial is setting.`,
+    ],
+    take: [['time', 1]],
+    more: [
+      f('c-park', 'Parking until', 'type="time" name="until" value="17:00" min="08:00" max="22:00" data-pick="clock"', 'Between 08:00 and 22:00. Closed until you tap the field.'),
+      f('c-call', 'Call me back at', 'type="time" name="callback" required data-pick="clock"', 'Empty and required.'),
+    ],
+    code: [[`${WH}#clock`, 'The dial: the value from the angle, the keys and the picture.']],
+    phone: ['A finger dragged round the dial', 'A screen reader on the dial'],
+  },
+  {
+    slug: 'control-dial', name: 'Dial', title: 'A knob for input type=range, drawn in a canvas', types: ['range'],
+    ask: '<code>kind="dial"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `A thermostat is a knob, on the wall and in every smart home app, and a web slider is always a straight line. I wanted to know if a <code>range</code> input could be turned round an arc and still be a range input. Drag anywhere on the arc.`,
+    from: `Thermostat and audio apps. Design systems that have one build it without an input: React Aria's <code>ColorWheel</code> is a hue on a circular track with a hidden input for the form.`,
+    kept: `The range input keeps the focus, its Arrow, Page, Home and End keys, <code>min</code>, <code>max</code>, <code>step</code>, its <code>datalist</code> (drawn as labelled marks) and its place in the form. Only its pointer handling is switched off, because its own track would read the x position of a press.`,
+    how: [
+      `The arc runs 270 degrees. A press gives an angle from the centre, the angle gives a fraction of the arc, and the fraction is rounded to the input's <code>step</code>.`,
+      `A drag can't jump across the gap at the bottom: a move of more than 60% of the scale in one event is held at the end it came from.`,
+      `<code>data-scale="heat"</code> colours the arc from cold to warm in forty short pieces. Blue to orange through the middle of RGB is grey, so it goes through violet and pink.`,
+      `The value in the middle is drawn by the canvas with <code>data-unit</code> or <code>data-format</code>, and <code>data-caption</code> is the line under it.`,
+    ],
+    take: [['range', 0], ['range', 1]],
+    more: [
+      f('c-oven', 'Oven', 'type="range" name="oven" min="50" max="250" step="10" value="180" data-unit="°C" data-scale="heat" data-caption="Fan"', '', 'dial'),
+      f('c-timer', 'Timer', 'type="range" name="minutes" min="0" max="60" step="1" value="12" data-unit=" min" data-caption="Turn to set"', '', 'dial'),
+    ],
+    code: [[`${KP}#dial`, 'The value from the angle, and the picture.']],
+    phone: ['A finger dragged round the arc, and that the page doesn\'t scroll while it is'],
+  },
+  {
+    slug: 'control-ruler', name: 'Ruler', title: 'A ruler tape for input type=number, drawn in a canvas', types: ['number'],
+    ask: '<code>kind="ruler"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `Fitness apps ask for a weight or a height with a tape that's dragged under a fixed pointer, because tapping a plus button 40 times is no way to get from 70 to 74. I wanted that under a <code>number</code> input that can still be typed in. Drag the tape or flick it.`,
+    from: `The weight and height screens of fitness and health apps. React Aria's <a href="${RA_NUMBER}">NumberField</a> page lists what <code>type="number"</code> gets wrong across browsers, which is why most libraries replace it with a text field.`,
+    kept: `The number field itself: you can type in it, its arrow keys step it, and <code>min</code>, <code>max</code>, <code>step</code> and <code>required</code> are checked by the browser. The tape is not in the tab order, because the keyboard already has the field.`,
+    how: [
+      `One tick is one <code>step</code> and 9 px. A drag moves the value by the ticks that passed under the pointer, and the input gets an <code>input</code> event for each change.`,
+      `Let go while moving and the tape keeps its speed, slows, and settles on a tick. A <code>change</code> event fires when it stops.`,
+      `Typing in the field moves the tape to match.`,
+      `The ticks and numbers are drawn by the canvas for the part of the scale that's in view, so a range of 1,700 steps draws about 45.`,
+    ],
+    take: [['number', 0], ['number', 1]],
+    more: [
+      f('c-term', 'Loan term', 'type="number" name="months" min="6" max="84" step="1" value="36" data-unit=" months" data-major="12"', 'A long tick every 12 with <code>data-major</code>.', 'ruler'),
+      f('c-shoe', 'UK shoe size', 'type="number" name="shoe" min="3" max="14" step="0.5" value="8.5" data-major="2"', 'Half sizes.', 'ruler'),
+    ],
+    code: [[`${KP}#ruler`, 'The tape, its flick and its ticks.']],
+    phone: ['How the flick feels and where it stops', 'That the page doesn\'t scroll sideways or go back a page while the tape is dragged'],
+  },
+  {
+    slug: 'control-pin', name: 'PIN keypad', title: 'A PIN keypad for input type=password, drawn in a canvas', types: ['password'],
+    ask: '<code>kind="pin"</code> on <code>&lt;canvas-input&gt;</code>, with <code>maxlength</code> on the input',
+    lede: `Banking apps take a PIN on a keypad of their own, so the phone's keyboard never opens and the digits never show. I wanted that on a real <code>password</code> input, so a hardware keyboard and a password manager still reach it.`,
+    from: `Banking and payment apps. Some of them deal the digits in a new order each time so a watcher can't read the PIN from where the fingers went, which is <code>data-scramble</code> here.`,
+    kept: `It's a password input with <code>maxlength</code> and <code>pattern</code>, so the value is masked, <code>required</code> and the pattern are checked by the browser, <code>autocomplete</code> works, and it submits under its own name.`,
+    how: [
+      `<a href="${MDN_INPUTMODE}"><code>inputmode="none"</code></a> is set on the input while it's drawn, which asks the phone not to open its keyboard. A hardware keyboard still types into it.`,
+      `Each key is a real button that adds a digit and fires <code>input</code>. The last digit also fires <code>change</code>.`,
+      `Anything that isn't a digit is removed on <code>input</code>, so a paste or a filled password can't put letters in.`,
+      `The canvas draws a dot for each digit of <code>maxlength</code>, fills them as digits arrive, and runs a wave along them when the last one lands.`,
+    ],
+    take: [['password', 0], ['password', 1]],
+    more: [
+      f('c-lock', 'New parental lock', 'type="password" name="lock" maxlength="4" pattern="[0-9]{4}" required autocomplete="new-password"', 'A new PIN, so <code>new-password</code>.', 'pin'),
+    ],
+    code: [[`${KP}#keypad`, 'The keypad, the dots and the scrambled order.']],
+    phone: ['That inputmode="none" keeps the keyboard shut', 'What a password manager offers on the field'],
+  },
+  {
+    slug: 'control-dialpad', name: 'Dialler', title: 'A phone dialler for input type=tel, drawn in a canvas', types: ['tel'],
+    ask: '<code>kind="dialpad"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `The phone app's keypad has letters under the digits and a plus on a long press of 0. I wanted to know if a <code>tel</code> input could have that keypad on the page, for a call screen or a kiosk, and stay an ordinary field.`,
+    from: `The dialler of every phone. The letters are the standard keypad layout (ABC on 2 to WXYZ on 9).`,
+    kept: `The <code>tel</code> input shows the number and can be typed into from a hardware keyboard, <code>autocomplete="tel"</code> can fill it, and <code>maxlength</code> stops the keypad too.`,
+    how: [
+      `Twelve real buttons. A tap adds the key's character and fires <code>input</code>.`,
+      `Holding 0 for 550 ms types a plus, and the click that follows the hold is swallowed so it doesn't also type a 0.`,
+      `<code>inputmode="none"</code> keeps the phone keyboard shut while it's drawn.`,
+      `The canvas draws the key backgrounds and a ripple from the key that was pressed.`,
+    ],
+    take: [['tel', 0]],
+    more: [
+      f('c-ext', 'Extension', 'type="tel" name="ext" maxlength="4" pattern="[0-9]{3,4}"', 'Three or four digits.', 'dialpad'),
+    ],
+    code: [[`${KP}#keypad`, 'The keypad.']],
+    phone: ['The long press on 0 with a finger', 'That the keyboard stays shut'],
+  },
+  {
+    slug: 'control-slide', name: 'Slide to confirm', title: 'Slide to confirm, from a checkbox drawn in a canvas', types: ['checkbox'],
+    ask: '<code>kind="slide"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `Payment apps make you slide a handle to pay, so a stray tap can't spend money. Underneath, that's a yes that must be given before the form goes, which is a required checkbox. I wanted to know if a checkbox could be the slide.`,
+    from: `"Slide to pay" in payment apps and "slide to power off" on phones.`,
+    kept: `A <code>required</code> checkbox: the form won't submit until it's checked, the label names it, and Space checks it from the keyboard. Only the pointer is different: a tap does nothing and a drag to the end checks it.`,
+    how: [
+      `The checkbox takes no pointer events. The press has to start on the handle, and the handle follows the pointer.`,
+      `Let go past 92% of the track and the checkbox is checked and fires <code>input</code> and <code>change</code>. Let go earlier and the handle springs back.`,
+      `<code>touch-action: pan-y</code> on the track lets the page scroll up and down from it but keeps a sideways drag.`,
+      `Once it's checked an Undo button appears, because there's nothing left to drag.`,
+      `<code>data-text</code> and <code>data-done</code> are the words the canvas draws on the track.`,
+    ],
+    take: [['checkbox', 0]],
+    more: [
+      `<canvas-input kind="slide" style="--ci-accent:#b42318">
+  <label slot="label" for="c-delete">Delete this account</label>
+  <input type="checkbox" id="c-delete" name="delete" required data-text="Slide to delete for good" data-done="Deleted">
+</canvas-input>`,
+      `<canvas-input kind="slide">
+  <label slot="label" for="c-arrive">Check in</label>
+  <input type="checkbox" id="c-arrive" name="arrived" data-text="Slide when you arrive" data-done="Checked in at reception">
+</canvas-input>`,
+    ],
+    code: [[`${KP}#slide`, 'The drag, the spring back and the picture.']],
+    phone: ['The handle against the browser\'s own swipe from the left edge of the screen', 'A screen reader: it should say a required checkbox'],
+  },
+  {
+    slug: 'control-chips', name: 'Filter chips', title: 'Filter chips from checkboxes, drawn in a canvas', types: ['checkbox'],
+    ask: '<code>kind="chips"</code> on <code>&lt;canvas-input&gt;</code> around a fieldset',
+    lede: `Material has filter chips: a row of pills where any number can be on. That's a group of checkboxes with a different picture, so I wanted to see how little it takes.`,
+    from: `<a href="${M3_CHIPS}">Material 3 filter chips</a>. Most web versions are buttons with <code>aria-pressed</code> and a hidden input for the form.`,
+    kept: `Each chip is a checkbox in a label inside a fieldset with a legend. They submit as <code>diet=veg&amp;diet=gf</code> with no hidden input, Tab and Space work as for any checkbox, and the legend names the group.`,
+    how: [
+      `The labels wrap as inline pills. Each checkbox covers its label at opacity 0, so the whole pill is the tap target.`,
+      `The canvas draws the pill, its border and a plus whose two bars swing round into a tick as the checkbox is checked.`,
+      `There's room for the tick in every chip from the start, so choosing one doesn't move the others.`,
+    ],
+    take: [['checkbox', 1]],
+    more: [
+      checks('chips', 'In the room', 'room', [['bath', 'Bath', true], ['balcony', 'Balcony'], ['desk', 'Desk'], ['cot', 'Cot'], ['seaview', 'Sea view', true], ['aircon', 'Air conditioning']]),
+      checks('chips', 'Repeat on', 'day', [['mon', 'Mon', true], ['tue', 'Tue'], ['wed', 'Wed', true], ['thu', 'Thu'], ['fri', 'Fri', true], ['sat', 'Sat'], ['sun', 'Sun']]),
+    ],
+    code: [[`${KP}#chips`, 'The pill and the plus that becomes a tick.']],
+    phone: ['Nothing that the test browser didn\'t cover, apart from a screen reader'],
+  },
+  {
+    slug: 'control-mood', name: 'Faces', title: 'A rating of faces from radio inputs, drawn in a canvas', types: ['radio'],
+    ask: '<code>kind="mood"</code> on <code>&lt;canvas-input&gt;</code> around a fieldset of radios',
+    lede: `Feedback screens in apps ask how it went with a row of faces. It's one answer from a few, so it's a radio group. I wanted the canvas to draw the faces from nothing but the radios, with no images.`,
+    from: `Feedback and survey screens, airport "how was security" panels.`,
+    kept: `A radio group in a fieldset: one name, one value submitted, arrow keys move between the options, the legend is the question and each face has its word under it as the label.`,
+    how: [
+      `The mouth of each face is one curve. Its bend goes from a frown at the first option to a smile at the last, so the same code draws three faces or five.`,
+      `The chosen face fills with a colour from red to green by its position, grows, and bounces once.`,
+      `With a mouse the eyes look toward the pointer. A touch has no hover, so on a phone they look straight ahead.`,
+    ],
+    take: [['radio', 0]],
+    more: [
+      radios('mood', 'Did this page help?', 'helped', [['no', 'No'], ['partly', 'Partly'], ['yes', 'Yes']]),
+      radios('mood', 'How did the session feel?', 'session', [['1', 'Hard'], ['2', 'Tiring'], ['3', 'Fine', true], ['4', 'Strong'], ['5', 'Easy']]),
+    ],
+    code: [[`${KP}#mood`, 'The faces.']],
+    phone: ['Nothing that the test browser didn\'t cover, apart from a screen reader'],
+  },
+  {
+    slug: 'control-daynight', name: 'Sun and moon switch', title: 'A sun and moon switch from a checkbox, drawn in a canvas', types: ['switch'],
+    ask: '<code>kind="daynight"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `Plenty of sites have a dark theme toggle where a sun slides across and becomes a moon, and most build it from divs. I wanted it to be a checkbox with <code>role="switch"</code> and a picture.`,
+    from: `Theme toggles on the web and in apps.`,
+    kept: `A checkbox with <code>role="switch"</code>: a screen reader says switch, on or off, Space toggles it, a label names it, and it submits like any checkbox.`,
+    how: [
+      `One spring runs from 0 to 1 when the checkbox changes. Everything in the picture is a function of it: the sky colour, how far the knob is, how visible the stars and clouds are, and the craters on the knob.`,
+      `The checkbox is at opacity 0 over the picture and takes the tap itself. Nothing is switched off.`,
+      `The page decides what the switch does. This page only shows the control.`,
+    ],
+    take: [['switch', 0]],
+    more: [
+      `<canvas-input kind="daynight">
+  <input type="checkbox" role="switch" id="c-reader" name="night" checked><label for="c-reader">Night mode in the reader</label>
+</canvas-input>`,
+    ],
+    code: [[`${KP}#daynight`, 'The sky, the sun and the moon.']],
+    phone: ['Nothing that the test browser didn\'t cover, apart from a screen reader'],
+  },
+  {
+    slug: 'control-palette', name: 'Command palette', title: 'A command palette from input type=search and a datalist, drawn in a canvas', types: ['search'],
+    ask: '<code>kind="palette"</code> on <code>&lt;canvas-input&gt;</code>, with <code>list</code> on the input',
+    lede: `Editors and design tools have a command palette: type a few letters, arrow down, Enter. HTML has the parts (a search input and a datalist) but the browser's own popup can't be styled and only matches from the start. I wanted the palette from those same two elements. Try "nwb".`,
+    from: `Command palettes in code editors and design tools. The roles and keys follow <a href="${APG_COMBO}">the combobox pattern</a>.`,
+    kept: `The search input holds the text and submits it. The choices are the options of its <code>datalist</code>, so the markup is what you'd write with no script, and with no canvas the browser's own popup comes back.`,
+    how: [
+      `The <code>list</code> attribute is taken off while it's drawn so the browser's popup stays shut. The input gets <code>role="combobox"</code>, <code>aria-expanded</code> and <code>aria-activedescendant</code>.`,
+      `A row matches if the letters typed appear in it in order. A match at the start of a word scores more, a gap scores less, and the best five are shown with the matched letters bold.`,
+      `Arrow keys move the active row, Enter writes it to the input, Escape closes the list. A press on a row keeps the focus in the input.`,
+      `The canvas draws one highlight that slides from row to row. The rows are real buttons with <code>role="option"</code>, and an option's <code>label</code> is drawn at the right as a hint.`,
+    ],
+    take: [['search', 0]],
+    more: [
+      f('c-goto', 'Go to a page', 'type="search" name="goto" list="c-pages" placeholder="Page name"', 'No hints, eight rows.', 'palette').replace('<input ', '<input data-rows="8" ').replace('</canvas-input>', list('c-pages', ['Arrivals today', 'Departures today', 'Housekeeping', 'Room plan', 'Rates and offers', 'Guest directory', 'Invoices', 'Reports', 'Staff rota', 'Settings'])),
+      f('c-air', 'Flying from', 'type="search" name="from" list="c-airports" placeholder="City or code" required', 'The code is the hint: try "lhr" or "man".', 'palette').replace('</canvas-input>', list('c-airports', [['London Heathrow LHR', 'LHR'], ['London Gatwick LGW', 'LGW'], ['Manchester MAN', 'MAN'], ['Edinburgh EDI', 'EDI'], ['Liverpool LPL', 'LPL'], ['Bristol BRS', 'BRS'], ['Belfast City BHD', 'BHD'], ['Newcastle NCL', 'NCL']])),
+    ],
+    code: [[`${KP}#palette`, 'The match, the list and the keys.']],
+    phone: ['The list with the phone keyboard open over the bottom of the screen', 'A screen reader on the combobox'],
+  },
+  {
+    slug: 'control-compose', name: 'Post box', title: 'A post box with a soft limit from a textarea, drawn in a canvas', types: ['text'],
+    ask: '<code>kind="compose"</code> on <code>&lt;canvas-input&gt;</code>, with <code>data-limit</code> on the textarea',
+    lede: `<code>maxlength</code> stops typing dead and throws away the end of a paste. Social apps do it better: the box grows, a ring fills as you near the limit, and going over is shown as a number to get back under. I wanted that on a plain textarea.`,
+    from: `The post composers of social apps.`,
+    kept: `A textarea with its own name, <code>required</code>, the label, and the browser's validation: over the limit it has a custom error, so the form won't submit and the message is on the field.`,
+    how: [
+      `<a href="${MDN_FIELD_SIZING}"><code>field-sizing: content</code></a> makes the textarea grow with its text. Where a browser doesn't have it, the height is set from <code>scrollHeight</code> on each <code>input</code>.`,
+      `There's no <code>maxlength</code>. Past <code>data-limit</code> the field is given a validity message that says how many characters to lose, and nothing typed or pasted is cut.`,
+      `The canvas draws a ring in the corner that fills with the count. It turns amber and shows the number for the last twenty, and red with a negative number past the limit.`,
+      `A status element off screen says "20 characters left" and "0 characters left" once each for a screen reader.`,
+    ],
+    take: [['text', 0]],
+    more: [
+      `<canvas-input kind="compose">
+  <label slot="label" for="c-bio">About you</label>
+  <textarea id="c-bio" name="bio" data-limit="80" placeholder="One line for your profile"></textarea>
+  <span slot="note">Empty, with a limit of 80.</span>
+</canvas-input>`,
+      `<canvas-input kind="compose">
+  <label slot="label" for="c-sms">Text to the guest</label>
+  <textarea id="c-sms" name="sms" required data-limit="160">Your room is ready. Reception is open until 11 pm, and the door code is on your booking email.</textarea>
+  <span slot="note">160 is one text message.</span>
+</canvas-input>`,
+    ],
+    code: [[`${KP}#compose`, 'The ring and the limit.']],
+    phone: ['The box growing with the phone keyboard open'],
+  },
+  {
+    slug: 'control-avatar', name: 'Photo framer', title: 'A profile photo framer on input type=file, drawn in a canvas', types: ['file'],
+    ask: '<code>kind="avatar"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `Every profile screen lets you choose a photo, then drag and zoom it inside a circle. On the web that's usually a cropping library and an upload of a new image. I wanted to keep the file in the file input and send the framing beside it.`,
+    from: `Profile photo screens in phone apps and social sites.`,
+    kept: `The file input holds the file the person chose, untouched, with <code>accept</code>, <code>required</code> and its name. The file chooser is the one system dialog on these pages, because there's nothing a canvas could put in its place.`,
+    how: [
+      `Until a photo is chosen the file input covers the circle at opacity 0, so a tap opens the chooser and a photo can be dropped on it.`,
+      `The photo is decoded with <code>createImageBitmap()</code> and drawn by the canvas inside a circular clip. After that the input takes no pointer, a drag on the circle moves the photo, and a range input zooms it up to three times.`,
+      `The square that's framed is written to a hidden input named after the file input with <code>-crop</code> added, as <code>x,y,size</code> in the photo's own pixels. The server cuts the original, so no quality is lost to a canvas export.`,
+      `A file that isn't a picture gives the field an error message.`,
+    ],
+    take: [['file', 0]],
+    more: [
+      f('c-pet', 'A photo of your dog', 'type="file" name="dog" accept="image/jpeg,image/png,image/webp" required', 'Required. JPEG, PNG or WebP.', 'avatar'),
+    ],
+    code: [[`${KP}#avatar`, 'Framing the photo.']],
+    phone: ['The phone\'s own file chooser and camera', 'Dragging the photo with a finger'],
+  },
+];

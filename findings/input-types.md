@@ -145,3 +145,15 @@ Not verified (all need the phone):
 - A screen reader on the spinbutton wheels, the combobox and the faces.
 
 For the index: `data-pick="wheels"` and `"clock"`, and eleven new kinds, as above. An element with class `drawn-only` in the component's shadow tree is hidden in the plain fallback.
+
+## 2026-12-19, later still: a page for each borrowed control
+
+Paul asked for each control to have its own page so each is listed on `/all/`. There are 13: `/input-types/control-wheels.html`, `-clock`, `-dial`, `-ruler`, `-pin`, `-dialpad`, `-slide`, `-chips`, `-mood`, `-daynight`, `-palette`, `-compose`, `-avatar`. Each has the example from the type page plus one to three more uses, where the control comes from, what stays native, how it works, its code, live checks and what needs a phone. They are generated from `CONTROLS` in `tools/input-types/types.mjs`.
+
+| Result | Browser, date | How |
+|---|---|---|
+| 7 of 7 live checks pass on each of the 13 control pages | Headless Chromium 157 as a Pixel 7, 2026-12-19 | `node tools/input-types/measure.mjs` |
+| The 13 pages hold still | same | `npm run check:jank` |
+| All 13 are in the generated page list that `/all/` reads | 2026-12-19 | `npm run pages` |
+
+Not verified: the same items as the section above, and for one frame after a closed picker opens the canvas showed its old picture stretched to the new height in a screenshot taken 0.7 s after the tap. It was right 2.5 s after. I haven't timed how long it lasts.

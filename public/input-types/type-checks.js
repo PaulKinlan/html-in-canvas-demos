@@ -54,7 +54,7 @@ async function probe(h, el) {
   const value = () => (el.type === 'checkbox' || el.type === 'radio' ? [...h.querySelectorAll('input:checked')].map((x) => x.value).join(',') : el.value);
   const before = value();
   let what = '';
-  if (pick === 'wheels') { what = 'Arrow down on the first wheel'; key(root.querySelector('[role=spinbutton]'), 'ArrowDown'); await sleep(900); }
+  if (pick === 'wheels') { what = 'Arrow down on the first wheel'; key(root.querySelector('[role=spinbutton]'), 'ArrowDown'); for (let i = 0; i < 18 && value() === before; i++) await sleep(50); }
   else if (pick === 'clock') { what = 'Arrow up on the clock dial'; key(root.querySelector('[role=spinbutton]'), 'ArrowUp'); await sleep(200); }
   else if (kind === 'dial') {
     what = 'a press at three o\'clock on the dial';
@@ -73,11 +73,14 @@ async function probe(h, el) {
   else if (kind === 'mood') { what = 'a click on the first face'; h.querySelector('input').click(); }
   else if (kind === 'daynight') { what = 'a click'; el.click(); return { what, before: String(el.checked === false), after: String(el.checked), ok: true }; }
   else if (kind === 'palette') {
-    what = 'typing "nwb" and a click on the first row';
-    el.value = 'nwb'; el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
+    // The first letter of each word of the datalist's first option: "New booking" is typed as "nb".
+    const options = [...h.querySelectorAll('datalist option')].map((o) => o.value);
+    const typed = options[0].split(' ').map((w) => w[0]).join('').toLowerCase();
+    what = `typing "${typed}" and a click on the first row`;
+    el.value = typed; el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
     const rows = [...root.querySelectorAll('[role=option]')].filter((b) => b.style.display !== 'none');
     rows[0]?.click();
-    return { what, before, after: value(), ok: rows.length === 1 && value() !== 'nwb' && !el.hasAttribute('list') };
+    return { what, before, after: value(), ok: rows.length > 0 && options.includes(value()) && !el.hasAttribute('list') };
   } else if (kind === 'compose') {
     what = 'text 10 characters over the limit';
     const keep = el.value; el.value = 'x'.repeat((Number(el.dataset.limit) || 280) + 10); el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
