@@ -67,6 +67,7 @@ export class Card {
   constructor(canvas, html) {
     this.canvas = canvas;
     canvas.innerHTML = `<div class="dp-card">${html}</div>`;
+    this.adopt(canvas.fields ?? []);
     this.form = canvas.closest('form');
     this.cache = new Map();
     this.$ = (sel) => canvas.querySelector(sel);
@@ -74,6 +75,32 @@ export class Card {
     this.form?.addEventListener('reset', () => setTimeout(() => this.sync()));
     addEventListener('pageshow', (e) => { if (e.persisted) this.sync(); });
   }
+  // #region adopt
+  /**
+   * Use the page's own controls in place of the ones the card made. A date, time, datetime-local or month
+   * input takes the place of the card's input of that type, in order. Anything else is matched by name
+   * (and value, for a radio or checkbox), and a button takes the place of the card's submit button. The
+   * page's attributes win: the card adds only the ones the page left out. The custom elements in
+   * elements.js pass their children here as canvas.fields.
+   */
+  adopt(fields) {
+    const typed = ['date', 'time', 'datetime-local', 'month'], taken = new Set();
+    for (const el of fields) {
+      const q = el.matches('button') ? '.dp-go'
+        : typed.includes(el.type) ? `input[type="${el.type}"]`
+        : `${el.localName}[name="${el.name}"]` + (el.matches('[type="radio"], [type="checkbox"]') ? `[value="${el.value}"]` : '');
+      const mine = [...this.canvas.querySelectorAll(q)].find((x) => !taken.has(x) && !fields.includes(x));
+      if (!mine) continue;
+      taken.add(el);
+      for (const a of mine.attributes) if (a.name === 'class') el.classList.add(...mine.classList); else if (!el.hasAttribute(a.name)) el.setAttribute(a.name, a.value);
+      if (el.localName === 'select' && !el.options.length) el.append(...mine.children);
+      // The text of the page's <label> becomes the caption of the card's field.
+      const cap = [...(el.closest('label')?.childNodes ?? [])].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ').trim(), span = mine.closest('.dp-field')?.querySelector('span');
+      if (cap && span) span.textContent = cap;
+      mine.replaceWith(el);
+    }
+  }
+  // #endregion adopt
   start() {
     this.stage = mount(this.canvas, (ctx, w, h, now) => {
       if (this.cacheKey !== w + 'x' + h) { this.cache.clear(); this.cacheKey = w + 'x' + h; }

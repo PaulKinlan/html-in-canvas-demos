@@ -9,6 +9,7 @@ import { TableCard, tableAt } from '/lib/date-pickers/table.js';
 import { MeetingCard, firstFree, busyOn } from '/lib/date-pickers/meeting.js';
 import { AlarmCard } from '/lib/date-pickers/alarm.js';
 import { ReportCard } from '/lib/date-pickers/report.js';
+import '/lib/date-pickers/elements.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -223,6 +224,37 @@ const tests = [
     },
   },
   {
+    name: 'Element: <stay-picker> moves the page\'s own inputs and button into its canvas and they stay in the form',
+    why: 'Two date inputs named arrive and leave, with values, and a button, written as HTML inside the element.',
+    timeout: 8000,
+    run: async () => {
+      bench.innerHTML = `<form id="fxForm"><stay-picker today="${TODAY}" style="width:340px;margin-top:-110px"><label>Arrive <input type="date" name="arrive" value="${good}" required data-mine></label>
+        <label>Leave <input type="date" name="leave" value="${toISO(toDay(good) + 3)}"></label><button>Book it</button></stay-picker></form>`;
+      form = $('fxForm'); form.addEventListener('submit', (e) => e.preventDefault());
+      const el = form.querySelector('stay-picker'), [a, b] = form.querySelectorAll('input[type="date"]');
+      card = el.card;
+      await wait(500);
+      const same = card.from === a && a.hasAttribute('data-mine') && a.closest('canvas') === el.canvas, inForm = [...form.elements].includes(a) && [...form.elements].includes(b);
+      const go = el.querySelector('button.dp-go'), cap = a.closest('.dp-field').querySelector('span').textContent, r = a.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 30, r.top + r.height / 2) === a;
+      card.byDate.get(good).click(); card.byDate.get(toISO(toDay(good) + 2)).click();
+      const data = String(new URLSearchParams(new FormData(form)));
+      if (!same || !inForm || go?.textContent !== 'Book it' || cap !== 'Arrive' || !hit || !b.required || !data.includes('arrive=' + good) || !data.includes('leave=')) throw new Error(`same node ${same}, in form ${inForm}, button "${go?.textContent}", caption "${cap}", hit ${hit}, required copied ${b.required}, data ${data}`);
+      return `the page's input is the card's field (caption "${cap}", button "${go.textContent}"), hit where drawn. After two taps the form data is ${data}`;
+    },
+  },
+  {
+    name: 'Element: an <alarm-picker> with no children makes its own field, and a class on the element reaches the canvas',
+    run: async () => {
+      bench.innerHTML = '<form id="fxForm"><alarm-picker class="mine" style="width:340px"></alarm-picker></form>';
+      const el = bench.querySelector('alarm-picker'), input = el.querySelector('input[type="time"]');
+      el.classList.add('later');
+      await wait(50);
+      if (!input || input.value !== '07:00' || !el.canvas.matches('.dp-canvas.alarm.mine.later')) throw new Error(`input ${input?.value}, canvas class "${el.canvas.className}"`);
+      return `field ${input.name} = ${input.value}, canvas class "${el.canvas.className}"`;
+    },
+  },
+  {
     name: 'position: absolute works on a child of a drawable canvas',
     expect: 'fail',
     why: 'Why the cards are laid out with grid.',
@@ -248,7 +280,7 @@ const tests = [
     name: id,
     note: 'off screen',
     ink: () => {
-      const canvas = $(id + 'Canvas'), r = canvas.getBoundingClientRect();
+      const canvas = $(id + 'Picker').canvas, r = canvas.getBoundingClientRect();
       if (canvas.hidden || r.bottom < 0 || r.top > innerHeight) return null; // a canvas that is not on screen is not painted
       const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d');
       copy.drawImage(canvas, 0, 0);

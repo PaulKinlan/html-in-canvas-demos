@@ -4,7 +4,7 @@ Results are measured in C157 (headless Chromium 157 driven by Playwright, mouse 
 
 ## What the page is
 
-Six cards, each one `<canvas content="drawable" layoutsubtree>` in a form. The native input is the card's field (calendar icon hidden, drawn by the canvas), the days and times are `<button>` elements, and the canvas paints the card and its picture under them. `lib/date-pickers/core.js` holds the shared month grid and range selection (`Card`, `RangeCard`).
+Six cards, each a custom element (`<stay-picker>`, `<fare-picker>`, `<table-picker>`, `<meeting-picker>`, `<alarm-picker>`, `<report-picker>`, from `lib/date-pickers/elements.js`) round inputs written in the page's HTML. The element adds one `<canvas content="drawable" layoutsubtree>` in the light DOM and moves the page's inputs into it (`Card.adopt()` in `core.js`): they keep their names, values and attributes, stay in the page's form, and the page's `<label>` text becomes the field's caption. Measured 2026-12-19 in C157: the adopted input is the same node, is in `form.elements` and FormData, and is hit where drawn. The native input is the card's field (calendar icon hidden, drawn by the canvas), the days and times are `<button>` elements, and the canvas paints the card and its picture under them. `lib/date-pickers/core.js` holds the shared month grid and range selection (`Card`, `RangeCard`).
 
 | Card | Inputs | What the canvas adds |
 |---|---|---|

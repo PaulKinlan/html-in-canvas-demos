@@ -1,0 +1,82 @@
+// date-pickers/elements.js: the six cards as custom elements. The page writes the fields as ordinary HTML
+// inside the element, and the element draws its card round them:
+//
+//   <form>
+//     <stay-picker>
+//       <label>Check-in <input type="date" name="arrive" required></label>
+//       <label>Check-out <input type="date" name="leave" required></label>
+//       <button>Reserve</button>
+//     </stay-picker>
+//   </form>
+//
+// The inputs stay the page's own nodes, with their names, values and attributes. The element moves them into
+// a <canvas content="drawable" layoutsubtree> that it adds as its only child, in the light DOM, so they
+// stay in the page's form and the page's CSS still reaches every part. A control the page leaves out is
+// made by the card. Before this script runs, or without it, the fields are plain labelled inputs.
+//
+// Elements: <stay-picker>, <fare-picker>, <table-picker>, <meeting-picker>, <alarm-picker>, <report-picker>.
+// Attributes: today="YYYY-MM-DD" (the first day on sale, default the real date), and class, which is copied to
+// the canvas so that a brand class works. Property: card, the object from stay.js and the others.
+import { todayISO, toDay, toISO, weekdayOf } from './core.js';
+import { StayCard, hotelRates } from './stay.js';
+import { FareCard, fareTable } from './fares.js';
+import { TableCard } from './table.js';
+import { MeetingCard, firstFree } from './meeting.js';
+import { AlarmCard } from './alarm.js';
+import { ReportCard } from './report.js';
+
+// The stylesheet, unless the page already links it (linking it in the <head> avoids a restyle).
+const css = new URL('./pickers.css', import.meta.url).href;
+if (![...document.styleSheets].some((s) => s.href === css)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: css }));
+
+// #region kinds
+// What each element passes to its card. `v(type, i)` is the value the page gave its i-th input of that type.
+const KINDS = {
+  'stay-picker': ['stay', (canvas, today, v) => {
+    const rates = hotelRates({ today });
+    let checkIn = v('date', 0), checkOut = v('date', 1);
+    if (!checkIn) {
+      // A first stay that the hotel accepts: three nights from a Monday to Thursday with no sold-out night.
+      let a = toDay(today) + 7;
+      while (weekdayOf(a) > 3 || [0, 1, 2].some((n) => rates.soldOut(toISO(a + n)))) a++;
+      checkIn = toISO(a); checkOut = toISO(a + 3);
+    }
+    return new StayCard(canvas, { rates, checkIn, checkOut });
+  }],
+  'fare-picker': ['fares', (canvas, today, v) => {
+    const t = toDay(today), depart = v('date', 0) || toISO(t + 10);
+    return new FareCard(canvas, { fares: fareTable({ today }), depart, back: v('date', 1) || (v('date', 0) ? '' : toISO(t + 17)) });
+  }],
+  'table-picker': ['table', (canvas, today, v) => new TableCard(canvas, { today, date: v('date') || toISO(toDay(today) + (weekdayOf(toDay(today)) === 0 ? 1 : 0)), time: v('time') })],
+  'meeting-picker': ['meeting', (canvas, today, v) => new MeetingCard(canvas, { today, start: v('datetime-local') || firstFree(today) })],
+  'alarm-picker': ['alarm', (canvas, today, v) => new AlarmCard(canvas, { time: v('time') || '07:00' })],
+  'report-picker': ['report', (canvas, today) => new ReportCard(canvas, { today })],
+};
+// #endregion kinds
+
+// #region element
+class PickerElement extends HTMLElement {
+  static observedAttributes = ['class'];
+  connectedCallback() {
+    if (this.card) return;
+    // The children have to be parsed before they can be moved.
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', () => this.connectedCallback(), { once: true }); return; }
+    const [cls, make] = KINDS[this.localName];
+    const fields = [...this.querySelectorAll('input, select, button')];
+    const v = (type, i = 0) => fields.filter((f) => f.type === type)[i]?.value ?? '';
+    const canvas = this.canvas = document.createElement('canvas');
+    canvas.setAttribute('content', 'drawable');
+    canvas.setAttribute('layoutsubtree', '');
+    canvas.className = `dp-canvas ${cls} ${this.className}`;
+    canvas.fields = fields;                    // Card.adopt() in core.js puts these in place of its own
+    this.replaceChildren(canvas);
+    this.card = make(canvas, this.getAttribute('today') || todayISO(), v);
+  }
+  attributeChangedCallback() {
+    if (!this.canvas) return;
+    this.canvas.className = `dp-canvas ${KINDS[this.localName][0]} ${this.className}`;
+    this.card.request();
+  }
+}
+for (const name of Object.keys(KINDS)) if (!customElements.get(name)) customElements.define(name, class extends PickerElement {});
+// #endregion element
