@@ -14,6 +14,7 @@ import { mix, alpha, text, pill, textWidth, clamp, Spring } from './canvas-input
 import * as choice from './canvas-input-kinds-choice.js';
 import * as time from './canvas-input-kinds-time.js';
 import * as action from './canvas-input-kinds-action.js';
+import * as pro from './canvas-input-kinds-pro.js';
 
 /** The kind for an input when the wrapper has no kind attribute. */
 export function kindFor(el) {
@@ -651,5 +652,5 @@ export const kinds = {
     },
   },
   hidden: { frame: false },
-  ...choice.kinds, ...time.kinds, ...action.kinds,
+  ...choice.kinds, ...time.kinds, ...action.kinds, ...pro.kinds,
 };

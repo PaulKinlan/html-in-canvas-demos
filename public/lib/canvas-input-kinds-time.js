@@ -6,6 +6,7 @@
 
 import { alpha, text, pill, clamp, Spring } from './canvas-input-draw.js';
 import { ownPicker, pickerCss, calendar, monthGrid, timeGrid, isoWeek, dayStrip, birthSteps, timeSlots } from './canvas-input-pickers.js';
+import { paintPicker, timeWheels, dateWheels, monthWheels, weekWheels, datetimeWheels, clockFace } from './canvas-input-pickers-wheel.js';
 
 const DAY = 86400000;
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -33,8 +34,8 @@ const date = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a date');
-    // data-pick="strip" is a week of days at a time, "birth" is decade, year, month, day. The default is a month.
-    if (picker) ({ strip: dayStrip, birth: birthSteps }[input.dataset.pick] || calendar)(api, picker, { get: () => input.value, put: (d) => api.setValue(input, d), limits: () => [parseDate(input.min), parseDate(input.max)] });
+    // data-pick="strip" is a week of days at a time, "birth" is decade, year, month, day, "wheels" is three drums. The default is a month.
+    if (picker) ({ strip: dayStrip, birth: birthSteps, wheels: dateWheels }[input.dataset.pick] || calendar)(api, picker, { get: () => input.value, put: (d) => api.setValue(input, d), limits: () => [parseDate(input.min), parseDate(input.max)] });
     if (!input.dataset.pick) api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     if (input.dataset.quick !== 'off') quick(api, [
       ['Today', () => iso(today())],
@@ -52,6 +53,7 @@ const date = {
   },
   over(api, g) {
     const { ctx, brand } = g;
+    paintPicker(api, g);
     if (!api.state.strip) return;
     const r = g.rect(api.state.strip); if (!r) return;
     const d = parseDate(api.input.value) || today();
@@ -84,10 +86,10 @@ const time = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a time');
-    // data-pick="slots" is one button per bookable time. The default is hours and minutes.
-    if (picker) (input.dataset.pick === 'slots' ? timeSlots : timeGrid)(api, picker, { get: () => input.value.slice(0, 5), put: (t) => api.setValue(input, t), limits: () => [input.min, input.max] });
+    // data-pick="slots" is one button per bookable time, "wheels" is drums, "clock" is a dial. The default is hours and minutes.
+    if (picker) ({ slots: timeSlots, wheels: timeWheels, clock: clockFace }[input.dataset.pick] || timeGrid)(api, picker, { get: () => input.value.slice(0, 5), put: (t) => api.setValue(input, t), limits: () => [input.min, input.max] });
     api.state.face = api.make('span', { style: 'display:block;width:44px;height:44px;margin-right:2px', 'aria-hidden': 'true' }, api.parts.after);
-    if (input.dataset.pick !== 'slots') quick(api, [['Now', () => { const d = new Date(); return add('00:00', d.getHours() * 60 + d.getMinutes()); }], ['−15 min', () => add(input.value, -15)], ['+15 min', () => add(input.value, 15)], ['+1 hour', () => add(input.value, 60)]]);
+    if (!input.dataset.pick) quick(api, [['Now', () => { const d = new Date(); return add('00:00', d.getHours() * 60 + d.getMinutes()); }], ['−15 min', () => add(input.value, -15)], ['+15 min', () => add(input.value, 15)], ['+1 hour', () => add(input.value, 60)]]);
     api.state.h = new Spring(0, 0.18);
     const sync = () => {
       const [h, m] = (input.value || '').split(':').map(Number);
@@ -105,6 +107,7 @@ const time = {
   },
   over(api, g) {
     const { ctx, brand } = g;
+    paintPicker(api, g);
     const r = g.rect(api.state.face); if (!r) return;
     const st = api.state;
     if (st.h.step()) g.again();
@@ -143,13 +146,15 @@ const datetime = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a date and time');
-    if (picker) {
+    if (picker && input.dataset.pick === 'wheels') datetimeWheels(api, picker, { get: () => input.value, put: (v) => api.setValue(input, v), limits: () => [parseDate(input.min), parseDate(input.max)] });
+    else if (picker) {
       const part = (i) => input.value.split('T')[i] || '';
       calendar(api, picker, { keepOpen: true, get: () => part(0), put: (d) => api.setValue(input, `${d}T${part(1).slice(0, 5) || '09:00'}`), limits: () => [parseDate(input.min), parseDate(input.max)] });
       timeGrid(api, picker, { get: () => part(1).slice(0, 5), put: (t) => api.setValue(input, `${part(0) || iso(today())}T${t}`) });
     }
-    const zones = (input.dataset.zones || 'Europe/London,America/New_York,Asia/Tokyo').split(',').map((s) => s.trim());
+    const zones = input.dataset.zones === 'off' ? [] : (input.dataset.zones || 'Europe/London,America/New_York,Asia/Tokyo').split(',').map((s) => s.trim());
     const list = api.make('div', { role: 'list', 'aria-label': 'In other time zones', style: 'display:grid;gap:4px;width:100%' }, api.parts.below);
+    if (!zones.length) list.remove();
     api.state.rows = zones.map((z) => {
       const row = api.make('div', { role: 'listitem', style: 'display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:0.85em' }, list);
       const name = api.make('span', { text: z.split('/').pop().replace(/_/g, ' ') }, row);
@@ -157,7 +162,7 @@ const datetime = {
       const band = api.make('span', { style: 'grid-column:1/-1;height:8px;display:block', 'aria-hidden': 'true' }, row);
       return { z, name, when, band };
     });
-    quick(api, [['Next hour', () => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); return `${iso(d)}T${String(d.getHours()).padStart(2, '0')}:00`; }], ['Tomorrow 09:00', () => `${iso(new Date(+today() + DAY))}T09:00`]]);
+    if (!input.dataset.pick) quick(api, [['Next hour', () => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); return `${iso(d)}T${String(d.getHours()).padStart(2, '0')}:00`; }], ['Tomorrow 09:00', () => `${iso(new Date(+today() + DAY))}T09:00`]]);
     const sync = () => {
       const at = instantFrom(input.value, input.dataset.zone);
       api.state.at = at;
@@ -172,6 +177,7 @@ const datetime = {
   },
   over(api, g) {
     const { ctx, brand } = g;
+    paintPicker(api, g);
     for (const row of api.state.rows) {
       const r = g.rect(row.band); if (!r || !r.w) continue;
       ctx.save();
@@ -198,7 +204,7 @@ const month = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a month');
-    if (picker) monthGrid(api, picker, { get: () => input.value, put: (m) => api.setValue(input, m), limits: () => [input.min, input.max] });
+    if (picker) (input.dataset.pick === 'wheels' ? monthWheels : monthGrid)(api, picker, { get: () => input.value, put: (m) => api.setValue(input, m), limits: () => [input.min, input.max] });
     const shift = (n) => () => { const [y, m] = (input.value || iso(today()).slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
     api.state.bar = api.make('div', { style: 'height:34px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     quick(api, [['Previous month', shift(-1)], ['This month', () => iso(today()).slice(0, 7)], ['Next month', shift(1)]]);
@@ -208,6 +214,7 @@ const month = {
   },
   over(api, g) {
     const { ctx, brand } = g;
+    paintPicker(api, g);
     const r = g.rect(api.state.bar); if (!r) return;
     const m = Number((api.input.value || '').split('-')[1]);
     const cw = r.w / 12;
@@ -233,7 +240,8 @@ const week = {
   build(api) {
     const { input } = api;
     const picker = ownPicker(api, 'Choose a week');
-    if (picker) calendar(api, picker, { week: true, get: () => { const d = weekDates(input.value); return d ? iso(d[0]) : ''; }, put: (d) => api.setValue(input, isoWeek(parseDate(d))), limits: () => [weekDates(input.min)?.[0] ?? null, weekDates(input.max)?.[6] ?? null] });
+    if (picker && input.dataset.pick === 'wheels') weekWheels(api, picker, { get: () => input.value, put: (w) => api.setValue(input, w), limits: () => [weekDates(input.min)?.[0] ?? null, weekDates(input.max)?.[6] ?? null] });
+    else if (picker) calendar(api, picker, { week: true, get: () => { const d = weekDates(input.value); return d ? iso(d[0]) : ''; }, put: (d) => api.setValue(input, isoWeek(parseDate(d))), limits: () => [weekDates(input.min)?.[0] ?? null, weekDates(input.max)?.[6] ?? null] });
     api.state.strip = api.make('div', { style: 'height:40px;width:100%', 'aria-hidden': 'true' }, api.parts.below);
     const sync = () => {
       const days = weekDates(input.value);
@@ -245,6 +253,7 @@ const week = {
   },
   over(api, g) {
     const { ctx, brand } = g;
+    paintPicker(api, g);
     const r = g.rect(api.state.strip); if (!r) return;
     const days = api.state.days; if (!days) return;
     const cw = r.w / 7;

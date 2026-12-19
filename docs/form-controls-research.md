@@ -63,15 +63,45 @@ Paul's point after trying the first set on his phone: there are many ways to pic
 | `time` | default | Hours and minutes that the step allows |
 | `time` | `slots` (+ `data-taken`) | A table, an appointment: one button per free time |
 
+## What other platforms have that HTML doesn't (built 2026-12-19)
+
+Paul asked what other platforms and frameworks do that these inputs should copy. I went through the controls a phone app gets for free and asked which native input could hold the value of each. Every one below is in `public/lib/canvas-input-kinds-pro.js` or `public/lib/canvas-input-pickers-wheel.js`.
+
+| Control | Where it's from | The native input under it | How to ask for it |
+|---|---|---|---|
+| Wheels that roll and settle | iOS `UIDatePicker` in wheels style ([HIG, pickers](https://developer.apple.com/design/human-interface-guidelines/pickers), [UIDatePicker](https://developer.apple.com/documentation/uikit/uidatepicker)), Flutter [`CupertinoPicker`](https://api.flutter.dev/flutter/cupertino/CupertinoPicker-class.html) | `time`, `date`, `month`, `week`, `datetime-local` | `data-pick="wheels"` |
+| Clock dial, hour then minute | Material 3 [time picker](https://m3.material.io/components/time-pickers/overview) | `time` | `data-pick="clock"` |
+| Knob round an arc | Thermostats, audio apps. React Aria draws its [ColorWheel](https://react-spectrum.adobe.com/react-aria/ColorWheel.html) the same way | `range` | `kind="dial"` |
+| Tape under a pointer | Weight and height screens in fitness apps. React Aria's [NumberField](https://react-spectrum.adobe.com/react-aria/NumberField.html) page lists what `type="number"` gets wrong | `number` | `kind="ruler"` |
+| PIN dots and the app's own keypad | Banking apps | `password` with [`inputmode="none"`](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inputmode) while drawn | `kind="pin"`, `data-scramble` |
+| Dialler | The phone app | `tel` | `kind="dialpad"` |
+| Slide to confirm | Payment and "slide to power off" screens | a `required` `checkbox` | `kind="slide"` |
+| Filter chips | Material 3 [chips](https://m3.material.io/components/chips/overview) | a fieldset of `checkbox` | `kind="chips"` |
+| Faces for a rating | Feedback screens | a `radio` group | `kind="mood"` |
+| Sun and moon switch | Theme toggles | `checkbox` with `role="switch"` | `kind="daynight"` |
+| Command palette | Editors and design tools. Roles follow the [APG combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) | `search` and its `datalist` | `kind="palette"` |
+| Post box with a soft limit | Social apps | `textarea` with [`field-sizing: content`](https://developer.mozilla.org/en-US/docs/Web/CSS/field-sizing) | `kind="compose"`, `data-limit` |
+| Photo framed in a circle | Every profile screen | `file`, plus a hidden input for the crop | `kind="avatar"` |
+
+Choices I made, and why:
+
+- A wheel column and the clock dial are one focusable element with `role="spinbutton"` ([APG spinbutton](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)), not a list of sixty buttons. Arrow keys, Page Up and Down, Home and End move it and `aria-valuetext` says the row. I haven't heard a screen reader read one.
+- The dial and the slide switch the input's own pointer handling off (a range would read the x position, a checkbox would tick on a tap) and leave its keyboard alone. So the keyboard path is the browser's and only the pointer path is mine.
+- The PIN keypad uses `inputmode="none"` to keep the phone's keyboard shut. That needs the phone to confirm.
+- The week wheel is my own idea. No platform I looked at has one, and the reason people avoid `type="week"` is that nobody knows what week 3 is, so each row says the dates.
+- The file chooser is the one system dialog left. There's no canvas replacement for it.
+
 ## Ideas this points at, not built yet
 
 - More colour pickers: one that takes colours from an uploaded image, a gradient of two colours, recent colours, alpha.
 - A date picker with a price or a status under each day, and a range over two inputs (the date pickers page has the hotel version).
-- A time picker as a dial, and a duration (hours and minutes that isn't a time of day).
+- A duration (hours and minutes that isn't a time of day). The dial for a time is built.
+- Wheels that wrap round (59 back to 00), as iOS does for hours and minutes.
+- A signature or a drawing pad that writes a PNG into a file input.
+- A seat or table picker over a radio group, and a body-part picker for a clinic form (an image map over radios).
 
 - A date of birth as three fields over one hidden-from-sight date input, with `bday-day`, `bday-month`, `bday-year`.
 - "At least one of these" for a checkbox group, as a validity rule on the fieldset's wrapper.
-- A combobox for `search` with the suggestions drawn by the canvas and the input left native.
 - A colour input with alpha, once I've checked what the `alpha` attribute does in Chrome.
 - A file input that can remove one file from several, by rebuilding `files` from a `DataTransfer`.
 - A two-step sign-in (email, then password) that a password manager still follows.

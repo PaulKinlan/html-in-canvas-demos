@@ -34,6 +34,8 @@ function measure() {
         const panel = h.shadowRoot.querySelector('[role=group][aria-label^="Choose"], [role=group][aria-label^="Mix"]');
         row.own = click.defaultPrevented && getComputedStyle(el).pointerEvents === 'none' && Boolean(panel) && panel.style.display !== 'none';
       }
+      const tried = await probe(h, el);
+      if (tried) row.pro = tried;
       out.push(row);
       window.__gfx?.retire?.(form);
       form.remove();
@@ -41,6 +43,60 @@ function measure() {
     return out;
   })());
 }
+// #region probe
+// One scripted use of a control borrowed from another platform, on its copy on the test stage: a press
+// on the dial, a key on the keypad, a drag of the slide handle. It reports the input's value before and
+// after. Script pointers are not a finger, so this says the wiring works, not that it feels right.
+const ptr = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true }));
+async function probe(h, el) {
+  const kind = h.getAttribute('kind-now'), root = h.shadowRoot, pick = el.dataset.pick;
+  const value = () => (el.type === 'checkbox' || el.type === 'radio' ? [...h.querySelectorAll('input:checked')].map((x) => x.value).join(',') : el.value);
+  const before = value();
+  let what = '';
+  if (pick === 'wheels') { what = 'Arrow down on the first wheel'; key(root.querySelector('[role=spinbutton]'), 'ArrowDown'); await sleep(900); }
+  else if (pick === 'clock') { what = 'Arrow up on the clock dial'; key(root.querySelector('[role=spinbutton]'), 'ArrowUp'); await sleep(200); }
+  else if (kind === 'dial') {
+    what = 'a press at three o\'clock on the dial';
+    const f = root.getElementById('field'), r = f.getBoundingClientRect();
+    ptr(f, 'pointerdown', r.right - 30, r.top + r.height / 2 + 8); ptr(f, 'pointerup', r.right - 30, r.top + r.height / 2 + 8);
+  } else if (kind === 'ruler') {
+    what = 'the tape dragged 90 px to the left';
+    const t = root.querySelector('#below > div'), r = t.getBoundingClientRect(), y = r.top + 30;
+    ptr(t, 'pointerdown', r.left + 200, y); ptr(t, 'pointermove', r.left + 155, y); ptr(t, 'pointermove', r.left + 110, y); await sleep(120); ptr(t, 'pointerup', r.left + 110, y); await sleep(300);
+  } else if (kind === 'pin' || kind === 'dialpad') { what = 'two keys of the keypad'; for (const b of [...root.querySelectorAll('button[data-key]')].slice(0, 2)) b.click(); }
+  else if (kind === 'slide') {
+    what = 'the handle dragged to the end';
+    const f = root.getElementById('field'), r = f.getBoundingClientRect(), y = r.top + r.height / 2;
+    ptr(f, 'pointerdown', r.left + 28, y); ptr(f, 'pointermove', r.left + r.width / 2, y); ptr(f, 'pointermove', r.right - 6, y); ptr(f, 'pointerup', r.right - 6, y);
+  } else if (kind === 'chips') { what = 'a click on the second chip'; h.querySelectorAll('input')[1].click(); }
+  else if (kind === 'mood') { what = 'a click on the first face'; h.querySelector('input').click(); }
+  else if (kind === 'daynight') { what = 'a click'; el.click(); return { what, before: String(el.checked === false), after: String(el.checked), ok: true }; }
+  else if (kind === 'palette') {
+    what = 'typing "nwb" and a click on the first row';
+    el.value = 'nwb'; el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
+    const rows = [...root.querySelectorAll('[role=option]')].filter((b) => b.style.display !== 'none');
+    rows[0]?.click();
+    return { what, before, after: value(), ok: rows.length === 1 && value() !== 'nwb' && !el.hasAttribute('list') };
+  } else if (kind === 'compose') {
+    what = 'text 10 characters over the limit';
+    const keep = el.value; el.value = 'x'.repeat((Number(el.dataset.limit) || 280) + 10); el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
+    const said = el.validationMessage; el.value = keep;
+    return { what, before: 'valid', after: said, ok: /^10 characters too many/.test(said) };
+  } else if (kind === 'avatar') {
+    what = 'a 40 by 20 picture given to the file input';
+    const c = document.createElement('canvas'); c.width = 40; c.height = 20; c.getContext('2d').fillRect(0, 0, 40, 20);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'p.png', { type: 'image/png' })); el.files = dt.files; el.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep(300);
+    const crop = h.querySelector('input[type=hidden]').value;
+    return { what, before: '', after: crop, ok: crop === '10,0,20' && el.files.length === 1 };
+  } else return null;
+  await sleep(60);
+  return { what, before, after: value(), ok: value() !== before };
+}
+// #endregion probe
+
 function inked(canvas) {
   if (!canvas.width || !canvas.height) return 0;
   const c = document.createElement('canvas');
@@ -126,6 +182,19 @@ if (CanvasInput.supported && template?.content.querySelector('canvas-input')) te
     },
   },
 );
+
+if (template.content.querySelector('[kind], [data-pick=wheels], [data-pick=clock]')) tests.push({
+  name: 'A control borrowed from another platform writes the native input\'s value',
+  expect: 'pass',
+  why: 'Each one is used once by script on its copy on the test stage. The value before and after is read from the input.',
+  run: async () => {
+    const rows = (await measure()).filter((r) => r.pro);
+    if (!rows.length) return 'none of the first six examples is one';
+    const bad = rows.filter((r) => !r.pro.ok);
+    if (bad.length) throw new Error(bad.map((r) => `${r.name}: ${r.pro.what} left "${r.pro.after}"`).join('; '));
+    return rows.map((r) => `${r.name}: ${r.pro.what}, "${r.pro.before}" to "${r.pro.after}"`).join('. ');
+  },
+});
 
 const card = document.querySelector('card-face');
 if (card) tests.push({

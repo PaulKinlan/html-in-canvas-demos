@@ -118,6 +118,22 @@ const pages = {};
 for (const t of TYPES) {
   let frag = await read(path.join(here, 'src', `${t.slug}.html`));
   if (!frag) throw new Error(`no fragment for ${t.slug}`);
+  // Controls copied from other platforms: after the first example, before the other uses.
+  if (t.pro?.length) {
+    const block = `<h4 class="more-h pro-h">Borrowed from other platforms</h4>
+<div class="demo">
+  <!-- #region t-${t.slug}-pro -->
+${indent(t.pro.map(([from, html]) => `<p class="from">${from}</p>\n${html}`).join('\n'), 2)}
+  <!-- #endregion t-${t.slug}-pro -->
+</div>
+`;
+    const at = frag.indexOf('<h4 class="more-h">'), code = frag.indexOf('<details class="show-code">');
+    const cut = at !== -1 ? at : code !== -1 ? code : frag.length;
+    frag = frag.slice(0, cut) + block + frag.slice(cut);
+    const items = [`  <li data-code="#t-${t.slug}-pro"><b>The markup of the borrowed controls.</b></li>`, ...(t.proCode || []).map(([ref, what]) => `  <li data-code="${ref}"><b>${what}</b></li>`)].join('\n');
+    if (frag.includes('</ol></details>')) frag = frag.replace('</ol></details>', `${items}\n</ol></details>`);
+    else frag += `<details class="show-code"><summary>Show the code</summary><ol>\n${items}\n</ol></details>\n`;
+  }
   if (t.more.length) {
     const block = `<h4 class="more-h">More uses</h4>
 <div class="demo">
@@ -259,7 +275,7 @@ ${indent(frag.replace(/\n\s*<div class="facts">[\s\S]*?<\/div>\n\s*<\/div>(?=\n\
       const frag = await read(path.join(here, 'src', `${t.slug}.html`));
       const cut = Math.min(...['<h4 class="more-h">', '<details class="show-code">', '<div class="facts">'].map((s) => frag.indexOf(s)).filter((i) => i !== -1));
       const head = frag.slice(0, cut).trimEnd();
-      const n = (frag.match(/<canvas-input/g) || []).length + t.more.length;
+      const n = (frag.match(/<canvas-input/g) || []).length + t.more.length + (t.pro?.length || 0);
       block += `    <section class="type" id="t-${t.slug}">
 ${indent(head, 4)}
       <p class="go"><a href="/input-types/${t.slug}.html">${t.slug === 'hidden' ? 'Why there\'s nothing to draw' : `All ${n} examples of ${esc(t.name)}, where it falls short${t.tokens.length ? ' and its autofill values' : ''}`}</a></p>

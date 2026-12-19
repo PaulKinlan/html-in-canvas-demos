@@ -96,6 +96,7 @@ const TEMPLATE = `
   img.thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; display: block; }
   figure.file { margin: 0; display: grid; gap: 2px; width: 84px; font-size: 11px; overflow-wrap: anywhere; }
   :host([plain]) canvas { display: none; }
+  :host([plain]) .drawn-only { display: none !important; }   /* a part that is only a picture: nothing to show without the canvas */
   :host([plain]) #content { margin: 0; width: auto; }
   :host([plain]) #box { height: auto !important; }
 </style>

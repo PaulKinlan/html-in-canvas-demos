@@ -27,6 +27,15 @@ const pair = (label, attrs, a, b) => `<canvas-input kind="range-pair"${attrs ? '
   <input type="range" ${b}>
 </canvas-input>`;
 
+const checks = (kind, legend, name, options) => `<canvas-input kind="${kind}">
+  <fieldset>
+    <legend>${legend}</legend>
+    <div class="options">
+${options.map(([value, text, on]) => `      <label><input type="checkbox" name="${name}" value="${value}"${on ? ' checked' : ''}>${text}</label>`).join('\n')}
+    </div>
+  </fieldset>
+</canvas-input>`;
+const KP = '/lib/canvas-input-kinds-pro.js', WH = '/lib/canvas-input-pickers-wheel.js';
 const GOVUK_NUMBER = 'https://technology.blog.gov.uk/2020/02/24/why-the-gov-uk-design-system-team-changed-the-input-type-for-numbers/';
 const GOVUK_DATES = 'https://design-system.service.gov.uk/patterns/dates/';
 const WEBDEV_SIGNIN = 'https://web.dev/articles/sign-in-form-best-practices';
@@ -54,6 +63,13 @@ export const TYPES = [
       `Tags, chips and tokens have no type at all, so every tag input is a text field with a list built beside it.`,
     ],
     tokens: [['name', 'A whole name in one field'], ['given-name, family-name', 'Only when you have to store them apart'], ['organization', 'Company'], ['address-line1, address-line2', 'Street address, a line per field'], ['address-level2', 'Town or city'], ['postal-code', 'Postcode or ZIP'], ['cc-name, cc-number, cc-exp, cc-csc', 'Card details: all four are text fields, with <code>inputmode="numeric"</code> on the digits'], ['username', 'A sign-in name that is not an email address']],
+    pro: [
+      ['A social post box: it grows as you type, a ring fills toward the limit, and when you go over it tells you by how much and cuts nothing off.', `<canvas-input kind="compose">
+  <label slot="label" for="p-post">Reply to the review</label>
+  <textarea id="p-post" name="reply" required data-limit="140" placeholder="Thank them, and answer what they raised">Thank you for staying with us. I'm sorry the lift was out of order on your second night, and it has been repaired since.</textarea>
+</canvas-input>`],
+    ],
+    proCode: [[`${KP}#compose`, 'The ring and the limit.']],
     more: [
       f('x-iban', 'IBAN', 'name="iban" data-mask="AA## #### #### #### #### ##" data-case="upper" autocapitalize="characters" spellcheck="false"', 'Two letters, then twenty digits in fours (the UK length).'),
       f('x-sort', 'Sort code', 'name="sort" inputmode="numeric" data-mask="##-##-##"', 'Digits, but not a quantity: text with a numeric keyboard.'),
@@ -86,6 +102,10 @@ export const TYPES = [
       `Recent searches, a keyboard shortcut and a result count are all left to the page.`,
     ],
     tokens: [['off', 'Most site searches: old queries from the browser get in the way of the site\'s own suggestions'], ['on', 'The default: the browser offers what was typed in a field of this name before']],
+    pro: [
+      ['Editors and design tools have a command palette. This one is a search input and its datalist: type a few letters in order (try "nwb"), use the arrow keys, press Enter.', f('p-cmd', 'Run a command', 'type="search" name="cmd" list="p-cmds" placeholder="Type a command" enterkeyhint="go"', '', 'palette').replace('</canvas-input>', `  <datalist id="p-cmds"><option value="New booking" label="N"></option><option value="New guest" label="G"></option><option value="Check in a guest" label="Ctrl I"></option><option value="Check out a guest" label="Ctrl O"></option><option value="Move a booking" label="M"></option><option value="Print the invoice" label="Ctrl P"></option><option value="Open the housekeeping list"></option><option value="Change the room rate"></option><option value="Block a room for repairs"></option></datalist>\n</canvas-input>`)],
+    ],
+    proCode: [[`${KP}#palette`, 'The palette: the match, the list and the keys.']],
     more: [
       f('x-order', 'Find an order', 'type="search" name="order" placeholder="Order number or email" enterkeyhint="search" autocomplete="off"'),
       f('x-help', 'Search the help pages', 'type="search" name="q" placeholder="How do I change my booking?" enterkeyhint="search"', 'Press / anywhere on the page to jump here.'),
@@ -129,6 +149,10 @@ export const TYPES = [
       `Masks written for typing often break when the whole number arrives at once from autofill or paste.`,
     ],
     tokens: [['tel', 'The whole number with its country code'], ['tel-national', 'The number without the country code'], ['tel-country-code', 'Only the country code, for a separate field'], ['mobile tel, work tel, home tel', 'When a form asks for more than one'], ['tel-extension', 'An extension']],
+    pro: [
+      ['A phone\'s own dialler: letters under the digits, and holding 0 types a plus.', f('p-dial', 'Number to call', 'type="tel" name="call" autocomplete="tel"', '', 'dialpad')],
+    ],
+    proCode: [[`${KP}#keypad`, 'The keypad.']],
     more: [
       f('x-worktel', 'Work phone', 'type="tel" name="worktel" autocomplete="work tel"'),
       f('x-national', 'UK mobile, without the +44', 'type="tel" name="national" autocomplete="tel-national"'),
@@ -145,6 +169,11 @@ export const TYPES = [
       `Sites still block paste, which <a href="${WEBDEV_SIGNIN}">works against password managers</a>.`,
     ],
     tokens: [['current-password', 'Sign in, and "confirm it\'s you"'], ['new-password', 'Sign up and change password. The browser offers to generate one'], ['username', 'On the field beside it, so the two are saved together'], ['one-time-code', 'Not a password: a code goes in a text field'], ['off', 'A secret that isn\'t the account\'s password, like an API key']],
+    pro: [
+      ['Banking apps take a PIN on their own keypad, so the phone keyboard never opens. A hardware keyboard and a password manager still reach the input.', f('p-pin', 'Card PIN', 'type="password" name="pin" maxlength="4" pattern="[0-9]{4}" required autocomplete="off"', '', 'pin')],
+      ['Some banks deal the digits in a new order each time, so a watcher can\'t read the PIN from where the fingers went.', f('p-passcode', 'App passcode', 'type="password" name="passcode" maxlength="6" pattern="[0-9]{6}" autocomplete="current-password" data-scramble', '', 'pin')],
+    ],
+    proCode: [[`${KP}#keypad`, 'The keypad, the dots and the scrambled order.']],
     more: [
       f('x-confirm', 'Confirm it\'s you', 'type="password" name="confirm" autocomplete="current-password" data-rules="off"', 'No strength meter: it\'s an existing password.'),
       f('x-apikey', 'API key', 'type="password" name="apikey" autocomplete="off" data-rules="off" spellcheck="false"', 'Hidden like a password, and not offered to the password manager.'),
@@ -160,6 +189,11 @@ export const TYPES = [
       `No thousands separators, currency or units in the field, and the spin buttons are too small to tap.`,
     ],
     tokens: [['transaction-amount', 'The amount of a payment'], ['bday-day, bday-month, bday-year', 'A date of birth in three fields. GOV.UK uses text fields with <code>inputmode="numeric"</code> for these'], ['none', 'Most quantities: there\'s nothing for the browser to remember']],
+    pro: [
+      ['Fitness apps ask for a weight with a tape you drag under a pointer. Flick it and it carries on. The field above it can still be typed in.', f('p-weight', 'Weight', 'type="number" name="weight" min="30" max="200" step="0.1" value="72.5" data-unit=" kg"', '', 'ruler')],
+      ['The same tape in whole centimetres.', f('p-height', 'Height', 'type="number" name="height" min="100" max="220" step="1" value="175" data-unit=" cm"', '', 'ruler')],
+    ],
+    proCode: [[`${KP}#ruler`, 'The tape, its flick and its ticks.']],
     more: [
       f('x-qty', 'Quantity in the basket', 'type="number" name="qty" min="1" max="99" step="1" value="1"'),
       f('x-price', 'Your offer', 'type="number" name="offer" min="0" step="5" value="250" data-format="currency:GBP"'),
@@ -187,6 +221,14 @@ export const TYPES = [
       `For years the box could only be restyled by hiding it and drawing a new one. <code>accent-color</code> changes the colour and nothing else.`,
     ],
     tokens: [],
+    pro: [
+      ['Payment apps make you slide to pay, so a stray tap can\'t spend money. It\'s a required checkbox: Space checks it from the keyboard.', `<canvas-input kind="slide">
+  <label slot="label" for="p-pay">Confirm the payment</label>
+  <input type="checkbox" id="p-pay" name="confirm" required data-text="Slide to pay £42.00" data-done="Paid £42.00">
+</canvas-input>`],
+      ['Material has filter chips. These are checkboxes whose labels wrap.', checks('chips', 'Dietary needs', 'diet', [['veg', 'Vegetarian', true], ['vegan', 'Vegan'], ['gf', 'Gluten free', true], ['nut', 'No nuts'], ['halal', 'Halal'], ['dairy', 'No dairy']])],
+    ],
+    proCode: [[`${KP}#slide`, 'Slide to confirm.'], [`${KP}#chips`, 'The chips.']],
     more: [
       `<canvas-input>
   <fieldset class="plainset">
@@ -210,6 +252,12 @@ export const TYPES = [
       `It's used where a checkbox was meant. In a form with a submit button, a switch that looks instant and isn't is a lie.`,
     ],
     tokens: [],
+    pro: [
+      ['A dark theme switch with a sun that becomes a moon. Plenty of sites build this one from divs.', `<canvas-input kind="daynight">
+  <input type="checkbox" role="switch" id="p-dark" name="dark"><label for="p-dark">Dark theme</label>
+</canvas-input>`],
+    ],
+    proCode: [[`${KP}#daynight`, 'The sky, the sun and the moon.']],
     more: [
       `<canvas-input>
   <input type="checkbox" role="switch" id="x-s1" name="analytics"><label for="x-s1">Share anonymous usage numbers</label>
@@ -231,6 +279,10 @@ export const TYPES = [
       `The group has no element of its own. The label for the whole set comes from a <code>fieldset</code> and <code>legend</code>, which are awkward to lay out.`,
     ],
     tokens: [],
+    pro: [
+      ['Feedback screens in apps ask with faces. Five radios, and the canvas bends each mouth.', radios('mood', 'How was your stay?', 'stay', [['1', 'Awful'], ['2', 'Poor'], ['3', 'OK'], ['4', 'Good', true], ['5', 'Great']])],
+    ],
+    proCode: [[`${KP}#mood`, 'The faces.']],
     more: [
       radios('cards', 'Delivery', 'speed', [['std', '<b>Standard</b><span>3 to 5 days, free</span>', true], ['next', '<b>Next day</b><span>Order by 8pm, £4.99</span>'], ['slot', '<b>Pick a slot</b><span>A one hour window, £6.99</span>']]),
       radios('segmented', 'Tip', 'tipr', [['0', 'None'], ['10', '10%', true], ['15', '15%'], ['20', '20%']]),
@@ -249,6 +301,11 @@ export const TYPES = [
       `One thumb only. See <a href="/input-types/price.html">the price range page</a> for two.`,
     ],
     tokens: [],
+    pro: [
+      ['A thermostat is a knob, on the wall and in every smart home app. Drag anywhere round the arc.', f('p-heat', 'Living room', 'type="range" name="heat" min="10" max="30" step="0.5" value="19.5" data-unit="°" data-scale="heat" data-caption="Heating to"', '', 'dial')],
+      ['The same knob for a level, with marks from a datalist.', f('p-gain', 'Headphone volume', 'type="range" name="gain" min="0" max="100" step="1" value="35" data-unit="%" list="p-gain-marks" data-caption="85% is the safe limit"', '', 'dial').replace('</canvas-input>', '  <datalist id="p-gain-marks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="85" label="safe"></option><option value="100"></option></datalist>\n</canvas-input>')],
+    ],
+    proCode: [[`${KP}#dial`, 'The knob: the value from the angle, and the picture.']],
     more: [
       f('x-bright', 'Screen brightness', 'type="range" name="bright" min="0" max="100" value="70" data-unit="%"'),
       f('x-budget', 'Monthly budget', 'type="range" name="budget" min="200" max="3000" step="50" value="1200" data-format="currency:GBP"'),
@@ -303,6 +360,10 @@ export const TYPES = [
       `A range is two inputs. That's the subject of <a href="/date-pickers/">the date pickers page</a>.`,
     ],
     tokens: [['bday', 'A date of birth in one field'], ['bday-day, bday-month, bday-year', 'A date of birth in three fields'], ['cc-exp', 'Card expiry. A text field with MM/YY fills more reliably than a date or month input']],
+    pro: [
+      ['iOS picks a date with three wheels. The day wheel only has the days that month has.', f('p-expiry', 'Passport expiry', 'type="date" name="expiry" value="2031-03-14" min="2026-01-01" max="2037-12-31" data-pick="wheels" data-picker="open" data-quick="off"')],
+    ],
+    proCode: [[`${WH}#wheels`, 'The wheels for each type.'], [`${WH}#drums`, 'A column that rolls, slows and settles.']],
     more: [
       f('x-passport', 'Passport expires', 'type="date" name="passport" data-quick="off" data-min-today', 'Days before today are struck through and can\'t be pressed.'),
       f('x-return', 'Return by', 'type="date" name="return" data-min-today'),
@@ -319,6 +380,11 @@ export const TYPES = [
       `It has no time zone and can't hold a duration longer than a day.`,
     ],
     tokens: [],
+    pro: [
+      ['iOS sets an alarm with wheels. Flick a column and it keeps rolling, then settles on a row.', f('p-alarm', 'Wake me at', 'type="time" name="alarm" value="06:45" step="300" data-pick="wheels" data-picker="open"')],
+      ['Android and Material use a clock dial: press the hour, then the minute.', f('p-meet', 'Meeting starts', 'type="time" name="meet" value="14:30" data-pick="clock" data-picker="open"')],
+    ],
+    proCode: [[`${WH}#drums`, 'A column that rolls, slows and settles.'], [`${WH}#clock`, 'The clock dial.']],
     more: [
       f('x-remind', 'Remind me at', 'type="time" name="remind" step="900" value="08:15"', 'Quarter hours, from <code>step="900"</code>.'),
       f('x-table', 'Table for two', 'type="time" name="table" data-pick="slots" data-picker="open" min="17:30" max="21:30" step="1800" data-taken="19:00,19:30,20:00" required', 'One button per table time. The ones already booked are struck out.'),
@@ -335,6 +401,10 @@ export const TYPES = [
       `The older <code>datetime</code> type, which had a zone, was removed from HTML.`,
     ],
     tokens: [],
+    pro: [
+      ['iOS reminders: one wheel of days that starts at today, then the hour and the minute.', f('p-remind', 'Remind me', 'type="datetime-local" name="remind" step="300" data-min-today data-pick="wheels" data-picker="open" data-zones="off"')],
+    ],
+    proCode: [[`${WH}#wheels`, 'The wheels for each type.']],
     more: [
       f('x-flight', 'Flight departs (New York time)', 'type="datetime-local" name="flight" data-zone="America/New_York" data-zones="America/New_York,Europe/London" value="2027-03-14T18:30"'),
       f('x-remind2', 'Remind me', 'type="datetime-local" name="remind" step="900"'),
@@ -348,6 +418,10 @@ export const TYPES = [
       `For a card expiry, a text field with <code>autocomplete="cc-exp"</code> is <a href="${WEBDEV_PAYMENT}">what the guidance recommends</a>, and it's what I measured the browser filling.`,
     ],
     tokens: [['cc-exp', 'Card expiry, as one value'], ['cc-exp-month, cc-exp-year', 'Card expiry in two fields']],
+    pro: [
+      ['iOS has a month and year mode for its wheels, which is what a card expiry or a statement wants.', f('p-statement', 'Statement for', 'type="month" name="statement" value="2026-11" min="2022-01" max="2026-12" data-pick="wheels" data-picker="open"')],
+    ],
+    proCode: [[`${WH}#wheels`, 'The wheels for each type.']],
     more: [
       f('x-started', 'Started the job in', 'type="month" name="started" value="2021-09"'),
       f('x-budgetm', 'Budget for', 'type="month" name="budgetmonth"'),
@@ -362,6 +436,10 @@ export const TYPES = [
       `The field shows a week number, which few people know. The picker here shows the seven dates.`,
     ],
     tokens: [],
+    pro: [
+      ['No platform has a week wheel that I know of. This one puts the week number and its dates on one row, so nobody has to know what week 3 is.', f('p-delivery', 'Delivery week', 'type="week" name="delivery" value="2027-W03" data-pick="wheels" data-picker="open"')],
+    ],
+    proCode: [[`${WH}#wheels`, 'The wheels for each type.']],
     more: [
       f('x-deliverw', 'Deliver in the week of', 'type="week" name="deliverweek"'),
       f('x-sprint', 'Sprint starts', 'type="week" name="sprint" value="2027-W02"'),
@@ -376,6 +454,10 @@ export const TYPES = [
       `Script can't set the value, only <code>files</code> from a <code>DataTransfer</code>, and picking again replaces the list.`,
     ],
     tokens: [],
+    pro: [
+      ['Every profile screen frames a photo in a circle. Choose one, drag it, zoom it. The file stays in the file input and the framed square goes in a hidden input beside it.', f('p-avatar', 'Profile photo', 'type="file" name="photo" accept="image/*"', '', 'avatar')],
+    ],
+    proCode: [[`${KP}#avatar`, 'Framing the photo.']],
     more: [
       f('x-receipt', 'Photo of the receipt', 'type="file" name="receipt" accept="image/*" capture="environment"', '<code>capture</code> asks a phone for the camera.'),
       f('x-cv', 'Your CV', 'type="file" name="cv" accept=".pdf,.docx" data-max-size="5"', 'PDF or Word, up to 5 MB.'),

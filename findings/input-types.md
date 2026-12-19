@@ -108,3 +108,40 @@ For the index: `/input-types/` is now an overview with one example per type; pic
 | A touch on a slot set the time input to 18:00; three taken slots were disabled | same | scripted touch |
 
 Not verified: finger drags on the wheel and the square on the phone (they use pointer capture and `touch-action: none`), and "Pick from the screen" (the EyeDropper API, which Android doesn't have).
+
+## 2026-12-19, evening: controls borrowed from other platforms
+
+Thirteen controls that phone apps and design systems have and HTML doesn't, each on the native input that holds its value. `data-pick="wheels"` (time, date, month, week, datetime-local) and `data-pick="clock"` (time) are in `public/lib/canvas-input-pickers-wheel.js`. `kind="dial"`, `ruler`, `pin`, `dialpad`, `slide`, `chips`, `mood`, `daynight`, `palette`, `compose` and `avatar` are in `public/lib/canvas-input-kinds-pro.js`. The table of where each comes from, with sources, is in `docs/form-controls-research.md`.
+
+| Result | Browser, date | How |
+|---|---|---|
+| A slow drag of the hour wheel moved a time input from 06:45 to 09:45, and a tap on the pm row made 09:55 into 21:55 | Headless Chromium 157 as a Pixel 7, 2026-12-19 | touch events sent over the DevTools protocol |
+| A tap at nine on the clock dial set 14:30 to 21:30 and moved on to minutes; a tap at three then set 21:15 | same | same |
+| On the date wheels a tap on February made 2031-03-14 into 2031-02-14, and End on the day wheel stopped at 28 | same | touch, then a key |
+| A drag round the dial into the gap at the bottom stopped at the maximum (30) and did not jump to the minimum | same | touch |
+| A 90 px drag of the ruler added 16 steps with the speed it was let go at; a flick carried on for 54 more | same | touch |
+| Five taps on a four-digit PIN keypad left "1234"; a hardware "9" was accepted and "a" was not; `inputmode` was `none` | same | touch and keys |
+| Holding 0 on the dialler for 0.8 s typed "+" | same | touch |
+| The slide handle let go half way left the checkbox unchecked, a tap at the far end did nothing, a full drag checked it, and Space checked it from the keyboard | same | touch and keys |
+| "nwb" in the command palette left one row, "New booking"; Arrow Down and Enter wrote the second row of "ch"; a tap on a row kept the focus in the input | same | keys and touch |
+| 50 characters over the limit made the textarea invalid with "50 characters too many. The limit is 140." and it grew from 119 to 169 px | same | keys |
+| A 600 by 400 picture framed as "100,0,400", after a 60 px drag "200,0,400", at 2x zoom "300,100,200", with the file still in the file input | same | a file set by the test, touch |
+| With `setPlain(true)` the wheels, the dial, the ruler and the keypad's pictures are gone and the browser's own input takes the pointer again | same | read from the page |
+| A live check on each of the 15 pages uses its borrowed controls once by script and reads the input before and after: 7 of 7 checks pass on each | same | `node tools/input-types/measure.mjs` |
+| The 15 changed pages and the overview hold still | same | `npm run check:jank` |
+
+Things that bit:
+
+- The `hidden` attribute lost to an inline `display: flex` on the palette's rows, so rows that no longer matched stayed on screen. The rows set `display` themselves now.
+- A script press on the dial moved the focus to the input, which the stability check counts. A press focuses the input only when the event is trusted.
+- Blue to orange through the middle of RGB is grey, so the thermostat's arc goes through violet and pink.
+
+Not verified (all need the phone):
+
+- How the wheels feel under a finger: the speed they keep, where they settle, and that the page doesn't scroll while one is dragged (`touch-action: none` on each column).
+- That `inputmode="none"` keeps the keyboard shut on the PIN field, and what a password manager offers on it.
+- The slide handle against a horizontal swipe gesture of the browser, at the left edge of the screen.
+- The photo framer with the phone's real file chooser and camera.
+- A screen reader on the spinbutton wheels, the combobox and the faces.
+
+For the index: `data-pick="wheels"` and `"clock"`, and eleven new kinds, as above. An element with class `drawn-only` in the component's shadow tree is hidden in the plain fallback.
