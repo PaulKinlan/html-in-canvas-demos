@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interest pills that fly from a picker into a profile card</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .profile { display: block; width: 100%; max-width: 520px; height: 640px; padding: 0; border-radius: 18px; background: #d93a2b; touch-action: pan-y; }
+  .profile * { box-sizing: border-box; }
+  #card { position: relative; width: calc(100% - 32px); padding: 18px; color: #241816; font: 14px/1.4 system-ui, sans-serif; }
+  #card .top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  #card .face { width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffb27a, #e0533d); flex: none; }
+  #card h2 { margin: 0; font: 700 22px/1.1 system-ui, sans-serif; }
+  #card .sub { margin: 0; color: #8a7d79; font-size: 13px; }
+  #card .k { display: block; margin: 0 0 6px; font: 600 11px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #8a7d79; }
+  #sign, #prompt { all: revert; box-sizing: border-box; height: 34px; padding: 0 8px; border: 1px solid #e4dcd9; border-radius: 10px; background: #fff; font: 14px system-ui, sans-serif; color: #241816; }
+  #sign { margin-left: auto; }
+  #slot { margin: 0 0 14px; }
+  #prompt { width: 100%; margin-bottom: 6px; }
+  #answer { all: revert; box-sizing: border-box; display: block; width: 100%; height: 56px; padding: 8px 10px; border: 1px solid #e4dcd9; border-radius: 10px; font: 14px/1.35 system-ui, sans-serif; resize: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 10px; border: 1.5px solid rgba(255,255,255,0.85); border-radius: 17px; color: #fff; font: 600 14px system-ui, sans-serif; white-space: nowrap; user-select: none; cursor: pointer; }
+  .pill input { all: revert; appearance: none; color: inherit; width: 16px; height: 16px; margin: 0; border-radius: 50%; display: grid; place-items: center; }
+  .pill input::before { content: "+"; font: 700 16px/1 system-ui; color: inherit; }
+  .pill:has(:checked) { background: #241816; border-color: #241816; color: #fff; }
+  .pill:has(:checked) input::before { content: "✓"; font-size: 12px; }
+  .pill:has(:disabled) { opacity: 0.45; cursor: default; }
+  .pill:active:not(:has(:disabled)) { transform: scale(0.96); background: rgba(255,255,255,0.18); }
+  .pill:has(:checked):active { background: #4a3633; }
+  .pill:has(:focus-visible) { outline: 3px solid #ffd54a; outline-offset: 2px; }
+  /* #endregion styles */
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>Interest pills that fly from a picker into a profile card</h1>
+  <p class="lede">
+    Tap an interest under the card. It flies up and lands among the interests on the profile, and the rest of the picker closes the gap. Tap it on the card to send it back. You can have five; after that the others go dim and stop responding until you take one off.
+  </p>
+  <p>After <a href="https://memorabl.es/work/tinder-profile-details">Tinder Profile Details</a> by PORTO ROCHA, found on Memorabl.es. I only had the description and a few stills to go on, so the layout, the springs and the code are mine.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="profile" content="drawable" layoutsubtree>
+    <div id="card" drawable>
+      <div class="top">
+        <span class="face" aria-hidden="true"></span>
+        <div><h2>Sam, 31</h2><p class="sub">Leeds</p></div>
+        <select id="sign" aria-label="Star sign"><option>♈ Aries</option><option>♉ Taurus</option><option>♊ Gemini</option><option selected>♋ Cancer</option><option>♌ Leo</option><option>♍ Virgo</option><option>♎ Libra</option><option>♏ Scorpio</option><option>♐ Sagittarius</option><option>♑ Capricorn</option><option>♒ Aquarius</option><option>♓ Pisces</option></select>
+      </div>
+      <span class="k" id="int-k">Interests</span>
+      <div id="slot" role="group" aria-labelledby="int-k"></div>
+      <span class="k">Prompt</span>
+      <select id="prompt" aria-label="Prompt">
+        <option data-hint="A small thing, said honestly">My most irrational fear</option>
+        <option data-hint="Somewhere you'd go back to">The best place I've been this year</option>
+        <option data-hint="Be specific">A perfect Sunday</option>
+      </select>
+      <textarea id="answer" aria-label="Answer" placeholder="A small thing, said honestly"></textarea>
+    </div>
+    <!-- The fourteen interest labels are added here by demo.js, each wrapping a checkbox. -->
+  </canvas>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the pills, the layouts, the paint, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> The card with its select and textarea. The pills are added by script.</li>
+      <li data-code="#styles"><b>Styles.</b> The card, and the pill in its picker, chosen, disabled and pressed states.</li>
+      <li data-code="demo.js#pills"><b>The pills.</b> A label wrapping a checkbox, made from a list of names.</li>
+      <li data-code="demo.js#layout"><b>The layouts.</b> One flow function used twice: the chosen pills inside the card, the rest below it.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> A spring per pill, drawn tilted and on top while it travels.</li>
+      <li data-code="demo.js#input"><b>The input.</b> The checkbox's own change event moves the pill and enforces the limit.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>The card is a <code>div</code> with a select and a textarea in it. The fourteen interests are <code>label</code> elements, each wrapping a checkbox, and they're direct children of the canvas rather than of the card. That way the page decides where each label goes, not CSS.</p>
+  <p><b>Two layouts.</b> One small flow function places boxes left to right and wraps at a given width. I run it twice each frame: once for the ticked labels, in the order they were ticked, inside the card's interests area, and once for the rest, below the card. The interests area is an empty <code>div</code> whose height I set from the first run, so the card's prompt moves down when a second row of interests is needed, and the picker moves down with it.</p>
+  <p><b>Springs.</b> Each pill has a position and a velocity and is pulled towards its place in whichever layout it's in. A pill that is more than a short way from its place is drawn last, slightly bigger, with a shadow and tilted by how fast it's moving sideways. Drawing it last also gives it the hit when it crosses another pill.</p>
+  <p><b>Input.</b> Nothing here listens for taps. The label's own click ticks its checkbox, and the canvas listens for the <code>change</code> that follows. Since each draw moves the label's hit box to where it's drawn, a pill can be caught and sent back while it's still flying. At five ticked, the other checkboxes get <code>disabled</code>, which the pill's CSS shows by going dim.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A label drawn 160 px from where it was last drawn, and rotated, takes a tap at its new place, and clicking what was hit ticks its checkbox (live check, Chromium 157).</li>
+    <li>The hit box moves with each paint: after a second draw at the right, the left place no longer hits the label (live check).</li>
+    <li>Setting the height of an element inside the drawn card from the paint handler resizes the card in the next frame, so the card lags the pills by one frame when it grows. I didn't see it at normal speed in the test browser.</li>
+    <li>Without the API the card and the pills are plain HTML, and the pills stay in one list after the card.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
