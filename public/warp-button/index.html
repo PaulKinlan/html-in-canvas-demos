@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A hold-to-jump button that fills with hyperspace</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .space { display: block; width: 100%; max-width: 560px; height: 460px; padding: 0; border-radius: 18px; background: #05060d; touch-action: pan-y; }
+  .space * { box-sizing: border-box; }
+  #deck { width: 300px; padding: 18px; border: 1px solid rgba(150,180,255,0.25); border-radius: 18px; background: rgba(14,18,40,0.82); color: #e6ecff; font: 14px/1.4 system-ui, sans-serif; }
+  #deck .k { margin: 0; font: 600 11px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #8d9bd6; }
+  #deck h2 { margin: 4px 0 14px; font: 700 20px/1.2 system-ui, sans-serif; }
+  #deck label { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; color: #b9c4ee; }
+  #dest, #crew { all: revert; box-sizing: border-box; height: 34px; padding: 0 8px; border: 1px solid #36407a; border-radius: 10px; background: #0b0f26; color: #fff; font: 14px system-ui, sans-serif; }
+  #dest { width: 150px; }
+  #crew { width: 70px; }
+  #jump { all: revert; box-sizing: border-box; position: relative; display: block; width: 100%; height: 52px; margin-top: 16px; border: 0; border-radius: 26px; background: linear-gradient(#1d2a6b, #121a48); color: #fff; font: 700 17px/1 system-ui, sans-serif; letter-spacing: 0.04em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #jump:active { background: linear-gradient(#2a3b8f, #1a2563); }
+  #jump:focus-visible { outline: 3px solid #9fb8ff; outline-offset: 3px; }
+  #charge { position: absolute; left: 26px; right: 26px; bottom: 7px; width: auto; height: 4px; accent-color: #9fe2ff; }
+  /* #endregion styles */
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>A hold-to-jump button that fills with hyperspace</h1>
+  <p class="lede">
+    Press and hold Jump (or hold Space when it has focus). Stars start to stream out of the button, its label smears outwards into light and a halo spins up round it. Let go early and it winds down. Hold to the end and the whole card is pulled through the jump, and you arrive at the next stop.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/hyperspace-button/index.html">Hyperspace Button</a> by Jhey Tompkins. The card, the effects and the code are mine.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="space" content="drawable" layoutsubtree>
+    <div id="deck" drawable>
+      <p class="k">Leaving <span id="from">Earth orbit</span></p>
+      <h2>Next jump</h2>
+      <label>Destination <select id="dest"><option>Lyra Station</option><option>Kepler Dock</option><option>Vega Orbital</option><option>Tau Ceti Gate</option></select></label>
+      <label>Passengers <input id="crew" type="number" min="1" max="9" value="2"></label>
+      <button id="jump" type="button">Hold to jump<progress id="charge" max="1" value="0" aria-hidden="true"></progress></button>
+    </div>
+  </canvas>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the stars, the copy, the paint, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> A card with a select, a number input and a button that holds a progress bar.</li>
+      <li data-code="#styles"><b>Styles.</b> The card and the pill.</li>
+      <li data-code="demo.js#stars"><b>The stars.</b> A fixed field with depths, and the hold state.</li>
+      <li data-code="demo.js#copy"><b>The copy.</b> Part of the canvas copied into a plain canvas, and drawn back eight times at growing scales.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> Stars, halo, the card drawn once, the tunnel and the smear inside the pill, and the jump.</li>
+      <li data-code="demo.js#input"><b>The input.</b> Holding by pointer or by key, and arriving.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>The card is HTML drawn by a 2D canvas with one <code>drawElementImage()</code> call a frame. Everything else is the canvas: the stars, the halo, the tunnel inside the pill and the smear.</p>
+  <p><b>The smear.</b> A zoom blur needs the label drawn many times at growing sizes. Drawing the element itself that many times is slow on my phone (I learnt that on /genie/), so the card is drawn once. Then the button's area of the canvas is copied, inside the same paint, into a plain canvas with <code>drawImage()</code>, and that copy is drawn back eight times, each a little bigger and fainter, with <code>'lighter'</code> so the light adds up. The more charge, the bigger the steps.</p>
+  <p><b>The charge.</b> Holding raises a value from 0 to 1 over 1.6 seconds, and letting go drains it three times faster. The value goes into a <code>&lt;progress&gt;</code> inside the button, so the bar is part of the button's own picture and gets smeared with the label. At 1 the card is drawn scaled up and fading, the whole canvas is copied and smeared the same way, and there's a white flash.</p>
+  <p><b>Input.</b> The copies are pixels in an ordinary canvas, so they have no hit box. Only the one draw of the card places the button, and a press always lands on the real button. Space or Enter hold it from the keyboard. The button has <code>touch-action: none</code> and no context menu, so a long press on a phone holds instead of selecting.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A copy of the drawn button, made with <code>drawImage()</code> from the canvas inside its own paint and drawn three times larger, takes no hit. A tap inside the copy but outside the button hits the canvas (live check, Chromium 157).</li>
+    <li>A <code>&lt;progress&gt;</code> inside a button is part of the button's picture, colour and all (live check).</li>
+    <li>Without the API the card is plain HTML and holding the button does nothing.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

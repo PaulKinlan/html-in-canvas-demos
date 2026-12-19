@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A table whose grid lines are strings you can pluck</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .strings { display: block; width: 100%; max-width: 560px; height: 380px; padding: 0; border-radius: 16px; background: #f7f3ea; touch-action: pan-y; }
+  #rota { border-collapse: collapse; background: #fffdf7; color: #2c2620; font: 14px/1.2 system-ui, sans-serif; }
+  #rota th, #rota td { padding: 0; height: 52px; border: 0; text-align: center; }
+  #rota thead th { height: 40px; font: 700 12px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.08em; color: #7a6f60; }
+  #rota tbody th { width: 72px; padding: 0 8px; text-align: left; font-weight: 700; }
+  #rota td { width: 52px; }
+  #rota input { all: revert; appearance: none; width: 26px; height: 26px; margin: 0; border: 2px solid #c8bca8; border-radius: 8px; background: #fff; vertical-align: middle; }
+  #rota input:checked { border-color: #c2412d; background: #c2412d radial-gradient(circle, #fff 0 4px, transparent 5px); }
+  #rota input:active { transform: scale(0.9); }
+  #rota input:focus-visible { outline: 3px solid #2d6cc2; outline-offset: 2px; }
+  /* #endregion styles */
+  .sound { display: inline-flex; gap: 6px; align-items: center; margin: 8px 0 0; font: 14px var(--mono); }
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>A table whose grid lines are strings you can pluck</h1>
+  <p class="lede">
+    Drag across any line of the rota. It bends with your finger, slips free and rings, and plays a note: short lines are higher. With a mouse you can pluck by just moving across. The checkboxes still work, so you can plan who cooks.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/pluckable-grid/index.html">Pluckable Grid</a> by Jhey Tompkins. The table, the strings and the code are mine.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="strings" content="drawable" layoutsubtree>
+    <table id="rota" drawable>
+      <caption hidden>Who cooks which night</caption>
+      <thead><tr><th scope="col"></th><th scope="col">MON</th><th scope="col">TUE</th><th scope="col">WED</th><th scope="col">THU</th><th scope="col">FRI</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Asha</th><td><input type="checkbox" aria-label="Asha, Monday" checked></td><td><input type="checkbox" aria-label="Asha, Tuesday"></td><td><input type="checkbox" aria-label="Asha, Wednesday"></td><td><input type="checkbox" aria-label="Asha, Thursday" checked></td><td><input type="checkbox" aria-label="Asha, Friday"></td></tr>
+        <tr><th scope="row">Ben</th><td><input type="checkbox" aria-label="Ben, Monday"></td><td><input type="checkbox" aria-label="Ben, Tuesday" checked></td><td><input type="checkbox" aria-label="Ben, Wednesday"></td><td><input type="checkbox" aria-label="Ben, Thursday"></td><td><input type="checkbox" aria-label="Ben, Friday"></td></tr>
+        <tr><th scope="row">Cleo</th><td><input type="checkbox" aria-label="Cleo, Monday"></td><td><input type="checkbox" aria-label="Cleo, Tuesday"></td><td><input type="checkbox" aria-label="Cleo, Wednesday" checked></td><td><input type="checkbox" aria-label="Cleo, Thursday"></td><td><input type="checkbox" aria-label="Cleo, Friday" checked></td></tr>
+        <tr><th scope="row">Dev</th><td><input type="checkbox" aria-label="Dev, Monday"></td><td><input type="checkbox" aria-label="Dev, Tuesday"></td><td><input type="checkbox" aria-label="Dev, Wednesday"></td><td><input type="checkbox" aria-label="Dev, Thursday"></td><td><input type="checkbox" aria-label="Dev, Friday"></td></tr>
+      </tbody>
+    </table>
+  </canvas>
+  <label class="sound"><input id="sound" type="checkbox" checked> Sound</label>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the strings, the sound, the paint, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> A table with row and column headers and a checkbox in each cell.</li>
+      <li data-code="#styles"><b>Styles.</b> The table with no borders, and the checkboxes.</li>
+      <li data-code="demo.js#strings"><b>The strings.</b> One per grid line, placed from the cells' offsets.</li>
+      <li data-code="demo.js#sound"><b>The sound.</b> A Karplus-Strong note pitched by the string's length.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> The table once, then each string bent or ringing.</li>
+      <li data-code="demo.js#input"><b>The input.</b> Catching, bending and releasing a string from pointer moves.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>The rota is a <code>table</code> drawn by a 2D canvas, with no borders in its CSS. The canvas draws the grid instead, as strings. The places come from layout: each column edge is a header cell's <code>offsetLeft + offsetWidth</code> and each row edge is a row's <code>offsetTop + offsetHeight</code>, plus where the table is drawn.</p>
+  <p><b>The content moves too.</b> While a string is moving, I copy the drawn table into a plain canvas and draw strips of it back across the string, each shifted by the string's shape there and by less the further it is from the string, out to 26 px either side. So the checkboxes and names near a plucked line wobble with it. The copy is only pixels, so the real checkboxes stay where the table was drawn, and a tap lands on them even mid-wobble.</p>
+  <p><b>Plucking.</b> On each pointer move I check every string: if the pointer crossed it within its span, the string is caught. While caught it bends to the pointer in two straight pieces, like a real string under a finger. When the pull passes 24 px, or the pointer leaves the span, it lets go. Then it rings: the first mode of a string, <code>sin(πu)</code> along its length, times a decaying cosine, faster for shorter strings.</p>
+  <p><b>The note.</b> A Karplus-Strong string: a burst of noise goes round a delay line one period long, and each pass averages neighbouring samples, which leaves a plucked tone that dies away. The pitch steps along a pentatonic scale by the string's length.</p>
+  <p><b>Input.</b> The strings are only drawing, so they take no input. The checkboxes take the taps at their drawn places as usual. The canvas keeps <code>touch-action: pan-y</code>, so on a phone a vertical drag scrolls the page and a sideways drag plucks the column lines.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A column edge computed from a cell's <code>offsetLeft + offsetWidth</code> lands on the drawn table's own red border (live check, Chromium 157).</li>
+    <li>A checkbox in a drawn table cell takes the tap at its drawn place (live check).</li>
+    <li>Without the API the rota is a plain table and there are no strings.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
