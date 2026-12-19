@@ -173,11 +173,11 @@ async function edgeWidth(how) {
 }
 const tests = [
   { name: 'An element drawn 6 times larger stays sharp', expect: 'pass', why: 'Draw a 20 px black circle on white into 120 px, and count the grey device pixels at each edge across the middle row',
-    run: async () => { const px = await edgeWidth('element'); return need(px <= 2 * Math.ceil(devicePixelRatio), `Each edge is ${px} device pixels wide, so the picture was drawn again at the larger size.`); } },
+    run: async () => { const px = await edgeWidth('element'); return need(px <= 2, `Each edge is ${px} device pixels wide, so the picture was drawn again at the larger size.`); } },
   { name: 'A captured ElementImage drawn 6 times larger stays sharp too', expect: 'pass', why: 'The same, but draw a picture taken with captureElementImage() in the same paint',
-    run: async () => { const px = await edgeWidth('snapshot'); return need(px <= 2 * Math.ceil(devicePixelRatio), `Each edge is ${px} device pixels wide.`); } },
+    run: async () => { const px = await edgeWidth('snapshot'); return need(px <= 2, `Each edge is ${px} device pixels wide.`); } },
   { name: 'The same circle as pixels, stretched 6 times, is soft', expect: 'pass', why: 'The control for the two checks above: a 20 px plain canvas with the circle, drawn into 120 px with drawImage()',
-    run: async () => { const px = await edgeWidth('pixels'); return need(px > 2 * Math.ceil(devicePixelRatio), `Each edge is ${px} device pixels wide.`); } },
+    run: async () => { const px = await edgeWidth('pixels'); return need(px >= 3, `Each edge is ${px} device pixels wide.`); } },
   { name: 'A caption button keeps its hit box when the wall is scaled', expect: 'pass', why: 'Draw a 100 px figure with a button at its foot under scale 1.8, and hit test the drawn button',
     run: async () => {
       const f = fixtureCanvas(testStage(), '<figure id="ff" drawable style="margin:0;width:100px;height:100px;background:#ddd;position:relative"><button id="fb" style="all:revert;position:absolute;left:10px;bottom:6px;width:60px;height:20px">Look</button></figure>', 220, 200);

@@ -13,7 +13,7 @@ const REST = 104, SNAP = 210;
 
 // #region model
 const nodes = chips.map((el, i) => ({ el, box: el.querySelector('input'), x: 0, y: 0, vx: 0, vy: 0, r: 0, i, pop: 0, seed: i * 1.7 }));
-let W = 0, H = 0, held = null, lastPaint = 0, time = 0, drops = [], run = null;
+let W = 0, H = 0, held = null, lastPaint = 0, time = 0, drops = [], run = null, woke = performance.now();
 
 function scatter(w, h) {
   nodes.forEach((n, i) => { const a = i / nodes.length * Math.PI * 2 - 0.4; n.x = w / 2 + Math.cos(a) * w * 0.3; n.y = h / 2 + Math.sin(a) * h * 0.3; n.vx = n.vy = 0; });
@@ -118,7 +118,9 @@ const stage = mount(bench, (ctx, w, h, now) => {
   drawGoo(ctx, links, k);
   for (const n of nodes) put(ctx, n.el, n.x - n.r, n.y - n.el.offsetHeight / 2, n.el.offsetWidth, n.el.offsetHeight);
   if (run) { const t = performance.now(); run.gap = Math.max(run.gap, t - run.last); run.last = t; run.paints++; }
-  return !reducedMotion() || !!held || drops.length > 0;
+  // The drift stops 8 seconds after the last touch, so an idle board costs nothing.
+  if (held) woke = now;
+  return (!reducedMotion() && now - woke < 8000) || !!held || drops.length > 0;
 });
 // #endregion paint
 
@@ -141,7 +143,7 @@ for (const n of nodes) {
   n.el.addEventListener('click', (e) => { if (n.dragged && e.detail) { e.preventDefault(); n.dragged = false; } });
   n.box.addEventListener('change', () => {
     if (n.box.checked) say.value = `${n.el.dataset.name} joined the group.`; else { n.pop = 1; say.value = `${n.el.dataset.name} left the group.`; }
-    total(); stage.request();
+    total(); woke = performance.now(); stage.request();
   });
   // Arrow keys move a focused label, so a link can be stretched from the keyboard too.
   n.box.addEventListener('keydown', (e) => {

@@ -49,14 +49,14 @@ void main() {
   vec4 t = texture(uTex, vUv);
   float s = silkOf(t);
   vec2 px = 1.0 / uSize;
-  // The glow: magenta pixels round this one at three distances, blurred, under everything.
+  // The glow: magenta pixels round this one at two distances, blurred, under everything.
   float glow = 0.0;
   for (int i = 0; i < 16; i++) {
     float a = float(i) * 0.3927;
     vec2 dir = vec2(cos(a), sin(a)) * px;
-    glow += silkOf(texture(uTex, vUv + dir * 9.0)) + silkOf(texture(uTex, vUv + dir * 19.0)) + silkOf(texture(uTex, vUv + dir * 31.0));
+    glow += silkOf(texture(uTex, vUv + dir * 12.0)) + silkOf(texture(uTex, vUv + dir * 26.0));
   }
-  glow = clamp(glow / 48.0, 0.0, 1.0) * uGlow;
+  glow = clamp(glow / 32.0, 0.0, 1.0) * uGlow;
   // The plain text keeps its own colour.
   vec4 plain = t * (1.0 - smoothstep(0.0, 0.05, s));
   if (s < 0.01) {
