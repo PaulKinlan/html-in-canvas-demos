@@ -20,6 +20,8 @@ The idea is Emoji Picker Sphere by Jhey Tompkins (jhey.dev). The search, the rov
 
 ## Not verified
 
+- Frame rate on the phone. `check:jank` in the test browser (software rendering) logged 5.9 s of long tasks in its run while the sphere turned, far more than any other page in this batch (the next was 0.75 s), so 72 draws a frame may be too many there. Measure on the phone before trusting it.
+
 - The frame rate on the phone with 72 drawElementImage() calls a frame while it spins. The drift stops after 8 seconds untouched.
 - Colour emoji on the phone (the test browser has Noto Color Emoji).
 

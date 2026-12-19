@@ -6,7 +6,7 @@ The idea is Tinder Profile Details by PORTO ROCHA, found on Memorabl.es. I worke
 
 | Question | Result | Notes |
 |---|---|---|
-| A label drawn 160 px from its last place, rotated 0.2 rad | takes the tap there, and clicking what was hit ticks its checkbox | Live check. The hit was the label. |
+| A label drawn 160 px from its last place, rotated 0.2 rad | takes the tap there | Live check. The hit was the label. A label click moves focus, so the check clicks the checkbox directly; the mouse run shows the label click ticking it. |
 | The hit box from one paint to the next | follows the draw | Live check: after a second draw at the right, the left place hits the canvas. |
 | Five pills ticked by mouse at their drawn places | all five land on the card, the rest disable | Scripted run with real mouse clicks. |
 | Card height set from the paint handler | applies next frame | The card is one frame behind the pills when it grows a row. |

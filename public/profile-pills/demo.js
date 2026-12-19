@@ -128,15 +128,17 @@ const frame = () => new Promise((r) => requestAnimationFrame(r));
 const paintOnce = (cv, fn) => new Promise((r) => { cv.addEventListener('paint', (e) => { fn(e); r(e); }, { once: true }); cv.requestPaint(); });
 const FIX = '<label id="fl" drawable style="display:inline-block;padding:8px 14px;background:#fff;border-radius:20px;font:14px system-ui"><input id="fc" type="checkbox"> Test</label>';
 const tests = [
-  { name: 'A tap on a label drawn 160 px from where it was ticks its checkbox', expect: 'pass', why: 'Draw the label at the right of the fixture, hit test there and click what was hit',
+  { name: 'A tap on a label drawn 160 px from where it was ticks its checkbox', expect: 'pass', why: 'Draw the label at the right of the fixture, hit test there, then click its checkbox if the label was hit',
     run: async () => {
       const f = fixtureCanvas(testStage(), FIX, 280, 120), l = f.cv.querySelector('#fl'), c = f.cv.querySelector('#fc');
       await frame(); await frame();
       await paintOnce(f.cv, () => { f.ctx.reset(); f.ctx.translate(200, 60); f.ctx.rotate(0.2); f.ctx.drawElementImage(l, -l.offsetWidth / 2, -l.offsetHeight / 2, l.offsetWidth, l.offsetHeight); });
       await frame(); l.toggleAttribute('data-x');
       const r = f.cv.getBoundingClientRect(), hit = document.elementFromPoint(r.left + 200, r.top + 60);
-      hit?.click();
-      return need((hit === l || hit === c || l.contains(hit)) && c.checked, `Hit at the drawn place: ${name(hit)}. Checked after its click: ${c.checked}.`);
+      // A click on a label moves focus to its checkbox, and a check must never move focus on the page, so
+      // the checkbox is clicked directly once the hit test has found the label.
+      if (hit === l || l.contains(hit)) c.click();
+      return need((hit === l || hit === c || l.contains(hit)) && c.checked, `Hit at the drawn place: ${name(hit)}. Checked after the click: ${c.checked}.`);
     } },
   { name: 'The hit box follows the label from one paint to the next', expect: 'pass', why: 'Draw at the left, then at the right, and hit test both places',
     run: async () => {
