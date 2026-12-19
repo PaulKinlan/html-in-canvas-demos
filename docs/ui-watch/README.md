@@ -39,6 +39,8 @@ Read these every week. The list grows: add a source when a run finds a good one,
 | https://api.github.com/repos/gl-transitions/gl-transitions/commits | Open-source GLSL transition shaders | GitHub commits API (`gl-transitions.com` is an empty SPA shell) |
 | https://rive.app/community/ | State-machine UI and vector motion files | SPA shell; `curl` returns `200`, while older Python SSL rejects TLS. Load in headless browser |
 | https://www.interfaceingame.com/ | Game HUDs, menus and screen transitions | Plain fetch (`/games/` and `/screenshots/`; no sitemap) |
+| https://nerdy.dev/rss.xml | Adam Argyle's blog: CSS and UI posts, notes, libraries (for example Anchored Auto Layout, 7 December 2026) and his podcast | RSS. Skip the `WWW Ep` podcast items. His CodePen (`codepen.io/argyleink`) returns `403` to a plain fetch |
+| https://jhey.dev/index | Jhey Tompkins's prototypes, one page each at `/prototypes/YYYY/<slug>/index.html` (877 in all, 107 from 2026, on 19 December 2026) | Plain fetch. Each row in the index has `data-title` and `data-updated`, so sort by `data-updated` for the newest. The prototype pages load readable bundles. His CodePen (`codepen.io/jh3y`) returns `403` to a plain fetch |
 | https://rauno.me/craft | Rauno Freiberg's interaction prototypes | Plain fetch or `rauno.me/sitemap-0.xml` |
 | https://emilkowal.ski/ | UI animation notes and components | Plain fetch |
 | Web search | Anything else: "html-in-canvas", `drawElementImage`, new component libraries, CSS Working Group resolutions | Search for the current month by name |
