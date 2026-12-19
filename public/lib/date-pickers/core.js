@@ -77,14 +77,14 @@ export class Card {
   }
   // #region adopt
   /**
-   * Use the page's own controls in place of the ones the card made. A date, time, datetime-local or month
+   * Use the page's own controls in place of the ones the card made. A date, time, datetime-local, month or week
    * input takes the place of the card's input of that type, in order. Anything else is matched by name
    * (and value, for a radio or checkbox), and a button takes the place of the card's submit button. The
    * page's attributes win: the card adds only the ones the page left out. The custom elements in
    * elements.js pass their children here as canvas.fields.
    */
   adopt(fields) {
-    const typed = ['date', 'time', 'datetime-local', 'month'], taken = new Set();
+    const typed = ['date', 'time', 'datetime-local', 'month', 'week'], taken = new Set();
     for (const el of fields) {
       const q = el.matches('button') ? '.dp-go'
         : typed.includes(el.type) ? `input[type="${el.type}"]`
@@ -132,6 +132,14 @@ export class Card {
     input.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { input.readOnly = true; input.dataset.guard = '1'; } onTap?.(); });
     input.addEventListener('click', (e) => { if (input.dataset.guard) e.preventDefault(); });
     input.addEventListener('blur', () => { if (input.dataset.guard) { input.readOnly = false; delete input.dataset.guard; } });
+  }
+  /** A copy of the pixels under an element, to slide or zoom away while what replaces it comes in. */
+  snap(el) {
+    if (!this.stage || this.stage.plain || reducedMotion()) return null;
+    const c = this.canvas, ghost = document.createElement('canvas'), b = boxIn(c, el), k = c.width / c.clientWidth;
+    ghost.width = Math.max(1, Math.round(b.w * k)); ghost.height = Math.max(1, Math.round(b.h * k));
+    ghost.getContext('2d').drawImage(c, Math.round(b.x * k), Math.round(b.y * k), ghost.width, ghost.height, 0, 0, ghost.width, ghost.height);
+    return { ghost, b, t0: performance.now() };
   }
   sync() { this.request(); }
 }

@@ -10,6 +10,9 @@ import { MeetingCard, firstFree, busyOn } from '/lib/date-pickers/meeting.js';
 import { AlarmCard } from '/lib/date-pickers/alarm.js';
 import { ReportCard } from '/lib/date-pickers/report.js';
 import '/lib/date-pickers/elements.js';
+import { WeekCard, weekOf, mondayOfWeek } from '/lib/date-pickers/week.js';
+import { StatementCard } from '/lib/date-pickers/statement.js';
+import { BirthCard } from '/lib/date-pickers/birth.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -224,6 +227,61 @@ const tests = [
     },
   },
   {
+    name: 'Week: a row writes an ISO week, the browser agrees about week 53, and step="2" makes every other week a step mismatch',
+    why: 'Today is 2027-01-04 in the other checks. Here it is 2026-12-19, so the list crosses the end of a 53-week year.',
+    timeout: 8000,
+    run: async () => {
+      card = make(WeekCard, 'week', 670, { today: '2026-12-19' }, 250);
+      await wait(400);
+      const first = card.input.value, native = card.input.valueAsNumber === mondayOfWeek(first) * 864e5, newYear = weekOf(toDay('2027-01-01'));
+      const row = card.rows.find((r) => r.dataset.week === '2027-W02'), p = at(row), hit = document.elementFromPoint(p.x, p.y)?.closest('.wk-row') === row;
+      row.click();
+      const tapped = card.input.value;
+      type(card.input, '2026-W52'); const closed = card.input.validationMessage;
+      const two = card.$('input[name="every"][value="2"]'); two.checked = true; two.dispatchEvent(new Event('change', { bubbles: true }));
+      const moved = card.input.value;
+      type(card.input, '2027-W02'); const off = card.input.validity.stepMismatch, disabled = card.rows.find((r) => r.dataset.week === '2027-W02').disabled;
+      type(card.input, '2027-W03'); const on = card.input.validity.valid;
+      if (first !== '2026-W53' || !native || newYear !== '2026-W53' || !hit || tapped !== '2027-W02' || !closed || moved !== '2027-W01' || !off || !disabled || !on) throw new Error(`first ${first}, valueAsNumber agrees ${native}, 1 Jan 2027 is ${newYear}, hit ${hit}, tap ${tapped}, closed "${closed}", moved to ${moved}, W02 mismatch ${off} disabled ${disabled}, W03 valid ${on}`);
+      return `first open week ${first} (1 January 2027 is in it, and valueAsNumber is its Monday). Tap: ${tapped}. 2026-W52: "${closed}" Every 2 weeks moved the closed week on to ${moved}, 2027-W02 is a stepMismatch and its row is disabled, 2027-W03 is valid`;
+    },
+  },
+  {
+    name: 'Month: a tile writes the month input, months outside min and max are disabled, and a typed month turns the year',
+    timeout: 8000,
+    run: async () => {
+      card = make(StatementCard, 'statement', 640, { today: '2026-12-19' }, 240);
+      await wait(400);
+      const start = card.input.value, tile = card.months[2], p = at(tile), hit = document.elementFromPoint(p.x, p.y)?.closest('.sm-month') === tile;
+      tile.click();
+      const tapped = card.input.value, total = card.$('.dp-sum').textContent;
+      type(card.input, '2024-09'); const year = card.$('.dp-title').textContent, offs = card.months.filter((m) => m.disabled).length;
+      type(card.input, '2024-03'); const under = card.input.validity.rangeUnderflow;
+      if (start !== '2026-11' || !hit || tapped !== '2026-03' || year !== '2024' || offs !== 6 || !under) throw new Error(`start ${start}, hit ${hit}, tap ${tapped}, year ${year}, ${offs} disabled, 2024-03 rangeUnderflow ${under}`);
+      return `starts on last month, ${start}. Tap: ${tapped} (${total}). Typing 2024-09 showed ${year} with ${offs} months before the account opened disabled. 2024-03 is a rangeUnderflow`;
+    },
+  },
+  {
+    name: 'Date of birth: nothing is filled in, four taps write the date with one input and one change, and under 18 is a custom error',
+    timeout: 9000,
+    run: async () => {
+      card = make(BirthCard, 'birth', 560, { today: '2026-12-19' }, 160);
+      await wait(400);
+      const empty = card.input.value === '' && card.level === 'decade', seen = events([card.input]), steps = [];
+      for (const v of [1980, 1987, 3, 17]) {
+        const o = card.opts.find((x) => +x.dataset.v === v); await wait(420);
+        const p = at(o); steps.push(document.elementFromPoint(p.x, p.y)?.closest('.bd-opt') === o); o.click();
+      }
+      const value = card.input.value, sum = card.$('.dp-sum').textContent, fired = seen.join(', ');
+      type(card.input, '2012-06-01'); const young = card.input.validationMessage, shown = `${card.level} ${card.at.year}-${card.at.month}`;
+      type(card.input, '2027-01-01'); const future = card.input.validity.rangeOverflow;
+      await wait(400);
+      card.$('.bd-crumb[data-level="decade"]').click();
+      if (!empty || steps.includes(false) || value !== '1987-03-17' || fired !== 'bday:input, bday:change' || !young || shown !== 'day 2012-6' || !future || card.level !== 'decade') throw new Error(`empty ${empty}, hits ${steps}, value ${value}, events ${fired}, young "${young}", shown ${shown}, future ${future}, level ${card.level}`);
+      return `starts empty on the decades. Four buttons hit where drawn gave ${value} (${fired}): "${sum}" Typing 2012-06-01 opened June 2012 and says "${young}" A date after today is a rangeOverflow. The first crumb goes back to the decades`;
+    },
+  },
+  {
     name: 'Element: <stay-picker> moves the page\'s own inputs and button into its canvas and they stay in the form',
     why: 'Two date inputs named arrive and leave, with values, and a button, written as HTML inside the element.',
     timeout: 8000,
@@ -276,7 +334,7 @@ const tests = [
       return `${a.offsetWidth} px`;
     },
   },
-  stillDrawn(() => ['stay', 'fare', 'table', 'meeting', 'alarm', 'report'].map((id) => ({
+  stillDrawn(() => ['stay', 'fare', 'table', 'meeting', 'alarm', 'report', 'week', 'statement', 'birth'].map((id) => ({
     name: id,
     note: 'off screen',
     ink: () => {

@@ -39,3 +39,19 @@ The [GOV.UK dates pattern](https://design-system.service.gov.uk/patterns/dates) 
 | Typing, the system picker | The input's own field | The system picker can't be styled beyond `color-scheme` and `accent-color` ([one summary](https://blog.openreplay.com/custom-date-picker/)) |
 
 What none of the inputs do: show more than one value on one calendar (a range is two inputs), show data on a day (a price), say why a day can't be picked, or look like the brand. That is the part a canvas draws on /date-pickers/, with the native input as the field of each card and buttons for the days and times, which the page's CSS styles.
+
+## Week, month and date of birth (added 2026-12-19)
+
+Where a week is the unit: meal kit and veg box deliveries, timesheets, sprint planning, delivery promises quoted as a week number, school timetables. The input holds an ISO 8601 week (`2026-W53`): it starts on Monday and belongs to the year its Thursday is in. [MDN on the week input](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/week) says it's for a year and a week number with no day, and that browsers without it fall back to a text field.
+
+Where a month is the unit: bank statements, payslips, budgets, work and address history, flexible travel ("any time in May") and card expiry. [MDN on the month input](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/month) notes that support is uneven, which is one reason sites build their own.
+
+Date of birth:
+
+- GOV.UK tested drop-downs on Register to vote and found the year list (115 years) slow. A typed year tested better, and the pattern became three typed boxes. ([Asking for a date of birth](https://designnotes.blog.gov.uk/2013/12/05/asking-for-a-date-of-birth/))
+- The US Web Design System's memorable date pattern says three text fields are the easiest way to enter most dates, and keeps a date picker for scheduling. ([Date of birth pattern](https://designsystem.digital.gov/patterns/create-a-user-profile/date-of-birth/))
+- Vitaly Friedman's review argues against calendars and drop-downs for a birthday and against pre-filling any date, because every default is a guess. ([Birthday picker](https://smart-interface-design-patterns.com/articles/birthday-picker/))
+- Alberta's design system adds that a typed field doesn't stop a future year, so the page has to check it. ([Ask a user for a birthday](https://design.alberta.ca/examples/ask-a-user-for-a-birthday))
+
+What `/date-pickers/` does with that: the field is a native date input that starts empty and can be typed, with `min`, `max` and `autocomplete="bday"`. For a tap, the choice is split into decade, year, month and day, each one screen of buttons, so there's no list to scroll and no default to undo.
+

@@ -1,4 +1,4 @@
-// date-pickers/elements.js: the six cards as custom elements. The page writes the fields as ordinary HTML
+// date-pickers/elements.js: the cards as custom elements. The page writes the fields as ordinary HTML
 // inside the element, and the element draws its card round them:
 //
 //   <form>
@@ -14,8 +14,9 @@
 // stay in the page's form and the page's CSS still reaches every part. A control the page leaves out is
 // made by the card. Before this script runs, or without it, the fields are plain labelled inputs.
 //
-// Elements: <stay-picker>, <fare-picker>, <table-picker>, <meeting-picker>, <alarm-picker>, <report-picker>.
-// Attributes: today="YYYY-MM-DD" (the first day on sale, default the real date), and class, which is copied to
+// Elements: <stay-picker>, <fare-picker>, <table-picker>, <meeting-picker>, <alarm-picker>, <report-picker>,
+// <week-picker>, <statement-picker>, <birth-picker>.
+// Attributes: today="YYYY-MM-DD" (the first day on sale, default the real date), min-age on <birth-picker>, and class, which is copied to
 // the canvas so that a brand class works. Property: card, the object from stay.js and the others.
 import { todayISO, toDay, toISO, weekdayOf } from './core.js';
 import { StayCard, hotelRates } from './stay.js';
@@ -24,6 +25,9 @@ import { TableCard } from './table.js';
 import { MeetingCard, firstFree } from './meeting.js';
 import { AlarmCard } from './alarm.js';
 import { ReportCard } from './report.js';
+import { WeekCard } from './week.js';
+import { StatementCard } from './statement.js';
+import { BirthCard } from './birth.js';
 
 // The stylesheet, unless the page already links it (linking it in the <head> avoids a restyle).
 const css = new URL('./pickers.css', import.meta.url).href;
@@ -51,6 +55,9 @@ const KINDS = {
   'meeting-picker': ['meeting', (canvas, today, v) => new MeetingCard(canvas, { today, start: v('datetime-local') || firstFree(today) })],
   'alarm-picker': ['alarm', (canvas, today, v) => new AlarmCard(canvas, { time: v('time') || '07:00' })],
   'report-picker': ['report', (canvas, today) => new ReportCard(canvas, { today })],
+  'week-picker': ['week', (canvas, today, v) => new WeekCard(canvas, { today, week: v('week') })],
+  'statement-picker': ['statement', (canvas, today, v) => new StatementCard(canvas, { today, month: v('month') })],
+  'birth-picker': ['birth', (canvas, today, v, el) => new BirthCard(canvas, { today, minAge: +(el.getAttribute('min-age') ?? 18) })],
 };
 // #endregion kinds
 
@@ -70,7 +77,7 @@ class PickerElement extends HTMLElement {
     canvas.className = `dp-canvas ${cls} ${this.className}`;
     canvas.fields = fields;                    // Card.adopt() in core.js puts these in place of its own
     this.replaceChildren(canvas);
-    this.card = make(canvas, this.getAttribute('today') || todayISO(), v);
+    this.card = make(canvas, this.getAttribute('today') || todayISO(), v, this);
   }
   attributeChangedCallback() {
     if (!this.canvas) return;

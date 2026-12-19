@@ -4,7 +4,7 @@ Results are measured in C157 (headless Chromium 157 driven by Playwright, mouse 
 
 ## What the page is
 
-Six cards, each a custom element (`<stay-picker>`, `<fare-picker>`, `<table-picker>`, `<meeting-picker>`, `<alarm-picker>`, `<report-picker>`, from `lib/date-pickers/elements.js`) round inputs written in the page's HTML. The element adds one `<canvas content="drawable" layoutsubtree>` in the light DOM and moves the page's inputs into it (`Card.adopt()` in `core.js`): they keep their names, values and attributes, stay in the page's form, and the page's `<label>` text becomes the field's caption. Measured 2026-12-19 in C157: the adopted input is the same node, is in `form.elements` and FormData, and is hit where drawn. The native input is the card's field (calendar icon hidden, drawn by the canvas), the days and times are `<button>` elements, and the canvas paints the card and its picture under them. `lib/date-pickers/core.js` holds the shared month grid and range selection (`Card`, `RangeCard`).
+Nine cards, each a custom element (`<stay-picker>`, `<fare-picker>`, `<table-picker>`, `<meeting-picker>`, `<alarm-picker>`, `<report-picker>`, from `lib/date-pickers/elements.js`) round inputs written in the page's HTML. The element adds one `<canvas content="drawable" layoutsubtree>` in the light DOM and moves the page's inputs into it (`Card.adopt()` in `core.js`): they keep their names, values and attributes, stay in the page's form, and the page's `<label>` text becomes the field's caption. Measured 2026-12-19 in C157: the adopted input is the same node, is in `form.elements` and FormData, and is hit where drawn. The native input is the card's field (calendar icon hidden, drawn by the canvas), the days and times are `<button>` elements, and the canvas paints the card and its picture under them. `lib/date-pickers/core.js` holds the shared month grid and range selection (`Card`, `RangeCard`).
 
 | Card | Inputs | What the canvas adds |
 |---|---|---|
@@ -16,6 +16,14 @@ Six cards, each a custom element (`<stay-picker>`, `<fare-picker>`, `<table-pick
 | Report range (`report.js`) | two `date` (max today), preset radios, checkbox | revenue bar in each day, line chart of the period over the one before, a total that counts |
 
 The first version of this page (same day) had the native inputs outside the canvases, beside plain grids of buttons. Paul's reaction was that seeing the original date picker next to the drawn one made no sense and that it didn't look like a real product, so the inputs moved into the cards as their fields.
+
+Added 2026-12-19, all measured in C157 the same day:
+
+- `<week-picker>` (`week.js`): a veg box's first delivery week on `<input type="week">`. Rows are buttons for ISO weeks. `step="2"` with `min` makes every other week a `stepMismatch` natively, across the end of 2026, which has 53 weeks (1 January 2027 is in 2026-W53). `valueAsNumber` is the week's Monday. The closed week is a custom error.
+- `<statement-picker>` (`statement.js`): a statement month on `<input type="month">`. Twelve buttons for a year, filled to the level of the month's spending, and a ring by category. Months outside `min` and `max` are disabled, and a typed month before `min` is a `rangeUnderflow`.
+- `<birth-picker>` (`birth.js`): a date of birth on `<input type="date" autocomplete="bday">`. It starts empty and can be typed. By tap it's four screens of buttons in the same box (decade, year, month, day), so any date is four taps with no scrolling. The four taps fire one `input` and one `change`. Under the `min-age` is a custom error, and a date after today is the input's own `rangeOverflow`.
+
+Where the types are used, from the research for these three (sources in docs/date-pickers.md): weeks for meal kits and veg boxes, timesheets, sprints, delivery promises and timetables. Months for statements, payslips, budgets, work and address history and card expiry. For a date of birth, GOV.UK and the US Web Design System ask for three typed boxes and advise against a calendar and against long year lists.
 
 ## Results
 
