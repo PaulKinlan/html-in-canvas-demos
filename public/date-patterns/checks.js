@@ -35,7 +35,7 @@ const at = (el) => { const b = card.box(el), r = card.canvas.getBoundingClientRe
 const tests = [
   {
     name: 'HTML-in-canvas is available',
-    run: () => { if (!supported) throw new Error('drawElementImage() is missing. The cards are shown as plain HTML forms.'); return 'drawElementImage() exists'; },
+    run: () => { if (!supported) throw new Error('drawElementImage() is missing. The cards are ordinary elements over a plain canvas.'); return 'drawElementImage() exists'; },
   },
   {
     name: 'Words: twelve phrases are read into the dates I expect, and two that hold no date are not',

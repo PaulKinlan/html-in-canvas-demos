@@ -62,6 +62,24 @@ Paul on the project chat: he never wants the native date picker to appear when t
 - Because a touch can't open the field, every date a card needs has a drawn control: the zones card has day buttons and the repeat card's dots set the first and last class.
 - A press on a painted region (fare graph, zone strips, repeat dots) has the empty layout box as its target, not the canvas. Handlers test "not a control" with `Card.bare(e)`. Before this the fare graph ignored real taps.
 
+## What went wrong on the phone, and the fallbacks (2026-12-19)
+
+Paul opened the preview at 11:28 and saw plain native inputs with no styling, and the system picker on a tap. No report reached `/api/reports` for either page. What I measured afterwards, in C157:
+
+- The preview Worker answered HTTP 500 for `/date-patterns/`, `/shared/pages.js`, `/lib/date-pickers/elements.js`, `words.js` and `zones.js` in two page loads at about 11:29, one to two minutes after the deploy at 11:27. Thirty-six later requests for the same files all returned 200. I didn't capture the body of a 500, so the cause on the server is not known.
+- When `elements.js` or any module it imports fails, no element is defined. The page then showed the fields as written in the HTML: unstyled native inputs, with the system dialog. This matches what he described. It is the likely cause, not a proven one: I can't see what his phone was sent.
+- With no API (`--disable-blink-features=CanvasDrawElement`) the cards threw: `toPlain()` moves the children out of the canvas and the cards query the canvas. Every card was broken there.
+
+What changed:
+
+- `layer()` in `core.js`: without the API the element makes a `<div class="dp-canvas … dp-layered">` in place of the canvas, and a plain canvas under the children. The card's `paint()` is unchanged. The context gets a `drawElementImage()` that sets a CSS `matrix()` and opacity on the real element from the context's transform and alpha, and an element with the `drawable` attribute that wasn't drawn in a frame is hidden. Measured in C157 without the API, Pixel 7 emulation: all 13 cards render with no errors, a touch on each native field reaches no event on the input, and the fare graph, zone strip, dial, repeat dots, chips and text field take real touch taps.
+- A canvas that stays lost for 1.5 s is replaced by the layered card. The values are in the page's inputs, so they carry over (live check).
+- Before the elements are defined, a picker is an empty grey card of its final size. After four seconds without the script the fields show as a styled plain form with a note. That is the only state left with the system dialog.
+- The pages import with `load()`, which tries four times with a new query string. Measured: with the first two requests for `elements.js`, `core.js`, `words.js` or `stage-2d.js` answered 500, both pages still ended with every card (Chromium fetches a failed dependency again).
+- What the layered card loses: anything the card paints over an element is under it, and a ghost copy for a slide holds only the painted part.
+
+Not verified: any of this on the phone, and which of the three states the phone was in.
+
 ## Not verified
 
 - A159: whether the touch guard keeps the Android date, time, datetime-local, month and week dialogs shut. Measured in C157 with a Pixel 7 emulated (2026-12-19): `(pointer: coarse)` matches, a tap on each card's field fires no `pointerdown`, `click` or `focus` on the input, and the input is not read-only and still validates. What is left is the phone itself; finger drags on the strip and the drums (`touch-action` is `pan-y` on the strip and `none` on the drums); frame rates.

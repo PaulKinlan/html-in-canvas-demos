@@ -413,8 +413,11 @@
     I never want the system's own date dialog to open over a picker that is already on screen, and Android's are the ones I
     like least. So the native field has its calendar icon hidden, and on a touch screen the stylesheet takes the input out of
     hit testing: a tap lands on its label, the card cancels that click, and the input gets no click and no focus. It's still
-    the form's field, and with a mouse and a keyboard it's typed into as usual. If the browser has no HTML-in-canvas the card
-    is plain HTML and the native field, dialog and all, is the fallback. Validation is the
+    the form's field, and with a mouse and a keyboard it's typed into as usual. If the browser has no HTML-in-canvas, or a canvas
+    stays lost, the element builds the same card another way: a <code>&lt;div&gt;</code> with the same class and children over a
+    plain canvas, where the card's <code>drawElementImage()</code> calls move the real elements with CSS transforms. The picker
+    is still the card, so the dialog stays shut there too. The native dialog is left only when the script doesn't arrive at all:
+    the page tries the import four times, and after four seconds the fields show as a plain form with a note. Validation is the
     browser's: press a card's button with a broken rule and the browser stops the submit and shows its own message on the field.
     Under each card is what the form would send.
   </p>
@@ -437,11 +440,19 @@
 </main>
 
 <script type="module">
-  import { banner } from '/shared/support.js';
-  import { wallTimeIn } from '/lib/date-pickers/core.js';
   // #region page
+  // A request that fails is tried again three times, with a new address so the failure isn't reused. A
+  // picker whose script never arrives is only the page's plain fields.
+  async function load(url) {
+    for (let n = 0; ; n++) {
+      try { return await import(n ? `${url}?try=${n}` : url); }
+      catch (e) { if (n >= 3) throw e; await new Promise((r) => setTimeout(r, 400 * (n + 1))); }
+    }
+  }
   // This import defines the elements. Each one's card is its .card property.
-  import '/lib/date-pickers/elements.js';
+  await load('/lib/date-pickers/elements.js');
+  const { wallTimeIn } = await load('/lib/date-pickers/core.js');
+  const { banner } = await load('/shared/support.js');
 
   banner();
   const $ = (id) => document.getElementById(id);

@@ -46,7 +46,7 @@ const at = (el) => { const b = card.box(el), r = card.canvas.getBoundingClientRe
 const tests = [
   {
     name: 'HTML-in-canvas is available',
-    run: () => { if (!supported) throw new Error('drawElementImage() is missing. The cards are shown as plain HTML forms.'); return 'drawElementImage() exists'; },
+    run: () => { if (!supported) throw new Error('drawElementImage() is missing. The cards are ordinary elements over a plain canvas.'); return 'drawElementImage() exists'; },
   },
   {
     name: 'Hotel: the native date input is drawn in the card and is hit tested there, and so are the days',
@@ -313,6 +313,48 @@ const tests = [
     },
   },
   {
+    name: 'No API: <stay-picker no-canvas> is the same card with ordinary elements over a plain canvas, and a tap on a day writes the input',
+    why: 'What a browser with no HTML-in-canvas gets. The no-canvas attribute asks for it here. drawElementImage() is replaced by a function that moves the real element with a CSS transform.',
+    plain: true,
+    timeout: 8000,
+    run: async () => {
+      bench.innerHTML = `<form id="fxForm"><stay-picker no-canvas today="${TODAY}" style="width:340px;margin-top:-110px"><label>Arrive <input type="date" name="arrive" value="${good}" required></label>
+        <label>Leave <input type="date" name="leave" value="${toISO(toDay(good) + 3)}"></label><button>Book it</button></stay-picker></form>`;
+      form = $('fxForm'); form.addEventListener('submit', (e) => e.preventDefault());
+      const el = form.querySelector('stay-picker'), a = form.querySelector('input[type="date"]'), root = el.canvas, art = root.querySelector('canvas.dp-art');
+      card = el.card;
+      await wait(500);
+      const day = card.byDate.get(good), r = day.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.dp-day') === day;
+      const tip = getComputedStyle(card.tip).visibility;
+      card.byDate.get(toISO(toDay(good) + 1)).click(); card.byDate.get(toISO(toDay(good) + 2)).click();
+      await wait(300);
+      const b = card.box(day), disc = pixel(art, b.x + b.w / 2, b.y + 6), data = String(new URLSearchParams(new FormData(form)));
+      if (root.localName !== 'div' || !art || !art.width || !hit || a.closest('.dp-layered') !== root || ![...form.elements].includes(a) || !data.includes('arrive=' + toISO(toDay(good) + 1)) || disc[3] < 200) throw new Error(`root <${root.localName}>, plain canvas ${art?.width}, day hit ${hit}, data ${data}, pixel under the old first day rgba(${disc})`);
+      return `the root is a <${root.localName}> over a ${art.width} by ${art.height} canvas, the day button is hit at its own box, the tooltip the card didn't draw is ${tip}, and after two taps the form data is ${data}`;
+    },
+  },
+  {
+    name: 'A canvas that stays lost is replaced by the same card without the API, with the values kept',
+    why: 'A contextlost event with no contextrestored for 1.5 seconds. The values live in the page\'s own inputs, so the new card reads them.',
+    plain: true,
+    timeout: 9000,
+    run: async () => {
+      bench.innerHTML = `<form id="fxForm"><stay-picker today="${TODAY}" style="width:340px;margin-top:-110px"><label>Arrive <input type="date" name="arrive" value="${good}" required></label>
+        <label>Leave <input type="date" name="leave" value="${toISO(toDay(good) + 3)}"></label></stay-picker></form>`;
+      form = $('fxForm'); form.addEventListener('submit', (e) => e.preventDefault());
+      const el = form.querySelector('stay-picker'), a = form.querySelector('input[type="date"]'), first = el.canvas;
+      await wait(300);
+      if (first.localName !== 'canvas') return 'this browser has no API, so the card was never a drawable canvas';
+      first.dispatchEvent(new Event('contextlost'));
+      await wait(2000);
+      window.__gfx?.retire(first);
+      const data = String(new URLSearchParams(new FormData(form)));
+      card = el.card;
+      if (el.canvas.localName !== 'div' || a.closest('stay-picker') !== el || !data.includes('arrive=' + good) || card.from !== a) throw new Error(`root <${el.canvas.localName}>, input kept ${card.from === a}, data ${data}`);
+      return `the canvas was replaced by a <${el.canvas.localName} class="${el.canvas.className.trim()}"> holding the same inputs, form data ${data}`;
+    },
+  },
+  {
     name: 'position: absolute works on a child of a drawable canvas',
     expect: 'fail',
     why: 'Why the cards are laid out with grid.',
@@ -351,5 +393,6 @@ if (supported) {
   bench = checkBench();
   runTests($('results'), tests).then(() => { for (const c of bench.querySelectorAll('canvas')) window.__gfx?.retire(c); bench.done(); });
 } else {
-  runTests($('results'), tests.slice(0, 1));
+  bench = checkBench();
+  runTests($('results'), [tests[0], ...tests.filter((t) => t.plain)]).then(() => bench.done());
 }

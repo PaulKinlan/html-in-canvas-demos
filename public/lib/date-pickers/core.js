@@ -3,7 +3,7 @@
 // as the field (it keeps the value, typing, min, max, step, validity, reset and FormData), a grid of
 // <button> elements for the days or times, and a submit button. The canvas paints the art under them and
 // draws every element where CSS laid it out. Colours come from CSS custom properties on the canvas.
-import { mount, put, park, clamp, lerp, easeOut, back, reducedMotion } from '../stage-2d.js';
+import { mount, supported, put, park, clamp, lerp, easeOut, back, reducedMotion } from '../stage-2d.js';
 export { put, park, clamp, lerp, easeOut, back, reducedMotion };
 
 // #region days
@@ -72,8 +72,8 @@ export class Card {
     this.cache = new Map();
     this.$ = (sel) => canvas.querySelector(sel);
     this.$$ = (sel) => [...canvas.querySelectorAll(sel)];
-    this.form?.addEventListener('reset', () => setTimeout(() => this.sync()));
-    addEventListener('pageshow', (e) => { if (e.persisted) this.sync(); });
+    this.form?.addEventListener('reset', () => setTimeout(() => { if (!this.dead) this.sync(); }));
+    addEventListener('pageshow', (e) => { if (e.persisted && !this.dead) this.sync(); });
   }
   // #region adopt
   /**
@@ -95,20 +95,24 @@ export class Card {
       for (const a of mine.attributes) if (a.name === 'class') el.classList.add(...mine.classList); else if (!el.hasAttribute(a.name)) el.setAttribute(a.name, a.value);
       if (el.localName === 'select' && !el.options.length) el.append(...mine.children);
       // The text of the page's <label> becomes the caption of the card's field.
-      const cap = [...(el.closest('label')?.childNodes ?? [])].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ').trim(), span = mine.closest('.dp-field')?.querySelector('span');
+      const cap = el.dpCaption ??= [...(el.closest('label')?.childNodes ?? [])].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ').trim(), span = mine.closest('.dp-field')?.querySelector('span');
       if (cap && span) span.textContent = cap;
       mine.replaceWith(el);
     }
   }
   // #endregion adopt
   start() {
-    this.stage = mount(this.canvas, (ctx, w, h, now) => {
+    const paint = (ctx, w, h, now) => {
       if (this.cacheKey !== w + 'x' + h) { this.cache.clear(); this.cacheKey = w + 'x' + h; }
       return this.paint(ctx, w, h, now);
-    });
+    };
+    // elements.js gives the card a <div> in place of the canvas when the browser can't draw elements.
+    this.stage = this.canvas.localName === 'canvas' ? mount(this.canvas, paint, { onLost: () => this.onLost?.() }) : layer(this.canvas, paint, () => this.cache.clear());
     this.sync();
     return this;
   }
+  /** The canvas that holds the pixels: the card's own canvas, or the one under the elements. */
+  get surface() { return this.stage?.surface ?? this.canvas; }
   request() { this.stage?.request(); }
   /** A cached box, for the many elements that don't move (days, slots). */
   box(el) { let b = this.cache.get(el); if (!b) this.cache.set(el, b = boxIn(this.canvas, el)); return b; }
@@ -158,7 +162,7 @@ export class Card {
   /** A copy of the pixels under an element, to slide or zoom away while what replaces it comes in. */
   snap(el) {
     if (!this.stage || this.stage.plain || reducedMotion()) return null;
-    const c = this.canvas, ghost = document.createElement('canvas'), b = boxIn(c, el), k = c.width / c.clientWidth;
+    const c = this.surface, ghost = document.createElement('canvas'), b = boxIn(this.canvas, el), k = c.width / c.clientWidth;
     ghost.width = Math.max(1, Math.round(b.w * k)); ghost.height = Math.max(1, Math.round(b.h * k));
     ghost.getContext('2d').drawImage(c, Math.round(b.x * k), Math.round(b.y * k), ghost.width, ghost.height, 0, 0, ghost.width, ghost.height);
     return { ghost, b, t0: performance.now() };
@@ -166,6 +170,69 @@ export class Card {
   sync() { this.request(); }
 }
 // #endregion card
+
+// #region layer
+/**
+ * The same card in a browser with no HTML-in-canvas API, or after a canvas stayed lost. The root is a <div>
+ * with the card's elements as ordinary children, and a plain canvas behind them takes everything the
+ * card paints itself. The card's paint() runs unchanged: drawElementImage() is given to the context as a
+ * function that, in place of drawing, moves the real element to where it would have been drawn, with a
+ * CSS transform and opacity. An element that paint() didn't draw is hidden. Nothing raises a paint event
+ * here, so the card is painted again after any input, change of attribute or resize.
+ */
+export function layer(root, paint, onResize) {
+  const art = document.createElement('canvas');
+  art.className = 'dp-art'; art.setAttribute('aria-hidden', 'true');
+  root.prepend(art);
+  const ctx = art.getContext('2d'), drawn = new Set(), styled = new WeakMap();
+  let queued = 0, visible = true;
+  const style = (el, transform, opacity, visibility) => {
+    const key = transform + '|' + opacity + '|' + visibility;
+    if (styled.get(el) === key) return;
+    styled.set(el, key);
+    el.style.transformOrigin = '0 0'; el.style.transform = transform; el.style.opacity = opacity; el.style.visibility = visibility;
+  };
+  ctx.drawElementImage = (el, x = 0, y = 0, w = el.offsetWidth, h = el.offsetHeight) => {
+    const b = boxIn(root, el), k = art.width / art.clientWidth || 1;
+    if (!b.w || !b.h) return;
+    const m = new DOMMatrix().translate(-b.x, -b.y).scale(1 / k).multiply(ctx.getTransform()).translate(x, y).scale(w / b.w, h / b.h);
+    const same = Math.abs(m.a - 1) + Math.abs(m.b) + Math.abs(m.c) + Math.abs(m.d - 1) < 1e-3 && Math.abs(m.e) + Math.abs(m.f) < 0.05;
+    drawn.add(el);
+    style(el, same ? '' : `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].map((n) => +n.toFixed(4)).join(',')})`, ctx.globalAlpha >= 0.999 ? '' : String(+ctx.globalAlpha.toFixed(3)), '');
+  };
+  const frame = (now) => {
+    queued = 0;
+    if (!art.clientWidth || !art.width) return;
+    const k = art.width / art.clientWidth;
+    ctx.reset(); ctx.scale(k, k);
+    drawn.clear();
+    const again = paint(ctx, art.clientWidth, art.clientHeight, now);
+    // What the card didn't draw this frame isn't shown, as in the canvas. A part of a drawn element is.
+    for (const el of root.querySelectorAll('[drawable]')) {
+      if (drawn.has(el)) continue;
+      let up = el.parentElement.closest('[drawable]'), part = false;
+      while (up && root.contains(up)) { if (drawn.has(up)) { part = true; break; } up = up.parentElement.closest('[drawable]'); }
+      if (!part) style(el, '', '', 'hidden');
+    }
+    watch.takeRecords();                       // the style changes above are the card's own
+    if (again && visible) request();
+  };
+  const request = () => { if (!queued) queued = requestAnimationFrame(frame); };
+  new ResizeObserver(() => {
+    const w = Math.round(root.clientWidth * devicePixelRatio), h = Math.round(root.clientHeight * devicePixelRatio);
+    if (!w || !h) return;
+    if (art.width !== w) art.width = w;
+    if (art.height !== h) art.height = h;
+    onResize?.(); request();
+  }).observe(root);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) request(); }).observe(root);
+  for (const type of ['pointerdown', 'pointerup', 'pointerover', 'pointerout', 'click', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout', 'scroll', 'toggle']) root.addEventListener(type, request, { capture: true, passive: true });
+  const watch = new MutationObserver((list) => { if (list.some((r) => r.attributeName !== 'style')) request(); });
+  watch.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+  return { ctx, canvas: root, surface: art, request, plain: false, layered: true };
+}
+// #endregion layer
+export { supported };
 
 // #region range
 /**
@@ -221,7 +288,7 @@ export class RangeCard extends Card {
   step(n, to = addMonths(this.month, n)) {
     if (to === this.month) return;
     if (this.stage && !this.stage.plain && !reducedMotion()) {
-      const c = this.canvas, ghost = document.createElement('canvas'), b = boxIn(c, this.host), k = c.width / c.clientWidth;
+      const c = this.surface, ghost = document.createElement('canvas'), b = boxIn(this.canvas, this.host), k = c.width / c.clientWidth;
       ghost.width = Math.round(b.w * k); ghost.height = Math.round(b.h * k);
       ghost.getContext('2d').drawImage(c, Math.round(b.x * k), Math.round(b.y * k), ghost.width, ghost.height, 0, 0, ghost.width, ghost.height);
       this.turn = { ghost, t0: performance.now(), dir: to > this.month ? 1 : -1, b };

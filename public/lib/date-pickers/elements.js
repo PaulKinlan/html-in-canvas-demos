@@ -12,13 +12,14 @@
 // The inputs stay the page's own nodes, with their names, values and attributes. The element moves them into
 // a <canvas content="drawable" layoutsubtree> that it adds as its only child, in the light DOM, so they
 // stay in the page's form and the page's CSS still reaches every part. A control the page leaves out is
-// made by the card. Before this script runs, or without it, the fields are plain labelled inputs.
+// made by the card. Before this script runs the element is an empty card, and if the script never arrives
+// the fields are shown as plain labelled inputs (pickers.css, region "waiting").
 //
 // Elements: <stay-picker>, <fare-picker>, <table-picker>, <meeting-picker>, <alarm-picker>, <report-picker>,
 // <week-picker>, <statement-picker>, <birth-picker>, <when-picker>, <zones-picker>, <clock-picker>, <repeat-picker>.
 // Attributes: today="YYYY-MM-DD" (the first day on sale, default the real date), min-age on <birth-picker>, and class, which is copied to
 // the canvas so that a brand class works. Property: card, the object from stay.js and the others.
-import { todayISO, toDay, toISO, weekdayOf } from './core.js';
+import { todayISO, toDay, toISO, weekdayOf, supported } from './core.js';
 import { StayCard, hotelRates } from './stay.js';
 import { FareCard, fareTable } from './fares.js';
 import { TableCard } from './table.js';
@@ -76,20 +77,32 @@ class PickerElement extends HTMLElement {
     if (this.card) return;
     // The children have to be parsed before they can be moved.
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', () => this.connectedCallback(), { once: true }); return; }
-    const [cls, make] = KINDS[this.localName];
-    const fields = [...this.querySelectorAll('input, select, button')];
+    this.fields = [...this.querySelectorAll('input, select, button')];
+    this.build(supported && !this.hasAttribute('no-canvas'));
+  }
+  /**
+   * Make the card. With the API it is a drawable canvas. Without it (or with the no-canvas attribute, or
+   * after the canvas stayed lost) it is a <div> with the same class and the same children, over a plain
+   * canvas that takes the painted parts: layer() in core.js. Either way the picker on screen is the card,
+   * so the system's date dialog has no job to do.
+   */
+  build(drawn) {
+    const [cls, make] = KINDS[this.localName], fields = this.fields;
     const v = (type, i = 0) => fields.filter((f) => f.type === type)[i]?.value ?? '';
-    const canvas = this.canvas = document.createElement('canvas');
-    canvas.setAttribute('content', 'drawable');
-    canvas.setAttribute('layoutsubtree', '');
-    canvas.className = `dp-canvas ${cls} ${this.className}`;
+    const canvas = this.canvas = document.createElement(drawn ? 'canvas' : 'div');
+    if (drawn) { canvas.setAttribute('content', 'drawable'); canvas.setAttribute('layoutsubtree', ''); }
+    this.toggleAttribute('data-layered', !drawn);
+    canvas.className = this.classes(cls, drawn);
     canvas.fields = fields;                    // Card.adopt() in core.js puts these in place of its own
     this.replaceChildren(canvas);
     this.card = make(canvas, this.getAttribute('today') || todayISO(), v, this);
+    // A canvas that stays lost is replaced by the layered card. The values are in the page's own inputs, so they carry over.
+    this.card.onLost = () => { this.card.dead = true; for (const f of fields) { f.style.cssText = ''; f.remove(); } this.build(false); };
   }
+  classes(cls, drawn = this.canvas.localName === 'canvas') { return `dp-canvas ${cls} ${this.className}${drawn ? '' : ' dp-layered'}`; }
   attributeChangedCallback() {
     if (!this.canvas) return;
-    this.canvas.className = `dp-canvas ${KINDS[this.localName][0]} ${this.className}`;
+    this.canvas.className = this.classes(KINDS[this.localName][0]);
     this.card.request();
   }
 }
