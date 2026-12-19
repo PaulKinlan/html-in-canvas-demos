@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A required checkbox you tick by sliding a puzzle piece home</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .captcha { display: block; width: 100%; max-width: 560px; height: 540px; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: #f3efe8; touch-action: pan-y; }
+  .captcha * { box-sizing: border-box; }
+  #formhead { width: 300px; font: 700 20px/1.2 system-ui, sans-serif; color: #1d1a16; }
+  #formhead small { display: block; font: 400 13px/1.4 system-ui, sans-serif; color: #6d655b; margin-top: 4px; }
+  #email { all: revert; box-sizing: border-box; display: block; height: 42px; padding: 0 12px; border: 1px solid #d6cfc4; border-radius: 10px; font: 16px system-ui, sans-serif; }
+  #humanrow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; width: 300px; border: 1px solid #d6cfc4; border-radius: 10px; background: #faf8f4; font: 500 15px system-ui, sans-serif; color: #1d1a16; }
+  #human { all: revert; width: 22px; height: 22px; margin: 0; accent-color: #1c7c54; }
+  #send { all: revert; display: block; height: 44px; border: 0; border-radius: 10px; background: #1d1a16; color: #fff; font: 600 16px system-ui, sans-serif; }
+  #send:active { background: #3a342c; }
+  /* The postcard: all CSS. */
+  #scene { position: relative; width: 300px; height: 160px; overflow: hidden; border-radius: 10px;
+    background: linear-gradient(#ff9a5a, #ffcf7a 45%, #fde6b0 60%); font-family: Georgia, serif; }
+  #scene .sun { position: absolute; left: 180px; top: 34px; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(#fff6d8, #ffd36b 60%, #ffb347); }
+  #scene .far { position: absolute; inset: auto 0 0 0; height: 88px; background: #b7516b; clip-path: polygon(0 60%, 18% 20%, 34% 55%, 52% 8%, 70% 50%, 86% 25%, 100% 45%, 100% 100%, 0 100%); }
+  #scene .near { position: absolute; inset: auto 0 0 0; height: 64px; background: #5b2a52; clip-path: polygon(0 40%, 22% 70%, 44% 30%, 64% 62%, 82% 36%, 100% 58%, 100% 100%, 0 100%); }
+  #scene .sea { position: absolute; inset: auto 0 0 0; height: 26px; background: repeating-linear-gradient(#2e5b8a 0 3px, #3c74ab 3px 6px); }
+  #scene b { position: absolute; left: 14px; top: 12px; font: italic 700 22px/1 Georgia, serif; color: #5b2a52; }
+  #scene i { position: absolute; left: 14px; top: 38px; font: 12px/1 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #7a3d5a; }
+  #scene .stamp { position: absolute; right: 10px; top: 10px; width: 38px; height: 46px; border: 3px dotted #fff; background: #1c7c54; color: #fff; font: 700 11px/46px system-ui; text-align: center; }
+  /* The slider is a native range with its own thumb style. */
+  #slide { appearance: none; -webkit-appearance: none; display: block; height: 40px; margin: 0; border-radius: 20px; background: #ece6dc; touch-action: none; }
+  #slide::-webkit-slider-thumb { -webkit-appearance: none; width: 56px; height: 40px; border-radius: 20px; background: #1d1a16 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h13M13 6l6 6-6 6' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat; }
+  #slide:focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+  #hint { display: block; width: 300px; font: 500 13px system-ui, sans-serif; color: #6d655b; text-align: center; }
+  /* #endregion styles */
+  .plain-fallback #scene { margin: 8px 0; }
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>A required checkbox you tick by sliding a puzzle piece home</h1>
+  <p class="lede">
+    A sign-up form with a required "I'm not a robot" checkbox. Tapping the box doesn't tick it. It opens a postcard with a piece missing, and the box only ticks when you slide the piece into the gap. The tick runs out after 30 seconds, like the real thing.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/puzzle-captcha/index.html">Puzzle Captcha</a> by Jhey Tompkins. The postcard, the form and the code are mine. It isn't a real check for robots: anything that can read the page can solve it.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <form id="signup" novalidate>
+    <canvas id="bench" class="captcha" content="drawable" layoutsubtree>
+      <div id="formhead" drawable>Join the postcard club<small>One card a month, from somewhere sunny.</small></div>
+      <input id="email" drawable type="email" name="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email">
+      <label id="humanrow" drawable><input id="human" type="checkbox" name="human" required aria-expanded="false" aria-controls="scene"> I'm not a robot</label>
+      <div id="scene" drawable role="img" aria-label="A postcard of hills at sunset with one jigsaw piece missing"><b>Wish you were here</b><i>Sunset coast</i><span class="sun"></span><span class="far"></span><span class="near"></span><span class="sea"></span><span class="stamp">2026</span></div>
+      <input id="slide" drawable type="range" min="0" max="1000" value="0" aria-label="Slide the piece into the gap" aria-describedby="hint">
+      <span id="hint" drawable>Slide the piece into the gap</span>
+      <button id="send" drawable type="submit">Join</button>
+    </canvas>
+  </form>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the model, the paint, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> A form with an email input, a required checkbox, a postcard made of HTML and CSS, a range for the slider, a hint and a submit button.</li>
+      <li data-code="#styles"><b>Styles.</b> The postcard is gradients and <code>clip-path</code> hills. The slider is a native range with a big thumb.</li>
+      <li data-code="demo.js#model"><b>The model.</b> A random gap, the check when you let go, a shake when you miss, and the tick running out.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> The card, the form, then the panel: the postcard, the gap darkened, and the postcard drawn again clipped to the piece and moved by the range.</li>
+      <li data-code="demo.js#input"><b>The input.</b> The checkbox's click is cancelled and opens the puzzle. Letting go of the slider, or Enter, checks the piece.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>Everything in the box is HTML drawn by one 2D canvas with <code>drawElementImage()</code>: the form, the email input, the checkbox, the postcard, the slider, the hint and the button. The canvas only draws the white card, the dark gap and the piece's outline and shadow.</p>
+  <p><b>The piece.</b> The postcard is a <code>&lt;div&gt;</code> with gradients and two <code>clip-path</code> hills. It's drawn once, whole. The gap is a jigsaw path at a random place, filled with a dark see-through colour. The piece is the same postcard drawn a second time, clipped to the jigsaw path at the gap and then moved sideways by the slider. So the piece is exactly the pixels the gap hides, at any device scale, because both come from the same element.</p>
+  <p><b>The slider.</b> It's a native <code>&lt;input type="range"&gt;</code> from 0 to 1000 with a chunky thumb, drawn the width of the postcard. Dragging it, or the arrow keys, moves the piece. When you let go, or press Enter, or leave the keys still for a second, the page checks how far the piece is from the gap. Within 5 pixels it ticks the box. Further away the piece shakes and slides back.</p>
+  <p><b>The checkbox.</b> It's <code>required</code>, so the form isn't valid without the tick. Its <code>click</code> listener calls <code>preventDefault()</code>, which leaves it unticked and opens the puzzle instead. Only the page sets <code>checked</code>, after the piece is home. Thirty seconds later it unticks itself and says so in a status message.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A draw clipped to a jigsaw path puts the element's pixels in the tabs and the square and nowhere else (live check, Chromium 157).</li>
+    <li>An element drawn clipped to a piece at the gap matches the same element drawn whole, pixel for pixel, in the piece (live check). That's why the piece fits.</li>
+    <li>A required checkbox whose click is cancelled stays unticked and keeps its form invalid, and setting <code>checked</code> from script makes it valid (live check). The browser's own submit blocking does the rest.</li>
+    <li>Without the API this is a plain form and the checkbox ticks normally.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

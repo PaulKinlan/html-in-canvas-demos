@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numbers that roll digit by digit in an output</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .rolls { display: block; width: 100%; max-width: 560px; height: 416px; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: #eef0f5; touch-action: pan-y; }
+  .rolls output { display: inline-block; white-space: nowrap; color: #11162a; font: 700 52px/1.1 system-ui, sans-serif; padding: 0.12em 0; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  #price { font-size: 40px; }
+  #tick { font-size: 36px; transition: color 0.3s; }
+  #tick.up { color: #0a8a4a; } #tick.down { color: #c62b2b; }
+  .rolls .label { font: 600 12px/1 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #6a7086; white-space: nowrap; }
+  #countbar { display: flex; gap: 6px; align-items: center; }
+  .rolls button, .rolls input, .rolls select { all: revert; font: 600 14px system-ui, sans-serif; }
+  .rolls button { padding: 7px 10px; border: 0; border-radius: 9px; background: #dfe3ee; color: #11162a; }
+  .rolls button:active { background: #c7cde0; }
+  .rolls button[aria-pressed="true"] { background: #11162a; color: #fff; }
+  #n { width: 82px; padding: 6px 8px; border: 1px solid #c7cde0; border-radius: 9px; font-variant-numeric: tabular-nums; }
+  #cur { padding: 6px 8px; border: 1px solid #c7cde0; border-radius: 9px; background: #fff; }
+  /* #endregion styles */
+  .plain-fallback output { display: block; margin: 6px 0 12px; }
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>Numbers that roll digit by digit in an output</h1>
+  <p class="lede">
+    Three outputs whose digits roll to the new value one column at a time. Type a number or tap the buttons on the counter, pick a currency for the price, and watch the ticker. Only the digits that changed move, and the units always stay above the units.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/number-roll/index.html">number-roll</a> by Jhey Tompkins, a custom element that does this with CSS. Here the rolling digits are cut from pictures of the output itself.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="rolls" content="drawable" layoutsubtree>
+    <span id="countlabel" class="label" drawable>Counter</span>
+    <output id="count" drawable for="n">1,234</output>
+    <div id="countbar" drawable>
+      <input id="n" type="number" min="0" max="9999999" step="1" value="1234" aria-label="Counter value">
+      <button type="button" data-add="1">+1</button><button type="button" data-add="100">+100</button><button type="button" id="rand">Random</button>
+    </div>
+    <span id="pricelabel" class="label" drawable>Price</span>
+    <output id="price" drawable for="cur">£1,284.50</output>
+    <select id="cur" drawable aria-label="Currency">
+      <option value="GBP">GBP</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="JPY">JPY</option>
+    </select>
+    <span id="ticklabel" class="label" drawable>ACME, live</span>
+    <output id="tick" drawable>182.40</output>
+    <button id="tickgo" type="button" drawable aria-pressed="true">Pause</button>
+  </canvas>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the model, the paint, the input</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> Three outputs, a number input with buttons, a currency select and a pause button.</li>
+      <li data-code="#styles"><b>Styles.</b> Tabular figures, so a digit's column doesn't move when it changes.</li>
+      <li data-code="demo.js#model"><b>The model.</b> Before the text changes, take a picture of the output and note where each character was. Then write the new text from <code>Intl.NumberFormat</code>, one span per character.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> Pair the old and new characters from the right. A changed digit is two clipped draws, the old picture leaving and the live output arriving. Anything else crossfades.</li>
+      <li data-code="demo.js#input"><b>The input.</b> The number input, the buttons, the currency select and the ticker's timer all end in one call that sets the new value.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>Everything in the box is HTML drawn by one 2D canvas with <code>drawElementImage()</code>. The cards' white backgrounds and shadows are the only things the canvas draws itself.</p>
+  <p><b>The text.</b> Each number is an <code>&lt;output&gt;</code>. Its text comes from <code>Intl.NumberFormat</code>, so the commas, the currency sign and where it goes are the browser's. The page writes it as one <code>&lt;span&gt;</code> per character, so it can read each character's box with <code>offsetLeft</code> and <code>offsetWidth</code>. A screen reader reads the whole number, and the output also has it as its <code>aria-label</code>.</p>
+  <p><b>The roll.</b> Just before the text changes, the page calls <code>captureElementImage()</code> on the output and keeps the old character boxes. For about half a second after, each character is drawn on its own. The old and new characters are paired about the units digit, so going from 999 to 1,000 rolls the units, tens and hundreds and fades in the comma and the 1, and going from £1,290.25 to ¥1,290 keeps the 1,290 still and fades out the pence. A digit that changed is drawn twice, both clipped to its column: the old picture sliding up and out, and the live output sliding up from below (or the other way when the number went down). Each column starts 45 ms after the one to its right, and the ease overshoots a little. A digit that didn't change is drawn still. A currency sign or comma crossfades.</p>
+  <p><b>The ticker.</b> It moves every 1.2 seconds while it's on screen. Going up turns the output green and going down turns it red with a CSS class, so the old digits leave in the old colour and the new ones arrive in the new one: the picture kept the old colour. It stops when you press Pause, when it's off screen, and when reduced motion is set.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A picture from <code>captureElementImage()</code>, taken before an output's text changes, still shows the old text when it's drawn after the change (live check, Chromium 157).</li>
+    <li>I expected drawing a picture to leave the element's hit box alone. It doesn't: after a button is drawn on the left and its picture from <code>captureElementImage()</code> on the right, a tap on the right goes to the button and a tap on the left goes to the canvas (live check). The picture counts as a draw of the element for hit testing. These outputs take no input, so it doesn't matter here, but a page that draws an old picture of a control has to draw the control again afterwards.</li>
+    <li>A draw of the whole output, clipped to one span's column, puts nothing outside the column (live check). So one element is enough for every column, and no span has to be drawable on its own.</li>
+    <li>Without the API the outputs are plain HTML and change without rolling.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

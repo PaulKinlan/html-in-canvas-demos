@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A grid of cards on the inside of a barrel</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .barrel { display: block; width: 100%; max-width: 640px; height: 440px; padding: 0; border-radius: 16px; background: #0f0f14; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .card { all: revert; box-sizing: border-box; display: grid; grid-template-rows: 1fr auto auto; width: 150px; height: 112px; padding: 0 0 8px; border: 0; border-radius: 12px; overflow: hidden; text-align: left;
+    background: #fbfaf7; color: #16161c; font: 600 13px/1.2 system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  .card .art { display: block; margin-bottom: 6px;
+    background: radial-gradient(circle at 70% 38%, hsl(calc(var(--h) + 40) 90% 80%) 0 9%, transparent 10%),
+      linear-gradient(transparent 62%, hsl(calc(var(--h) + 180) calc(var(--s) * 1%) 30%) 62%),
+      linear-gradient(hsl(var(--h) calc(var(--s) * 1%) 72%), hsl(calc(var(--h) + 30) 70% 86%)); }
+  .card b, .card small { padding: 0 10px; }
+  .card small { font: 500 11px/1.3 ui-monospace, Menlo, monospace; color: #6b6b76; }
+  .card[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #ff7a3d; }
+  .card:focus-visible { outline: 3px solid #ffd24a; outline-offset: -5px; }
+  /* #endregion styles */
+  .plain-fallback { display: grid; grid-template-columns: repeat(auto-fill, 150px); gap: 10px; height: auto; padding: 10px; }
+  #say { display: block; font: 14px var(--mono); margin: 10px 0 0; min-height: 1.4em; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 1.4em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>A grid of cards on the inside of a barrel</h1>
+  <p class="lede">
+    Thirty-six cards on the inside wall of a barrel, and you're standing in the middle. Drag or flick sideways to turn it, or use the mouse wheel. It settles with a column in the middle. Tap a card to bring it forward, or tab to the cards and use the arrow keys, and the barrel turns to the card with focus.
+  </p>
+  <p>After <a href="https://jhey.dev/prototypes/2026/barrel-grid/index.html">Barrel Grid</a> by Jhey Tompkins. The cards, the matrices and the code are mine.</p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="bench" class="barrel" content="drawable" layoutsubtree aria-describedby="how">
+    <!-- 36 <button class="card"> elements are added by demo.js, each with a title, a number and an aria-label. -->
+  </canvas>
+  <p id="how" hidden>Tab to the cards. The arrow keys move between them, Enter brings one forward, Escape puts it back.</p>
+  <output id="say" for="bench" role="status"></output>
+  <!-- #endregion markup -->
+  <p id="status">&nbsp;</p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the cards, the shader, the barrel, the paint, the input</small></summary>
+    <ol>
+      <li data-code="demo.js#cards"><b>The cards.</b> Thirty-six buttons, each with CSS art, a title and a number.</li>
+      <li data-code="demo.js#shader"><b>The shader.</b> Rounded corners, a vignette, and a shade that darkens cards towards the sides.</li>
+      <li data-code="demo.js#barrel"><b>The barrel.</b> A projection that keeps its inverse, each card's matrix round the barrel, and the step from clip space to canvas pixels.</li>
+      <li data-code="demo.js#paint"><b>The paint.</b> Coast, settle on a column, draw the cards from the sides in, and give each one its hit box. Cards behind you are parked.</li>
+      <li data-code="demo.js#input"><b>The input.</b> A drag turns the barrel, a tap chooses the card under it, the wheel turns it, and the arrow keys move focus.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>Each card is a <code>&lt;button&gt;</code> with CSS art, uploaded once into a WebGL texture with <code>texElementSubImage2D()</code> and uploaded again only when the paint event says it changed (focus, or being chosen). One WebGL context draws all of them.</p>
+  <p><b>The barrel.</b> Twelve columns of three cards go round a cylinder whose circumference fits them. The camera sits on the cylinder's axis and turns. Each card is a flat quad tangent to the wall, built from a 4 by 4 matrix: the unit square onto the card's face, out to the wall, round the barrel by its column, round by the camera's turn, then a perspective projection. Cards further round to the sides are closer to you, so they look bigger, which is what makes it read as the inside of something. A chosen card comes 70 pixels towards you.</p>
+  <p><b>The hit boxes.</b> The matrix that draws a card ends in clip space. Multiplying it by the step from clip space to canvas pixels, and by one over the card's size, gives the matrix <code>updateElementGeometry()</code> wants. The browser divides by w for hit testing as it does for drawing, so the hit box is the projected card, keystoned at the sides. That only works if the matrix can be inverted. A projection that sets w to minus z and leaves the depth row empty can't be, so the depth row keeps a constant of 1. Cards more than about 70 degrees round are culled and parked.</p>
+  <p><b>Turning it.</b> The canvas takes the drag, so a drag that starts on a card turns the barrel. A tap with no drag asks <code>elementFromPoint()</code> which card is under it and clicks that card. A flick coasts and slows, and the barrel settles with the nearest column in the middle. The mouse wheel is handled by the canvas, since wheel events go to the canvas anyway (see /number-dial/).</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases in the corner of the window.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>A button given the projected matrix of a card 20 degrees round the barrel is hit at the projected middle of the card, and not 80 pixels to its left (live check, Chromium 157).</li>
+    <li>The same projection with nothing in the depth row has no inverse (its inverse is all NaN), and keeping a constant there fixes it (live check). The hit test needs the inverse.</li>
+    <li>Without WebGL and the API the cards are plain buttons in a grid.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
