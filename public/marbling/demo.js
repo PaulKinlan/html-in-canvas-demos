@@ -256,15 +256,19 @@ function paint(changed) {
   const tex = bake ? bake.t[bake.read].tex : opsTex;
   draw(0, Math.min(baked, count), count, baked > 0 && !!bake, bake ? tex : null);
   frames++; scriptMs += performance.now() - t0;
+  if (lastPaint) { active += Math.min(1, (t0 - lastPaint) / 1000); steps++; }     // only frames that follow each other
+  lastPaint = busy() ? t0 : 0;
   if (busy()) schedule();
   else if (frames > 30 && !reported) report();
 }
 function busy() { return anims.length || gesture || wash || (floatTarget && count - baked > LIVE); }
 function schedule() { if (visible && !queued) queued = requestAnimationFrame(() => { queued = 0; canvas.requestPaint(); }); }
+let active = 0, steps = 0, lastPaint = 0;
 function report() {
   reported = true;
-  const text = `${frames} frames, ${(scriptMs / frames).toFixed(1)} ms of script each, ${count} operations, ${baked} baked, float target ${floatTarget}`;
-  window.__gfx?.report?.('marbling-perf', text, { frames, ms: scriptMs / frames, count, baked, floatTarget, dpr: devicePixelRatio });
+  const fps = steps / (active || 1);
+  const text = `${fps.toFixed(0)} paints a second while it moves, ${frames} frames, ${(scriptMs / frames).toFixed(1)} ms of script each, ${count} operations, ${baked} baked, float target ${floatTarget}`;
+  window.__gfx?.report?.('marbling-perf', text, { fps, frames, ms: scriptMs / frames, count, baked, floatTarget, dpr: devicePixelRatio });
 }
 // #endregion draw
 

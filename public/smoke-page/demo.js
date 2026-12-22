@@ -117,15 +117,15 @@ const scene = pageScene(canvas, card, {
     const size = [W, H], breath = card.elements.breath.value / 100;
     if (playing) for (const b of beats) {                          // while it plays, the title breathes smoke
       const a = time * b.f + b.o, x = W * (0.5 + 0.42 * Math.sin(a)), y = H * (0.2 + 0.09 * Math.sin(a * 1.7));
-      if (b.x !== undefined) strokes.push([b.x, b.y, x, y, (x - b.x) * 5, (y - b.y) * 5 - 5, 26]);
+      if (b.x !== undefined) strokes.push([b.x, b.y, x, y, (x - b.x) * 5, (y - b.y) * 5 - 300 * dt, 26]);
       b.x = x; b.y = y;
     }
     if (strokes.length) calm = 0; else calm += dt;
     const active = calm < 9;
     // The fluid runs in real time, in steps short enough to stay smooth.
-    const n = active ? Math.min(3, Math.max(1, Math.ceil(dt / 0.02))) : 0;
+    const n = active ? Math.min(4, Math.max(1, Math.ceil(dt / 0.02))) : 0;
     for (let i = 0; i < n; i++) {
-      const t = Math.min(dt, 0.1) / n;
+      const t = Math.min(dt, 0.2) / n;
       sim.run(k.carry, k.v.write, { uVelocity: k.v.read, uFrom: k.v.read, uSize: size, uDt: t, uKeep: Math.exp(-t * 1.15) }); k.v.swap();
       const todo = i === 0 ? strokes.splice(0, 6) : [];
       if (!todo.length) todo.push([0, 0, 0, 0, 0, 0, 1]);

@@ -57,46 +57,56 @@ function pluck(row, v, x) {
 // #endregion sound
 
 // #region strings
-const LOOK = `
-uniform sampler2D uPage; uniform vec2 uSize; uniform float uTime, uHead, uOn, uRows; uniform float uPower[30], uWhere[30], uSince[30];
+const STRINGS = `
+uniform vec2 uSize; uniform float uTime, uRows, uPart; uniform float uPower[30], uWhere[30], uSince[30];
 vec3 hue(float t) { return 0.56 + 0.44 * cos(6.2831853 * (t * 0.86 + vec3(0.02, 0.36, 0.70))); }
 void main() {
-  vec2 p = vUv * uSize; float gap = uSize.y / uRows, shift = 0.0; vec3 air = vec3(0), lit = vec3(0); float near = 0.0;
+  vec2 p = vUv * uSize; float gap = uSize.y / uRows, shift = 0.0; vec3 air = vec3(0), lit = vec3(0);
   int mid = int(vUv.y * uRows);
   for (int i = max(0, mid - 2); i <= min(int(uRows) - 1, mid + 2); i++) {
     float y = (float(i) + 0.5) * gap, d = (p.y - y) / gap, a = uPower[i], age = uTime - uSince[i];
+    vec3 c = hue(float(i) / uRows);
+    if (a == 0.0) { air += c * 0.15 * smoothstep(1.1, 0.0, abs(p.y - y)); continue; }     // a string at rest
     // A pluck starts as a kink where it happened and runs out to both ends of the string.
     float run = 1.0 - smoothstep(0.0, 70.0, abs(p.x - uWhere[i] * uSize.x) - age * 900.0);
     float shape = sin(vUv.x * 3.14159) * 0.55 + sin(vUv.x * 3.14159 * (3.0 + float(i % 3))) * 0.5;
     float wave = a * shape * run * sin(age * (34.0 + float(int(uRows) - i) * 1.7));
     float hold = exp(-d * d * 1.5);
     shift += wave * hold * gap * 0.85;
-    vec3 c = hue(float(i) / uRows);
     float line = abs(p.y - y - wave * gap * 0.85);
     air += c * (0.15 * smoothstep(1.1, 0.0, line) + a * run * (1.5 * smoothstep(1.9, 0.0, line) + 0.42 * exp(-line * line / (gap * gap * 0.5))));
-    lit += c * a * run * hold; near += hold;
+    lit += c * a * run * hold;
     float ring = length(p - vec2(uWhere[i] * uSize.x, y)); air += c * exp(-age * 5.0) * a * smoothstep(5.0, 0.0, abs(ring - age * 170.0)) * 1.3;
   }
-  vec2 at = vec2(vUv.x, vUv.y - shift / uSize.y);
+  outColor = uPart < 0.5 ? vec4(air, shift) : vec4(lit, 1);
+}`;
+// The strings above are worked out on small targets, because they're soft. Only the words need every pixel.
+const LOOK = `
+uniform sampler2D uPage, uAir, uLit; uniform vec2 uSize; uniform float uHead, uOn;
+vec3 hue(float t) { return 0.56 + 0.44 * cos(6.2831853 * (t * 0.86 + vec3(0.02, 0.36, 0.70))); }
+void main() {
+  vec2 p = vUv * uSize; vec4 s = texture(uAir, vUv); vec3 lit = texture(uLit, vUv).rgb;
+  vec2 at = vec2(vUv.x, vUv.y - s.a / uSize.y);
   vec4 t = texture(uPage, at);
-  float split = length(lit) * 1.1 / uSize.y;
-  t.r = mix(t.r, texture(uPage, at + vec2(0, split)).r, 0.6); t.b = mix(t.b, texture(uPage, at - vec2(0, split)).b, 0.6);
+  float loud = length(lit), split = loud * 1.1 / uSize.y;
+  if (loud > 0.01) { t.r = mix(t.r, texture(uPage, at + vec2(0, split)).r, 0.6); t.b = mix(t.b, texture(uPage, at - vec2(0, split)).b, 0.6); }
   vec3 col = mix(vec3(0.030, 0.032, 0.058), vec3(0.060, 0.034, 0.072), vUv.y);
   float x = p.x - uHead * uSize.x;
   float beam = uOn * (exp(-abs(x) * 0.9) * 0.9 + (x < 0.0 ? exp(x / 60.0) * 0.17 : 0.0));
-  col += air + vec3(0.62, 0.7, 1.0) * beam * 0.55;
+  col += s.rgb + vec3(0.62, 0.7, 1.0) * beam * 0.55;
   // At rest the words are tinted by the string they sit on, from the high notes to the low.
   col = 1.0 - exp(-col * 1.5);
-  vec3 word = t.rgb * mix(vec3(1), hue(vUv.y) * 1.15, 0.52) * (0.95 + 0.4 * beam) + (lit * 0.6 + vec3(0.35) * min(1.0, length(lit)) + beam * 0.4) * t.a;
+  vec3 word = t.rgb * mix(vec3(1), hue(vUv.y) * 1.15, 0.52) * (0.95 + 0.4 * beam) + (lit * 0.6 + vec3(0.35) * min(1.0, loud) + beam * 0.4) * t.a;
   outColor = vec4(col * (1.0 - t.a) + word, 1);
 }`;
 const power = new Float32Array(ROWS), where = new Float32Array(ROWS).fill(0.5), since = new Float32Array(ROWS).fill(-99);
 let time = 0, head = 0, playing = false, col = -1, count = 0;
 const scene = pageScene(canvas, card, {
   name: 'page-score', status: $('status'), onPlain: () => { play.disabled = true; },
-  setup({ sim }) {
-    const k = { ink: sim.program(INK), look: sim.program(LOOK), small: sim.target(COLS, ROWS, 'rgba8', 'nearest') };
-    k.free = () => { sim.free(k.small); sim.gl.deleteProgram(k.ink.p); sim.gl.deleteProgram(k.look.p); };
+  setup({ sim, W, H, w, h }) {
+    const half = w > W * 1.6 ? 2 : 1;
+    const k = { ink: sim.program(INK), look: sim.program(LOOK), strings: sim.program(STRINGS), air: sim.target(Math.round(w / half), Math.round(h / half), 'rgba16f'), lit: sim.target(Math.round(W / 2), Math.round(H / 2), 'rgba16f'), small: sim.target(COLS, ROWS, 'rgba8', 'nearest') };
+    k.free = () => { sim.free(k.small, k.air, k.lit); for (const p of [k.ink, k.look, k.strings]) sim.gl.deleteProgram(p.p); };
     stale = true;
     return k;
   },
@@ -118,7 +128,10 @@ const scene = pageScene(canvas, card, {
     let loud = 0;
     for (let i = 0; i < ROWS; i++) { power[i] *= Math.exp(-dt * (1.0 + 1.1 * (1 - i / ROWS))); if (power[i] < 0.004) power[i] = 0; loud = Math.max(loud, power[i]); }
     const still = reduced.matches ? power.map((v) => v * 0.12) : power;
-    sim.run(k.look, null, { uPage: page, uSize: [W, H], uTime: time, uHead: head % 1, uOn: playing ? 1 : 0, uRows: ROWS, 'uPower[0]': { list: still, size: 1 }, 'uWhere[0]': { list: where, size: 1 }, 'uSince[0]': { list: since, size: 1 } });
+    const now = { uSize: [W, H], uTime: time, uRows: ROWS, 'uPower[0]': { list: still, size: 1 }, 'uWhere[0]': { list: where, size: 1 }, 'uSince[0]': { list: since, size: 1 } };
+    sim.run(k.strings, k.air, { ...now, uPart: 0 });
+    sim.run(k.strings, k.lit, { ...now, uPart: 1 });
+    sim.run(k.look, null, { uPage: page, uAir: k.air, uLit: k.lit, uSize: [W, H], uHead: head % 1, uOn: playing ? 1 : 0 });
     return playing || loud > 0;
   },
 });

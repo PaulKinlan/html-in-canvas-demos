@@ -24,3 +24,7 @@ The maths follows Jaffer and Lu, "Mathematical marbling". The shader, the bake, 
 ## For the index
 
 - `updateElementGeometry()`: the local Jacobian of a warp at the pointer is enough to press controls in an element drawn with no single matrix (Chromium 157).
+
+## On the phone
+
+2026-12-22, Android Chrome 161, 3x: 0.3 ms of script a frame over 171 frames, 13 operations, float target available. Paint rate not reported.

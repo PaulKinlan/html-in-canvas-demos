@@ -67,7 +67,7 @@ function within(m, p) {
 // #endregion draw
 
 // #region travel
-let trip = null, last = 0, held = 0;
+let trip = null, last = 0, held = 0, active = 0, steps = 0, reported = false;
 const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 function go(by) {
   const to = Math.round(trip ? trip.to + by : by > 0 ? Math.floor(pos + 1e-6) + by : Math.ceil(pos - 1e-6) + by);
@@ -84,6 +84,8 @@ const stage = mount(canvas, (ctx, w, h, now) => {
   draw(ctx, dpr);
   current();
   const more = !!trip || (fall.checked && !held);
+  if (dt) { active += dt; steps++; }
+  if (active > 2.5 && !reported) { reported = true; window.__gfx?.report?.('full-stop-perf', `${(steps / active).toFixed(0)} paints a second while it moves`, { w: canvas.width, h: canvas.height, fps: steps / active }); }
   if (!more) last = 0;
   return more;
 });

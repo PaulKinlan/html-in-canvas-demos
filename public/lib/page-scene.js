@@ -20,7 +20,7 @@ void main() { outColor = texture(uTex, vUv); }`;
 
 export function pageScene(canvas, element, { setup, frame, onPlain = () => {}, status, name, geometry }) {
   let stage = null, sim = null, kit = null, key = '', page = null, visible = false, queued = 0, last = 0;
-  let frames = 0, script = 0, since = 0, reported = false, failed = false, pace = 0, rested = 0, fence = null;
+  let frames = 0, script = 0, active = 0, steps = 0, slowest = 0, reported = false, failed = false, pace = 0, rested = 0, fence = null;
   const say = (text) => { if (status) status.textContent = text; };
   const plain = (note) => {
     failed = true;
@@ -82,12 +82,14 @@ export function pageScene(canvas, element, { setup, frame, onPlain = () => {}, s
         api.place(geometry?.({ W, H }));
       }
       const more = frame({ sim, kit, page, now, dt, changed, W, H, w, h });
-      frames++; script += performance.now() - now; since ||= now;
+      frames++; script += performance.now() - now;
+      // Speed is measured between frames that follow each other, so time spent at rest doesn't count.
+      if (dt) { steps++; active += dt; slowest = Math.max(slowest, dt); }
       if (more) { if (!fence) fence = stage.gl.fenceSync(stage.gl.SYNC_GPU_COMMANDS_COMPLETE, 0); stage.gl.flush(); api.wake(); } else last = 0;
-      if (!reported && now - since > 6000) {
+      if (!reported && active > 2.5) {
         reported = true;
-        const fps = frames / ((now - since) / 1000);
-        window.__gfx?.report?.(`${name}-perf`, `${fps.toFixed(0)} paints a second, ${(script / frames).toFixed(1)} ms of script each`, { w, h, fps, ms: script / frames });
+        const fps = steps / active;
+        window.__gfx?.report?.(`${name}-perf`, `${fps.toFixed(0)} paints a second, ${(script / frames).toFixed(1)} ms of script each`, { w, h, fps, ms: script / frames, slowest: slowest * 1000 });
       }
     } catch (err) {
       plain(`The effect didn't start (${err.message}). This is the plain HTML.`);

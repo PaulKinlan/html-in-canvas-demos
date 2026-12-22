@@ -22,6 +22,27 @@ void main() {                          // the page's own alpha says what's solid
 }`;
 // #endregion solid
 
+// #region seed
+// The first frame starts with snow already on the letters and in the air, so nothing has to be hurried.
+const SEED = `
+uniform sampler2D uSolid; uniform vec2 uGrid;
+float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float lump(float x) { float i = floor(x), f = fract(x); return mix(rnd(vec2(i, 3.0)), rnd(vec2(i + 1.0, 3.0)), f * f * (3.0 - 2.0 * f)); }
+bool solid(ivec2 c) { return c.y >= int(uGrid.y) || (c.x >= 0 && c.x < int(uGrid.x) && c.y >= 0 && texelFetch(uSolid, c, 0).r > 0.5); }
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy); vec2 p = vec2(c);
+  float shade = rnd(p + 9.0); outColor = vec4(0, 0, 0, 1);
+  if (solid(c)) return;
+  int deep = 3 + int(5.0 * lump(p.x / 9.0)), gap = 99;
+  for (int i = 1; i <= deep; i++) if (solid(c + ivec2(0, i))) { gap = i; break; }
+  bool open = true;                    // nothing lies under a roof
+  for (int i = 1; i <= 30; i++) if (solid(c - ivec2(0, i))) { open = false; break; }
+  // A cap is rounded: near the end of a ledge there's less of it.
+  if (gap < 99) for (int i = 1; i <= 4; i++) if (!solid(c + ivec2(i, gap)) || !solid(c + ivec2(-i, gap))) { if (gap > i) gap = 99; break; }
+  if ((open && gap < 99) || rnd(p) < 0.013) outColor = vec4(0.5, shade, 0, 1);
+}`;
+// #endregion seed
+
 // #region automaton
 // Cells are looked at in blocks of 2 by 2, and the blocks shift by a cell each step. Every cell in a
 // block works out the same swaps, so grains move and are never copied or lost.
@@ -163,7 +184,8 @@ void main() {
 // #endregion look
 
 // #region run
-let tick = 0, owed = 0, budget = 12, stir = 0, finger = { x: -999, y: -999, vx: 0, vy: 0, t: 0 }, time = 0;
+const RATE = 190;                      // steps of the snow in one second, at any frame rate
+let tick = 0, owed = 0, stir = 0, finger = { x: -999, y: -999, vx: 0, vy: 0, t: 0 }, time = 0;
 const scene = pageScene(canvas, card, {
   name: 'snowfall', status: $('status'),
   onPlain: () => { document.body.classList.add('no-snow'); },
@@ -171,11 +193,11 @@ const scene = pageScene(canvas, card, {
     const gw = Math.round(W / CELL), gh = Math.round(H / CELL);
     tick = 0;
     const k = {
-      gw, gh, step: sim.program(STEP), solidP: sim.program(SOLID), blur: sim.program(BLUR), look: sim.program(LOOK),
+      gw, gh, step: sim.program(STEP), seed: sim.program(SEED), fresh: true, solidP: sim.program(SOLID), blur: sim.program(BLUR), look: sim.program(LOOK),
       state: sim.pair(gw, gh, 'rgba8', 'linear'), solid: sim.target(gw, gh, 'rgba8', 'nearest'),
       soft: sim.pair(gw, gh, 'rgba8'), glow: sim.pair(gw >> 1, gh >> 1, 'rgba8'),
     };
-    k.free = () => { sim.free(k.state, k.solid, k.soft, k.glow); for (const p of [k.step, k.solidP, k.blur, k.look]) sim.gl.deleteProgram(p.p); };
+    k.free = () => { sim.free(k.state, k.solid, k.soft, k.glow); for (const p of [k.step, k.seed, k.solidP, k.blur, k.look]) sim.gl.deleteProgram(p.p); };
     return k;
   },
   frame({ sim, kit: k, page, dt, changed, W, H }) {
@@ -190,19 +212,17 @@ const scene = pageScene(canvas, card, {
         for (const s of [3.2, 7, 7]) for (const d of [[s / W, 0], [0, s / H]]) { sim.run(k.blur, k.glow.write, { uFrom: k.glow.read, uDir: d, uKind: 0 }); k.glow.swap(); }
       }
       k.shook = !!shake;
+      if (k.fresh) { k.fresh = false; sim.run(k.seed, k.state.write, { uSolid: k.solid, uGrid: grid }); k.state.swap(); }
     }
-    // Steps follow real time, with a quick start so there's snow on the page when it's first seen.
-    const early = tick < 1500;
-    // A device that can't keep up gets fewer steps a frame, so the snow falls slower and the page doesn't stall.
-    budget = dt > 0.045 ? Math.max(2, budget - 1) : Math.min(12, budget + 0.25);
-    owed = Math.min(still ? 24 : budget, owed + (early ? 12 : dt * 190));
-    if (still && !early) owed = 0;
+    // The clock on the wall decides how many steps are due, whatever the frame rate: 1 or 2 a frame at
+    // 120 Hz, 3 or 4 at 60 Hz, 9 or 10 at 20 Hz. Only a gap of over a fifth of a second is let go.
+    owed = still ? 0 : owed + Math.min(dt, 0.2) * RATE;
     const c = Number(temp.value), warm = Math.max(0, c), cold = Math.max(0, -c);
     if (performance.now() - finger.t > 70) finger.vx = finger.vy = 0;
     for (; owed >= 1; owed--) {
       sim.run(k.step, k.state.write, {
         uState: k.state.read, uSolid: k.solid, uGrid: grid, uTick: tick++,
-        uSnow: c > 1 ? 0 : (early ? 0.034 : 0.0125) * (0.5 + cold * 0.14), uMelt: warm * warm * 0.00022, uFreeze: cold * 0.003,
+        uSnow: c > 1 ? 0 : 0.0125 * (0.5 + cold * 0.14), uMelt: warm * warm * 0.00022, uFreeze: cold * 0.003,
         uWind: 0.32, uStir: stir, uPointer: [finger.x / CELL, finger.y / CELL], uPush: [finger.vx, finger.vy], uReach: 21,
       });
       k.state.swap();
@@ -210,7 +230,7 @@ const scene = pageScene(canvas, card, {
     sim.run(k.blur, k.soft.write, { uFrom: k.state.read, uDir: [1 / k.gw, 0], uKind: 1 }); k.soft.swap();
     sim.run(k.blur, k.soft.write, { uFrom: k.soft.read, uDir: [0, 1 / k.gh], uKind: 0 }); k.soft.swap();
     sim.run(k.look, null, { uPage: page, uState: k.state.read, uSoft: k.soft.read, uGlow: k.glow.read, uSolid: k.solid, uSize: [W, H], uGrid: grid, uTime: still ? 0 : time, uShake: shake, uWarm: warm });
-    return !still || early || stir > 0;
+    return !still || stir > 0;
   },
 });
 // #endregion run

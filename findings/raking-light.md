@@ -15,3 +15,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 ## For the index
 
 - A stylesheet can be a height map: greys survive the trip into a texture, so `:active` and `:checked` rules can set depth (Chromium 157).
+
+## On the phone
+
+2026-12-22: no report arrived from the phone, cause not known. Not verified there.
