@@ -8,7 +8,7 @@ The maths follows Jaffer and Lu, "Mathematical marbling". The shader, the bake, 
 |---|---|---|
 | Are the inverses of a drop, a comb and a swirl exact? | yes | Live check: largest error 3.75e-6 px over 3,000 points. |
 | Can an element under a warp with no single matrix be hit where it's drawn? | yes, at the pointer | The Jacobian of the inverse walk at the pointer gives a matrix for `updateElementGeometry()`. Live check: a button turned 1.6 rad is hit at its drawn place and not without the matrix. |
-| Typing, ticking and pressing by emulated touch after "Stone" (70 operations) and "Chevron" (68) | all worked | The output read "5 sheets for Ada, with gilt edges." |
+| Typing, ticking and pressing by emulated touch after an earlier, denser "Stone" (70 operations) and "Chevron" (68) | all worked | The output read "5 sheets for Ada, with gilt edges." |
 | Taps after "Nonpareil" (114 operations) | field, checkbox and button each got their click | |
 | Folding old operations into a half-float map | works | 64 operations at a time, up to 4,096 in all. |
 

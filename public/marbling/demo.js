@@ -424,7 +424,7 @@ function pour(name) {
     add(swirl(W * 0.88, H * 0.16, 1.9, 34), 1400, 200);
     add(swirl(W * 0.12, H * 0.86, -2.2, 36), 1400, 0);
   }
-  if (name === 'stone') stone(70, 14, 48, mine.slice(0, 4));
+  if (name === 'stone') stone(48, 9, 34, mine.slice(0, 4));
   if (name === 'chevron') {
     stone(56, 16, 44, mine.slice(0, 3));
     t += 300;
