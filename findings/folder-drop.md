@@ -1,6 +1,6 @@
 # A file dropped into nested folders (`/folder-drop/`)
 
-Measured in Chromium 157.0.8103.78 (headless shell, software rendering, 412 px wide at device scale 2.625, 1280 px at scale 1, mouse drags through Playwright, touch emulation and keyboard) on 2026-12-21 and 2026-12-22. Not yet run on the phone.
+Measured in Chromium 157.0.8103.78 (headless shell, software rendering, 412 px wide at device scale 2.625, 1280 px at scale 1, mouse drags through Playwright, touch emulation and keyboard) on 2026-12-21 and 2026-12-22. Paul ran it on his Android phone (Chrome 161, scale 3) on 2026-12-22. The phone numbers come from the three `folder-drop` reports that visit sent (`npm run reports -- --page /folder-drop/`).
 
 The page comes from the weekly search for interface work (`docs/ui-watch/2026-12-21.md`). The idea is Nested Folder Drop by David Oti, and the page links to it. The code and the copy are mine. It's the first page on the site that uses HTML drag and drop on drawn elements.
 
@@ -15,6 +15,9 @@ The page comes from the weekly search for interface work (`docs/ui-watch/2026-12
 | Two overlapping levels | the one drawn last takes the press | Live check. The deepest level is drawn last and on top. |
 | Holding the card over a folder for 450 ms | opens its level | Three levels in one drag. |
 | Paint rate during a drag | 60 a second | Longest gap 18 to 20 ms. Four `drawElementImage()` calls a paint with four levels open. |
+| Does a long press on the card start an HTML drag on Android? | yes | Paul's phone, Chrome 161, 2026-12-22. Three drags, one dropped on Documents › Invoices › 2025, the folder drawn there, two let go outside a folder. |
+| `dragover` targets matching the drawn folder on the phone | 1,397 of 1,652 | Three drags. 94 more landed within a pixel of a folder's edge and 161 (10%) reached another element. The page keeps the first five misses of each drag. Those 15 were all either within a few pixels of a folder's edge or in a frame where a level was sliding out, where the event reached the parent folder or list instead of the level drawn there. Touch drags go back and forth over edges far more than a mouse drag in the test browser, which is my guess for the higher share, not something I measured. |
+| Paint rate during a drag on the phone | 60 a second | Longest gap 19 to 21 ms, two or three `drawElementImage()` calls a paint. |
 | Taps (touch emulation) | work | Tap the card, then Work, Clients and Lupa. Lupa has no subfolders, so the tap moved the card there. |
 | Keyboard | works | Enter on the card picks it up. Tab reaches the first level, Enter opens a folder. |
 | No API | plain lists | Taps move the card. Drag and drop on the plain lists is the browser's own. |
@@ -28,9 +31,8 @@ The page comes from the weekly search for interface work (`docs/ui-watch/2026-12
 
 ## Not verified
 
-- Whether Chrome on Android starts an HTML drag from a long press on a drawn button. The page sends a report for every drag it sees (`folder-drop` in `npm run reports`), and the taps do the same job.
 - What the empty drag picture (`setDragImage()` with a 1-pixel GIF) looks like on a real screen. Headless Chromium draws no drag picture.
-- Paint rate on a phone. The line under the demo shows it after each drag.
+- Which element each of the 161 phone misses reached past the first five of each drag. The report keeps only five.
 
 ## Open ideas
 
@@ -40,6 +42,6 @@ The page comes from the weekly search for interface work (`docs/ui-watch/2026-12
 
 ## For the index
 
-- Native HTML drag and drop works on drawn elements in Chromium 157: a drag starts at the drawn position, and `dragover` and `drop` reach the element drawn at the pointer (47 of 48 events in a run, the other on an edge, none on a different folder).
+- Native HTML drag and drop works on drawn elements in Chromium 157: a drag starts at the drawn position, and `dragover` and `drop` reach the element drawn at the pointer (47 of 48 events in a run in the test browser, the other on an edge, none on a different folder). On an Android phone (Chrome 161) a long press starts the drag, and 1,397 of 1,652 `dragover` events reached the folder drawn at the pointer; the misses seen were near edges or during a slide.
 - The dragged element must not be drawn under the pointer with `drawElementImage()`, because it takes the hit. Draw a `drawImage()` copy and park its hit box.
 - `all: revert` removes the `draggable` behaviour of a button (`-webkit-user-drag: auto`).
