@@ -104,13 +104,37 @@ export class Card {
   start() {
     const paint = (ctx, w, h, now) => {
       if (this.cacheKey !== w + 'x' + h) { this.cache.clear(); this.cacheKey = w + 'x' + h; }
-      return this.paint(ctx, w, h, now);
+      const again = this.paint(ctx, w, h, now);
+      this.paints = (this.paints ?? 0) + 1; this.paintedAt = performance.now(); this.paintTook = Math.round(this.paintedAt - now);
+      return again;
     };
     // elements.js gives the card a <div> in place of the canvas when the browser can't draw elements.
-    this.stage = this.canvas.localName === 'canvas' ? mount(this.canvas, paint, { onLost: () => this.onLost?.() }) : layer(this.canvas, paint, () => this.cache.clear());
+    const drawn = this.canvas.localName === 'canvas';
+    this.stage = drawn ? mount(this.canvas, paint, { onLost: () => this.onLost?.() }) : layer(this.canvas, paint, () => this.cache.clear());
+    this.watchLoss(drawn);
     this.sync();
     return this;
   }
+  // #region loss
+  /**
+   * When the canvas loses its context, send what the card was doing: how many paints it had made, how long
+   * after the last one the loss came, and whether the canvas was the drawable one or the plain one under
+   * the elements. I can't lose a canvas in the test browser, so this is how a phone tells me. The layered
+   * card also gets a flat background while its canvas is lost, so the fields stay readable.
+   */
+  watchLoss(drawn) {
+    const c = this.surface;
+    let sent = 0;
+    c.addEventListener('contextlost', () => {
+      if (!drawn) this.canvas.classList.add('dp-art-lost');
+      if (sent++ < 3) window.__gfx?.report?.('picker-lost', `${this.constructor.name} ${drawn ? 'drawable canvas' : 'plain canvas under elements'} lost`, {
+        paints: this.paints ?? 0, sincePaint: this.paintedAt ? Math.round(performance.now() - this.paintedAt) : null, paintTook: this.paintTook ?? null,
+        size: `${c.width}x${c.height}`, dpr: devicePixelRatio, visible: document.visibilityState, canvases: document.querySelectorAll('canvas').length,
+      });
+    });
+    c.addEventListener('contextrestored', () => { this.canvas.classList.remove('dp-art-lost'); this.request(); });
+  }
+  // #endregion loss
   /** The canvas that holds the pixels: the card's own canvas, or the one under the elements. */
   get surface() { return this.stage?.surface ?? this.canvas; }
   request() { this.stage?.request(); }
@@ -183,6 +207,10 @@ export class Card {
 export function layer(root, paint, onResize) {
   const art = document.createElement('canvas');
   art.className = 'dp-art'; art.setAttribute('aria-hidden', 'true');
+  // Out of flow from the first frame, with or without the stylesheet. In flow, the canvas made the root
+  // taller, the observer below made the canvas taller, and one visit reached 490,000 pixels.
+  art.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
+  if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
   root.prepend(art);
   const ctx = art.getContext('2d'), drawn = new Set(), styled = new WeakMap();
   let queued = 0, visible = true;
@@ -220,7 +248,7 @@ export function layer(root, paint, onResize) {
   const request = () => { if (!queued) queued = requestAnimationFrame(frame); };
   new ResizeObserver(() => {
     const w = Math.round(root.clientWidth * devicePixelRatio), h = Math.round(root.clientHeight * devicePixelRatio);
-    if (!w || !h) return;
+    if (!w || !h || w * h > 4e6) return;       // never past the site's limit for one canvas
     if (art.width !== w) art.width = w;
     if (art.height !== h) art.height = h;
     onResize?.(); request();

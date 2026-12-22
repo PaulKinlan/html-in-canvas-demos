@@ -96,8 +96,11 @@ class PickerElement extends HTMLElement {
     canvas.fields = fields;                    // Card.adopt() in core.js puts these in place of its own
     this.replaceChildren(canvas);
     this.card = make(canvas, this.getAttribute('today') || todayISO(), v, this);
-    // A canvas that stays lost is replaced by the layered card. The values are in the page's own inputs, so they carry over.
-    this.card.onLost = () => { this.card.dead = true; for (const f of fields) { f.style.cssText = ''; f.remove(); } this.build(false); };
+    // A canvas that stays lost is replaced by the layered card, once: every loss starts a timer in mount(),
+    // and on 2026-12-22 a phone that lost its canvas three times got three new cards. The values are in the
+    // page's own inputs, so they carry over.
+    const card = this.card;
+    card.onLost = () => { if (card.dead) return; card.dead = true; for (const f of fields) { f.style.cssText = ''; f.remove(); } this.build(false); };
   }
   classes(cls, drawn = this.canvas.localName === 'canvas') { return `dp-canvas ${cls} ${this.className}${drawn ? '' : ' dp-layered'}`; }
   attributeChangedCallback() {
