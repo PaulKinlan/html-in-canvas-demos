@@ -104,7 +104,7 @@ export class RepeatCard extends Card {
           if (p < 1) again = true;
           if (p > 0) { ctx.fillStyle = c.edge; ctx.beginPath(); ctx.arc(x, y, Math.max(0, R - 2) * back(p), 0, Math.PI * 2); ctx.fill(); }
         }
-        if (d === first || d === last) { ctx.strokeStyle = c.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke(); }
+        if (d === first || d === last) { ctx.strokeStyle = c.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, Math.max(0, R), 0, Math.PI * 2); ctx.stroke(); }
       }
     }
     return again;
