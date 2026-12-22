@@ -99,3 +99,16 @@ Paul asked for each picker as its own demo in the list of all pages, with /date-
 - The checks aren't copied. A single page loads `/date-pickers/checks.js?only=stay` (or `/date-patterns/checks.js?only=zones`), and the file runs the checks whose names start with that card's name, plus the first and the last.
 - Run with a Pixel 7 emulated, two checks on the hotel card failed: they expected the date field to be hit, and on a touch screen the stylesheet takes it out of hit testing. They now accept the field's label there. They would have failed on the phone on /date-pickers/ too.
 - Measured in C157, Pixel 7 emulation, 2026-12-19: every check passes on all thirteen pages apart from the language model one on /when-picker/, which is expected in the test browser.
+
+## Lost canvases in an Android in-app browser (2026-12-22)
+
+`npm run reports` on 2026-12-22: /alarm-picker/ on the live site lost its 2D context at 1.4 s, 1.9 s and 2.5 s, the guard stopped drawing, and three more losses followed with 2, 3 and 4 contexts made. A second visit at 01:54 lost it once at 2.9 s. Both have the user agent of an Android WebView (`; wv`, `Version/4.0 Chrome/159`, Android 10), which is an app's built-in browser and not Chrome. No readback came before any loss. In 14 days of reports no picker page lost a context in Chrome on Android.
+
+- Cause: not found. I can't lose a context in the test browser. The half-second rhythm is the restore and the next paint, so each paint in that WebView loses the canvas. I don't know whether that is the alarm card's drawing (36 buttons drawn with alpha and an uneven scale, about 26 parked with `updateElementGeometry()` each paint) or every drawable canvas in that WebView. The only other WebView losses in the reports are on /archive-well/, after `getImageData()`.
+- My bug, found in the same reports: every loss starts a 1.5 s timer in `mount()`, and each timer rebuilt the card. Three losses made three layered cards and four contexts. It is rebuilt once now (measured: three `contextlost` events 0.5 s apart, one new context).
+- The layered card's plain canvas can be lost too. The root then gets a flat background so the white numbers of the alarm can be read.
+- A card now sends a `picker-lost` report at a loss: the card, drawable or plain canvas, paints made, milliseconds since the last paint and how long it took. The next visit from that browser will say whether the loss follows the first paint.
+- /date-patterns/, 2026-12-20, a visitor with no user agent, no API and no stylesheet: the plain canvas was in flow, so it made its root taller, the resize observer made the canvas taller, and the canvas reached 1,790 by 490,344 pixels. The canvas is out of flow by inline style now and is never sized past 4 megapixels (measured without the stylesheet: four canvases, the largest 928 by 293). The same visit threw `arc()` with a negative radius in `repeat.js`, which is clamped.
+- /date-pickers/, Chrome 162 on Android, 2026-12-22: nine cards estimated at 97 MB against a budget of 96. Not changed here. The single pages are 5 to 8 MB each.
+
+Not verified: the cause on the phone. What would settle it: open /alarm-picker/ in Chrome and in the app's browser on the same phone, and read the `picker-lost` reports.
