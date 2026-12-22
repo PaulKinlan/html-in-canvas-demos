@@ -165,7 +165,7 @@
   <p><b>The cascade.</b> Each open level is drawn overlapping the one before it, level with the folder that opened it, like a cascading menu. A level slides out over 220 ms when it opens. The levels are drawn shallowest first, so the deepest one is on top, and where two levels overlap the one drawn last, which is the one you can see, takes the press or the drop.</p>
   <p><b>The drag.</b> <code>dragstart</code> sets an empty drag picture, so the browser doesn't draw one, and the canvas draws the card under the pointer on every <code>dragover</code>. It draws a copy of the card, taken with <code>drawImage()</code> from the canvas while the card was at rest, and not the card itself. A drawn element takes the hit box of its last draw, so the card drawn under the pointer would be the element under the pointer, and no folder would get the <code>dragover</code>. While the drag lasts the card's own hit box is parked.</p>
   <p><b>Spring loading.</b> The folder under the pointer gets the class <code>over</code>. If it stays the same for 450 ms and has subfolders, its level opens. Dropping on a folder moves the file there, and the copy flies back to where the card rests.</p>
-  <p><b>Checking the target.</b> On each <code>dragover</code> and <code>drop</code> the page works out which folder it drew at the pointer, from its own record of where each level is, and compares that with the folder the event reached. The line under the demo counts the two answers and any time they disagreed, and sends the counts to this site's report log.</p>
+  <p><b>Checking the target.</b> On each <code>dragover</code> and <code>drop</code> the page works out which folder it drew at the pointer, from its own record of where each level is, and compares that with the folder the event reached. The line under the demo counts the events that agreed, the ones within a pixel of a folder's edge, and any that reached another element, and sends the counts to this site's report log.</p>
 
   <h2>Live checks</h2>
   <p>These run on their own small canvases in the corner of the window. A script can't start a real drag, so these test the hit boxes the drag depends on.</p>
@@ -174,7 +174,7 @@
   <h2 id="findings">Findings</h2>
   <ul class="findings">
     <li>A native drag starts from a <code>draggable</code> button where the canvas draws it. In a scratch page, a drag from the drawn button fired <code>dragstart</code>, and a press at the same button's layout position, outside the drawn picture, started nothing (Chromium 157, 21 December 2026).</li>
-    <li><code>dragenter</code>, <code>dragover</code> and <code>drop</code> reach a folder where it is drawn. In a drag through three levels to <b>Q4</b>, all 44 <code>dragover</code> events reached the folder the page had drawn at the pointer, including levels that were still sliding out, and none reached another one. The drop went to the folder drawn there. The line under the demo counts the same thing on your device.</li>
+    <li><code>dragenter</code>, <code>dragover</code> and <code>drop</code> reach a folder where it is drawn. In a drag through three levels to <b>Q4</b>, 47 of 48 <code>dragover</code> events reached the folder the page had drawn at the pointer, including levels that were still sliding out. The other one landed 0.2 px inside a folder's top edge and reached the list around it. None reached a different folder. The drop went to the folder drawn there. The line under the demo counts the same thing on your device.</li>
     <li>The dragged element can't be drawn under the pointer. It takes the hit box of its last draw, so it would be the element under the pointer and the folders would get no <code>dragover</code> (live check). The page draws a copy taken with <code>drawImage()</code>, which has no hit box, and parks the card's own hit box while the drag lasts.</li>
     <li>Holding the card over a folder for 450 ms opened its level, three times in one drag, and the page painted 60 times a second during the drag, longest gap 20 ms, with four <code>drawElementImage()</code> calls a paint. That's in the test browser, which renders in software. Not verified on a phone.</li>
     <li><code>all: revert</code> on a <code>draggable</code> button stops it being dragged, in a canvas or not: <code>-webkit-user-drag</code> goes back to <code>auto</code> and no <code>dragstart</code> fires. The page sets <code>-webkit-user-drag: element</code> after it.</li>
@@ -203,7 +203,7 @@
   let opened = [1, 0, 0, 0];             // how far each level has slid out, 0 to 1
   let layout = [];                       // where each level was drawn in the last paint
   let drag = null, fly = null, home = { x: 16, y: 16 }, over = null, overSince = 0, last = 0, run = null;
-  let hits = { agree: 0, differ: 0, dragovers: 0, drops: 0 };
+  let hits = { agree: 0, edge: 0, differ: 0, dragovers: 0, drops: 0 }, misses = [];
 
   const children = (p) => p.reduce((n, k) => n?.[k], TREE) ?? {};
   const key = (p) => p.join('/');
@@ -255,8 +255,8 @@
   function end(how) {
     if (!run) return;
     const ms = run.last - run.began, rate = ms > 0 ? Math.round(run.paints / ms * 1000) : 0;
-    status.textContent = `${how}. ${hits.dragovers} dragover events: ${hits.agree} reached the folder drawn at the pointer, ${hits.differ} didn't. ${run.paints} paints in ${(ms / 1000).toFixed(2)} s (${rate} a second), longest gap ${Math.round(run.gap)} ms, ${run.calls} drawElementImage() calls a paint.`;
-    window.__gfx?.report?.('folder-drop', status.textContent, { how, ...hits, paints: run.paints, ms: Math.round(ms), rate, longest: Math.round(run.gap), calls: run.calls, scale: +(desk.width / desk.clientWidth).toFixed(2) });
+    status.textContent = `${how}. ${hits.dragovers} dragover events: ${hits.agree} reached the folder drawn at the pointer, ${hits.edge} landed within a pixel of a folder's edge, ${hits.differ} reached another element. ${run.paints} paints in ${(ms / 1000).toFixed(2)} s (${rate} a second), longest gap ${Math.round(run.gap)} ms, ${run.calls} drawElementImage() calls a paint.`;
+    window.__gfx?.report?.('folder-drop', status.textContent, { how, ...hits, misses, paints: run.paints, ms: Math.round(ms), rate, longest: Math.round(run.gap), calls: run.calls, scale: +(desk.width / desk.clientWidth).toFixed(2) });
     run = null;
   }
 
@@ -266,13 +266,26 @@
       const l = layout[i];
       if (!l || x < l.x || y < l.y || x > l.x + l.w || y > l.y + l.h) continue;
       const lx = (x - l.x) / l.s, ly = (y - l.y) / l.s;
+      // Each folder's place inside its list, from layout boxes (a list's own border counts too).
+      const c = cols[i].getBoundingClientRect();
       for (const b of cols[i].querySelectorAll('.folder')) {
-        const t = b.offsetTop, left = b.offsetLeft;
-        if (ly >= t && ly <= t + b.offsetHeight && lx >= left && lx <= left + b.offsetWidth) return b;
+        const r = b.getBoundingClientRect(), t = r.top - c.top, left = r.left - c.left;
+        if (ly >= t && ly < t + r.height && lx >= left && lx < left + r.width) return b;
       }
       return cols[i];
     }
     return null;
+  }
+
+  // Is a point within a pixel of the edge of a folder's drawn box?
+  function nearEdge(b, x, y) {
+    if (!b) return false;
+    const i = +b.closest('.col').dataset.level, l = layout[i];
+    if (!l) return false;
+    const c = cols[i].getBoundingClientRect(), r = b.getBoundingClientRect();
+    const x0 = l.x + (r.left - c.left) * l.s, y0 = l.y + (r.top - c.top) * l.s, x1 = x0 + r.width * l.s, y1 = y0 + r.height * l.s;
+    const inside = x > x0 - 1 && x < x1 + 1 && y > y0 - 1 && y < y1 + 1;
+    return inside && Math.min(Math.abs(x - x0), Math.abs(x - x1), Math.abs(y - y0), Math.abs(y - y1)) < 1;
   }
 
   // #region paint
@@ -357,7 +370,7 @@
     e.dataTransfer.setDragImage(blank, 0, 0);
     const p = point(e);
     drag = { x: p.x, y: p.y, dx: p.x - home.x, dy: p.y - home.y, vx: 0 };
-    hits = { agree: 0, differ: 0, dragovers: 0, drops: 0 };
+    hits = { agree: 0, edge: 0, differ: 0, dragovers: 0, drops: 0 }; misses = [];
     begin(); stage.request();
   });
   function setOver(b) {
@@ -371,7 +384,10 @@
     drag.vx = p.x - drag.x; drag.x = p.x; drag.y = p.y;
     const b = e.target.closest?.('.folder') ?? null;
     hits.dragovers++;
-    if (drawnAt(p.x, p.y)?.closest?.('.folder') === b || (!b && !drawnAt(p.x, p.y)?.closest?.('.folder'))) hits.agree++; else hits.differ++;
+    const drawn = drawnAt(p.x, p.y)?.closest?.('.folder') ?? null;
+    if (drawn === b) hits.agree++;
+    else if (nearEdge(drawn ?? b, p.x, p.y)) hits.edge++;     // within a pixel of a folder's edge: rounding, not a different folder
+    else { hits.differ++; if (misses.length < 5) misses.push({ x: Math.round(p.x), y: Math.round(p.y), reached: b?.dataset.path ?? (e.target.id || e.target.localName), drawn: drawn?.dataset.path ?? null, sliding: opened.some((o, i) => !cols[i].inert && o < 1) }); }
     setOver(b);
     if (b) {
       e.preventDefault(); e.dataTransfer.dropEffect = 'move';
@@ -424,7 +440,7 @@
 
   fill(0); mark();
   if (stage.plain) status.textContent = 'Without the API the folders are plain lists. Dragging the invoice onto a folder and the taps both still work.';
-  window.__folders = { get layout() { return layout; }, get path() { return path; }, get hits() { return hits; }, get drag() { return drag; }, drawnAt, open };
+  window.__folders = { get layout() { return layout; }, get path() { return path; }, get hits() { return hits; }, get misses() { return misses; }, get drag() { return drag; }, drawnAt, open };
 
   // ---------------------------------------------------------------- live checks, on their own fixtures
   const need = (ok, text) => { if (!ok) throw new Error(text); return text; };
