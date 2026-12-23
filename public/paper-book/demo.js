@@ -137,7 +137,8 @@ function pieces(k, shadows) {
   }
   return out;
 }
-const moving = () => phi.some((p, i) => i < 3 && Math.abs(p - (i < open ? 180 : 0)) > 0.5) || !!drag;
+// A press on a corner that hasn't moved yet keeps the hit boxes, so a tap that turns into a click still lands.
+const moving = () => phi.some((p, i) => i < 3 && Math.abs(p - (i < open ? 180 : 0)) > 0.5) || (drag?.moved ?? 0) > 6;
 function order() {
   const items = [], shadows = [], turning = [0, 1, 2].find((i) => phi[i] > 0.5 && phi[i] < 179.5);
   const far = [0, 1, 2].filter((i) => phi[i] >= 179.5), near = [0, 1, 2, 3].filter((i) => phi[i] <= 0.5);
