@@ -53,6 +53,7 @@ void main() {
   float around = 0.25 * (texelFetch(uIce, c + ivec2(1, 0), 0).b + texelFetch(uIce, c - ivec2(1, 0), 0).b + texelFetch(uIce, c + ivec2(0, 1), 0).b + texelFetch(uIce, c - ivec2(0, 1), 0).b);
   warm = mix(warm, around, 0.5) * exp(-uDt * 0.30); warm += uBreath * uDt * 4.0 * smoothstep(170.0, 40.0, length((p - uMouth) * vec2(1.0, 1.4)) + 50.0 * noise(p * 0.02));
   if (uFinger.z > 0.5) { vec2 a = uWas, b = uFinger.xy, ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0); warm = max(warm, 1.3 * smoothstep(17.0, 9.0, length(p - a - ab * t))); }
+  warm = min(warm, 2.5);
   vec2 cf = cold(p); float k = 0.30 + 0.70 * cf.x + 0.60 * cf.y - warm;
   float next = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) next = max(next, texelFetch(uIce, c + ivec2(x, y), 0).r);
   if (min(min(p.x, uSize.x - p.x), min(p.y, uSize.y - p.y)) < FRAME) ice = 0.0;
@@ -113,7 +114,7 @@ const scene = pageScene(canvas, page, {
   },
   frame({ sim, kit: k, page: tex, dt, W, H }) {
     const uSize = [W, H]; calm += dt; clock += dt; owed = Math.min(0.05, owed + dt);
-    const heard = mic ? mic.level() : 0; if (heard > 0) { breath = Math.max(breath, heard); calm = 0; }
+    const heard = mic ? mic.level(dt) : 0; if (heard > 0) { breath = Math.max(breath, heard); calm = 0; }
         let n = Math.floor(owed / STEP); owed -= n * STEP; if (extra > 0) { n += Math.min(extra, 40); extra -= Math.min(extra, 40); }
     for (let i = 0; i < n || lines.length; i++, steps++) {
       const [a, b] = lines.shift() ?? [], rub = b ? [...b, 1, 0] : [0, 0, 0, 0];
@@ -137,24 +138,58 @@ page.addEventListener('input', wake);
 // A quick swipe on the window scrolls the page. Hold your finger still for a moment first and it rubs instead: the first
 // move after the hold is cancelled, so the browser never starts a scroll. Taps on the heading still edit it.
 let down = 0;
-canvas.addEventListener('touchstart', (e) => { down = e.target.closest?.('input, label, button') ? 0 : performance.now(); }, { passive: true });
-canvas.addEventListener('touchmove', (e) => { if (down && performance.now() - down > 220 && e.cancelable) e.preventDefault(); else down = 0; }, { passive: false });
+canvas.addEventListener('touchstart', (e) => { down = e.target.closest?.('input, label, button') ? 0 : e.timeStamp; }, { passive: true });
+canvas.addEventListener('touchmove', (e) => { if (down && e.timeStamp - down > 220 && e.cancelable) e.preventDefault(); else down = 0; }, { passive: false });
 // A long heading gets smaller instead of growing into the field.
 const words = $('words');
 const fit = () => { let px = 64; words.style.fontSize = ''; while (words.offsetHeight > 270 && px > 26) { px -= 4; words.style.fontSize = `${px}px`; } };
 words.addEventListener('input', fit);
 page.addEventListener('submit', (e) => { e.preventDefault(); breath = 1.6; wake(); });
-// Breath on the microphone is loud, broadband noise. Its level is read each frame from an analyser, not from pixels.
-listen.addEventListener('change', async () => {
-  if (!listen.checked) { mic?.stop(); mic = null; return; }
+// #endregion hand
+
+// #region ear
+// How loud a breath is depends on the phone, and with gain control off some microphones are very quiet, so there's no
+// fixed level to pass. The ear learns how loud the room is (it falls to a quiet moment at once and creeps up slowly),
+// and a breath is anything well above that for a tenth of a second. It returns 0 to 1.3.
+const makeEar = () => {
+  let room = 0, age = 0, held = 0;
+  return (rms, dt) => {
+    if (rms < 1e-6) return { over: 0, breath: 0 };           // The microphone hasn't started yet.
+    age += dt; const now = Math.max(rms, 0.0004);
+    room = !room || now < room ? now : room * 10 ** (dt * (age < 0.5 ? 20 : 1.5) / 20);
+    const over = 20 * Math.log10(now / room);                // Decibels above the room.
+    held = over > 8 ? held + dt : Math.max(0, held - 2 * dt);
+    return { over, breath: age > 0.4 && held > 0.1 && over > 8 ? Math.min(1.3, 0.5 + (over - 8) / 14) : 0 };
+  };
+};
+const openMic = async () => {
+  // Made before the permission prompt, while the tap still counts, so the browser lets it run.
+  const ctx = new AudioContext(); ctx.resume();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const ctx = new AudioContext(), an = ctx.createAnalyser(), buf = new Float32Array(1024); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
-    mic = { level() { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; const rms = Math.sqrt(s / buf.length); return Math.max(0, Math.min(1.4, (rms - 0.05) * 6)); }, stop() { stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
-    $('status').textContent = 'Listening. Blow on the microphone.'; wake();
+    const an = ctx.createAnalyser(), buf = new Float32Array(2048), ear = makeEar(); an.fftSize = 2048; ctx.createMediaStreamSource(stream).connect(an);
+    let shown = -1;
+    return {
+      level(dt) {
+        if (ctx.state !== 'running') ctx.resume();
+        an.getFloatTimeDomainData(buf); let sum = 0, mean = 0; for (const v of buf) mean += v / buf.length; for (const v of buf) sum += (v - mean) ** 2;
+        const { over, breath } = ear(Math.sqrt(sum / buf.length), dt), bars = Math.max(0, Math.min(8, Math.round(over / 3)));
+        // The bar under the label only changes in eighths, so the form isn't painted again on every frame.
+        if (bars !== shown) { shown = bars; listen.parentElement.style.setProperty('--heard', `${bars * 12.5}%`); $('status').textContent = `Listening. Blow on the bottom edge of the phone, or wherever your microphone is. ${'▮'.repeat(bars)}${'▯'.repeat(8 - bars)}`; }
+        return breath;
+      },
+      stop() { stream.getTracks().forEach((t) => t.stop()); ctx.close(); listen.parentElement.style.removeProperty('--heard'); },
+    };
+  } catch (err) { ctx.close(); throw err; }
+};
+listen.addEventListener('change', async () => {
+  mic?.stop(); mic = null; if (!listen.checked) { $('status').textContent = ''; return; }
+  try {
+    const opened = await openMic(); if (!listen.checked) { opened.stop(); return; }
+    mic = opened; wake();
   } catch (err) { listen.checked = false; $('status').textContent = `No microphone (${err.name}). The button does the same thing.`; }
 });
-// #endregion hand
+// #endregion ear
 window.__frost = { get frames() { return scene.frames; }, get steps() { return steps; }, get kit() { return scene.kit; }, set calm(v) { calm = v; }, breathe: () => { breath = 1.6; wake(); }, grow: (n) => { extra += n; wake(); } };
 
 // ---------------------------------------------------------------- live checks
@@ -165,5 +200,7 @@ const tests = [
     run: async () => { const im = (a, b) => Math.imul(a, b) >>> 0, roll = (x, y, s) => { let h = (im(x + 4096, 1597334673) ^ im(y + 4096, 3812015801) ^ im(s * 8, 2798796415)) >>> 0; h ^= h >>> 15; h = im(h, 2246822519); h ^= h >>> 13; h = im(h, 3266489917); h ^= h >>> 16; return (h >>> 8) / 16777216; }; let worst = 0, mean = 0; const col = []; for (let x = 0; x < 200; x++) { let s = 0; for (let y = 0; y < 200; y++) s += roll(x, y, 7); col.push(s / 200); mean += s / 40000; } for (let x = 1; x < 200; x++) worst = Math.max(worst, Math.abs(col[x] - col[x - 1])); return need(Math.abs(mean - 0.5) < 0.01 && worst < 0.12, `Mean ${mean.toFixed(3)}. The biggest step between two neighbouring columns is ${worst.toFixed(3)}.`); } },
   { name: 'An edit to the sign raises one paint event', expect: 'pass', why: 'Change the text in a drawable element and read changedElements',
     run: async () => { const f = await drawn('<div drawable style="margin:0;width:240px;height:70px">Let it snow</div>', 240, 70); await tick(); await tick(); const got = await namedBy(f, () => { f.el.firstChild.data = 'Snow tonight'; }); return need(got?.length === 1 && got[0] === f.el, got ? `${got.length} element named, the one with the text in it.` : 'No paint event named the element.'); } },
+  { name: 'A quiet breath stands out from the room', expect: 'pass', why: 'Give the same code that listens to the microphone made-up levels: 2 s of a room, 1 s of breath five times louder, then the room again, for a quiet and a loud microphone',
+    run: async () => { const out = [0.001, 0.02].map((room) => { const ear = makeEar(), hit = [0, 0, 0]; for (let i = 0; i < 120; i++) { const part = i < 60 ? 0 : i < 90 ? 1 : 2; if (ear(room * (part === 1 ? 5 : 1) * (1 + 0.2 * Math.sin(i * 2.3)), 1 / 30).breath) hit[part]++; } return hit; }); return need(out.every(([a, b, c]) => !a && b > 20 && !c), out.map((h, i) => `${i ? 'Loud' : 'Quiet'} microphone: ${h[0]} of 60 frames before, ${h[1]} of 30 during, ${h[2]} of 30 after.`).join(' ')); } },
 ];
 runTests($('tests'), supported ? tests : []);

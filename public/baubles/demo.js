@@ -136,7 +136,7 @@ page.addEventListener('submit', (e) => {
   const li = document.createElement('li'); li.innerHTML = '<span></span><button type="button">×</button>'; li.firstChild.textContent = text; li.lastChild.setAttribute('aria-label', `Take ${text} off the tree`); list.append(li); wish.value = '';
   swing[list.children.length - 1] = { a: 0.5, v: 0 }; wake();
 });
-list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const i = [...list.children].indexOf(b.parentElement); b.parentElement.remove(); swing.splice(i, 1); swing.push({ a: 0, v: 0 }); wake(); });
+list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('status').textContent = ''; const i = [...list.children].indexOf(b.parentElement); b.parentElement.remove(); swing.splice(i, 1); swing.push({ a: 0, v: 0 }); wake(); });
 page.addEventListener('input', wake);
 // #endregion hand
 window.__baubles = { get frames() { return scene.frames; }, balls: () => balls(canvas.clientWidth, canvas.clientHeight), swing };
