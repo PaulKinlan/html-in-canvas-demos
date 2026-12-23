@@ -1,213 +1,168 @@
-// A cockpit. One form is the dashboard, bent round you by a shader. The speed button in it is read again from the same
-// texture and added to the windscreen, where it can't be pressed.
-import { banner, runTests, testStage } from '/shared/support.js';
-import { pageScene } from '/lib/page-scene.js';
-import { fixtureCanvas, reducedMotion } from '/lib/stage-2d.js';
-import { need, frame as tick } from '/lib/check-kit.js';
+import * as THREE from 'three';
+import { HTMLSurfaces } from '/lib/html3d.js';
+import { banner, supported } from '/shared/support.js';
+import { makeWorld, setSky } from './world.js';
+import { makeCabin, screenShape, at, TALL, FOCAL, HORIZON, TILT } from './cabin.js';
+import { makeSound } from './sound.js';
+import { clamp, mix, step } from './route.js';
+
+const $ = (id) => document.getElementById(id), canvas = $('cockpit'), cluster = $('cluster'), panel = $('panel');
 banner();
-const $ = (id) => document.getElementById(id);
-const canvas = $('cockpit'), dash = $('dash'), SIZE = 400;       // the form is 400 by 400 CSS pixels
-const say = (t) => { $('status').textContent = t; };
-
-// #region curve
-// The dashboard is on the inside of a cylinder and your eye is on its axis. ANGLE is how far round it goes each way.
-const ANGLE = 0.44;
-/** Sizes in CSS pixels: the middle, the height of your eyes, how far off the screen is, and the top of the dashboard. */
-function room(W, H) { const half = Math.min(W / 2 - 4, 205), F = half / Math.tan(ANGLE), k = 2 * ANGLE * F / SIZE, top = H - SIZE * k - 34; return { x: W / 2, eye: Math.max(120, top - 118), F, k, top }; }
-/** From a place in the canvas to a place in the form, 0 to 1 each way. */
-function onDash(px, py, r) { const a = Math.atan((px - r.x) / r.F); return [0.5 + 0.5 * a / ANGLE, ((py - r.eye) * Math.cos(a) - (r.top - r.eye)) / (SIZE * r.k)]; }
-const CURVE = `
-vec2 onDash(vec2 p) { float a = atan((p.x - uRoom.x) / uRoom.z); return vec2(0.5 + 0.5 * a / ${ANGLE}, ((p.y - uRoom.y) * cos(a) - (uTop - uRoom.y)) / (${SIZE}.0 * uRoom.w)); }`;
-// #endregion curve
-
-// #region road
-const ROAD = `
-float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-// How high the hills are in a direction.
-float ridge(float a, float seed) { return noise(vec2(a * 3.0, seed)) * 0.6 + noise(vec2(a * 8.0, seed + 5.0)) * 0.3 + noise(vec2(a * 21.0, seed + 9.0)) * 0.1; }
-vec3 skyAt(vec2 d, float night, float dusk) {
-  float h = clamp(-d.y * 1.5, 0.0, 1.0);
-  vec3 day = mix(vec3(0.72, 0.85, 0.94), vec3(0.20, 0.46, 0.78), h), set = mix(mix(vec3(1.0, 0.50, 0.20), vec3(0.74, 0.30, 0.42), smoothstep(0.0, 0.30, h)), vec3(0.13, 0.14, 0.36), smoothstep(0.18, 0.85, h)), dark = mix(vec3(0.055, 0.065, 0.13), vec3(0.008, 0.012, 0.035), h);
-  return mix(mix(day, set, dusk), dark, night);
-}
-// What's outside, for a direction from your eye. d.x is across, d.y is down, for something one metre in front of you.
-vec3 outside(vec2 d, float px) {
-  float night = uNight, dusk = uDusk; vec3 sky = skyAt(d, night, dusk), haze = skyAt(vec2(d.x, 0.0), night, dusk); vec3 col = sky; float turn = d.x + uHeading;
-  if (d.y < 0.06) {
-    vec2 q = vec2(turn, d.y) * 150.0, id = floor(q); vec2 o = vec2(hash(id), hash(id + 31.0)) * 0.7 + 0.15; col += night * step(0.955, hash(id + 7.0)) * smoothstep(0.22, 0.0, length(fract(q) - o)) * (0.5 + 0.5 * hash(id + 3.0)) * smoothstep(-0.02, -0.25, d.y);
-    vec2 s = vec2(d.x - 0.10 + sin(uHeading) * 0.6, d.y + mix(0.16, 0.0, dusk) - 0.02); col += (1.0 - night) * vec3(1.0, 0.72, 0.38) * (exp(-dot(s, s) * 22.0) * 0.55 + smoothstep(0.062, 0.055, length(s)));
-    vec2 m = vec2(d.x + 0.22 + sin(uHeading) * 0.5, d.y + 0.34); col += smoothstep(0.35, 1.0, night) * vec3(0.9, 0.92, 1.0) * (smoothstep(0.045, 0.041, length(m)) * (0.8 + 0.2 * noise(m * 60.0)) + 0.14 * exp(-dot(m, m) * 40.0));
-    float cl = noise(vec2(turn * 2.2, d.y * 11.0) + uTime * 0.01) * 0.65 + noise(vec2(turn * 6.0, d.y * 26.0)) * 0.35; col = mix(col, mix(vec3(0.95), mix(vec3(1.0, 0.55, 0.42), vec3(0.03, 0.035, 0.06), night), max(dusk, night)), smoothstep(0.52, 0.85, cl) * 0.6 * smoothstep(0.0, -0.10, d.y));
-    for (int i = 0; i < 3; i++) { float f = float(i), top = -(0.15 - f * 0.045) * (0.25 + ridge(turn * (1.0 + f * 0.4), 3.0 + f * 7.0)); vec3 hill = mix(mix(vec3(0.42, 0.55, 0.60), vec3(0.16, 0.30, 0.16), f * 0.5), mix(mix(vec3(0.46, 0.25, 0.38), vec3(0.13, 0.09, 0.15), f * 0.5), mix(vec3(0.03, 0.035, 0.07), vec3(0.010, 0.014, 0.022), f * 0.5), night), max(dusk, night)); col = mix(col, hill, smoothstep(-px, px, d.y - top)); }
-  }
-  float lamps = 0.35 + 0.65 * night, amb = mix(mix(1.0, 0.42, dusk), 0.045, night);
-  float ground = 1.15 / max(d.y, 1e-4);
-  if (d.y > 0.0022) {
-    float z = ground, x = d.x * z + uX - uK * z * z * 0.5, w = z * px, along = z * z * px / 1.15, s = z + uGone; float ax = abs(x);
-    vec3 grass = mix(vec3(0.17, 0.29, 0.10), vec3(0.27, 0.37, 0.14), noise(vec2(x * 1.4, s * 0.7))) * (0.75 + 0.5 * noise(vec2(x * 9.0, s * 3.0)) * exp(-z * 0.05) + 0.25 * exp(-z * 0.02));
-    vec3 tar = vec3(0.155, 0.16, 0.175) * (0.88 + 0.24 * mix(0.5, hash(floor(vec2(x * 30.0, s * 9.0))), exp(-z * 0.12))) * (1.0 - 0.16 * exp(-pow(abs((abs(ax - 1.8) - 0.75) / 0.32), 2.0)));
-    vec3 g = mix(tar, vec3(0.34, 0.31, 0.26) * (0.8 + 0.4 * noise(vec2(x * 12.0, s * 6.0))), smoothstep(3.75 - w, 3.75 + w, ax)); g = mix(g, grass, smoothstep(4.5 - w, 4.7 + w, ax + 0.35 * noise(vec2(s * 0.8, 2.0))));
-    // Paint: a dashed line down the middle and a solid one at each side. Wet tarmac shows the sky.
-    float dash1 = smoothstep(-along, along, 2.2 - abs(mod(s, 9.0) - 4.5)), mid = smoothstep(0.075 + w, 0.075 - w * 0.5, ax) * dash1 * min(1.0, 0.15 / (w + 0.05)), side = smoothstep(0.07 + w, 0.07 - w * 0.5, abs(ax - 3.45)) * min(1.0, 0.15 / (w + 0.05)); g = mix(g, vec3(0.88), max(mid, side) * 0.9);
-    float wet = uRain * smoothstep(3.9, 3.6, ax) * (0.35 + 0.65 * smoothstep(0.35, 0.75, noise(vec2(x * 0.7, s * 0.25)))); 
-    // The headlights: two pools that reach further on full beam.
-    float reach = mix(22.0, 75.0, uBeam), cone = exp(-pow(abs((x - uX - (uBeam < 0.5 ? -0.5 : 0.0)) / (1.6 + z * 0.17)), 2.0)), beam = cone * exp(-z / reach) * smoothstep(1.5, 6.0, z) * (1.0 + uBeam * 0.4);
-    g = g * (amb * mix(vec3(1.0), vec3(1.0, 0.72, 0.62), dusk) + lamps * beam * vec3(1.5, 1.42, 1.2)); g += max(mid, side) * beam * lamps * 0.5; g = mix(g, haze * 0.8 + beam * lamps * 0.10, wet * 0.55);
-    // Cat's eyes, one in each gap of the middle line.
-    float cz = mod(s, 9.0); cz = min(cz, 9.0 - cz); g += vec3(0.8, 1.0, 0.85) * lamps * cone * smoothstep(0.10 + w * 1.5, 0.0, ax) * smoothstep(0.2 + along * 1.2, 0.0, cz) * exp(-z / (reach * 2.2)) * 1.6;
-    col = mix(g, haze, 1.0 - exp(-z * (0.0035 + uRain * 0.008)));
-  }
-  // Trees and posts, from far to near.
-  for (int i = 11; i >= 0; i--) {
-    float n = floor(uGone / 13.0) + 1.0 + float(i), z = n * 13.0 - uGone, side = hash(vec2(n, 3.0)) < 0.5 ? -1.0 : 1.0, X = side * (7.5 + 11.0 * hash(vec2(n, 5.0))), tall = 6.0 + 6.0 * hash(vec2(n, 8.0)); float bend = uK * z * z * 0.5;
-    vec2 q = vec2(d.x * z - (X - uX + bend), 1.15 - d.y * z); float w = z * px; float fade = exp(-z * (0.0035 + uRain * 0.008)) * smoothstep(156.0, 130.0, z);
-    if (abs(q.x) < tall * 0.45 && q.y > 0.0 && q.y < tall * 1.05) {
-      float y = q.y / tall, wob = 0.10 * noise(vec2(q.x * 3.0, q.y * 3.0) + n) * tall, edge = hash(vec2(n, 9.0)) < 0.55 ? (1.0 - y) * tall * 0.24 * (0.7 + 0.45 * fract(y * 5.0)) + wob * 0.4 - (y < 0.12 ? 1e2 : 0.0) : tall * 0.30 * sqrt(max(0.0, 1.0 - pow(abs((y - 0.62) / 0.40), 2.0))) + wob - 0.05 * tall; edge = max(edge, y < 0.5 ? 0.16 : -1.0);
-      float lit = exp(-pow(abs((X - uX) / (3.0 + z * 0.22)), 2.0)) * exp(-z / mix(26.0, 90.0, uBeam)) * lamps; vec3 leaf = mix(vec3(0.07, 0.15, 0.07), vec3(0.16, 0.27, 0.10), noise(q * 2.2 + n)) * (amb * (0.8 + 0.5 * y) + lit * 2.2);
-      col = mix(col, mix(haze, leaf, fade), smoothstep(-w, w, edge - abs(q.x)) * smoothstep(156.0, 130.0, z));
-    }
-    // A white post with a reflector, on each side.
-    float pz = (floor(uGone / 13.0) + 1.0 + float(i)) * 13.0 - uGone + 3.0; vec2 pq = vec2(abs(d.x * pz + uX - uK * pz * pz * 0.5) - 4.6, 1.15 - d.y * pz); float pw = pz * px, left = d.x * pz + uX - uK * pz * pz * 0.5;
-    if (abs(pq.x) < 0.3 + pw && pq.y > -pw && pq.y < 1.2) { float post = smoothstep(0.06 + pw, 0.06 - pw * 0.4, abs(pq.x)) * smoothstep(1.0 + pw, 1.0 - pw, pq.y) * min(1.0, 0.12 / pw), lit = exp(-pz / mix(30.0, 110.0, uBeam)) * lamps; col = mix(col, vec3(0.85) * (amb + lit), post); col += (left < 0.0 ? vec3(1.0, 0.16, 0.08) : vec3(1.0)) * smoothstep(0.09 + pw, 0.0, length(pq - vec2(0.0, 0.80))) * lit * 2.4; }
-  }
-  // Someone coming the other way.
-  float oz = uOther; if (oz > 3.0 && oz < 260.0) { float ox = 1.8 - uX + uK * oz * oz * 0.5; vec2 q = vec2(d.x * oz - ox, 1.15 - d.y * oz); float w = oz * px;
-    vec2 b = abs(q - vec2(0, 0.68)) - vec2(0.88, 0.40), r = abs(q - vec2(0, 1.18)) - vec2(0.64 - (q.y - 1.18) * 0.35, 0.28); float car = min(max(b.x, b.y), max(r.x, r.y)); col = mix(col, (max(r.x, r.y) < -0.06 ? vec3(0.05, 0.07, 0.09) : vec3(0.45, 0.07, 0.06)) * (amb + 0.05), smoothstep(w, -w, car));
-    for (int i = 0; i < 2; i++) { vec2 l = q - vec2(i == 0 ? -0.62 : 0.62, 0.66); float n = length(l); col += vec3(1.0, 0.95, 0.82) * (smoothstep(0.13 + w, 0.05, n) * 1.3 + lamps * (0.030 / (n * n + 0.03)) * smoothstep(2.4, 0.4, n) + lamps * 0.30 * exp(-abs(l.y) * 9.0) * exp(-abs(l.x) * 1.1)); } }
-  return col;
-}`;
-// #endregion road
-
-// #region copies
-const LOOK = `
-uniform sampler2D uPage; uniform vec2 uCanvas; uniform vec4 uRoom; uniform vec2 uWipe; uniform vec4 uSpeed;
-uniform float uTop, uDpr, uTime, uX, uK, uGone, uHeading, uNight, uDusk, uBeam, uRain, uHud, uOther, uShake;
-${ROAD}
-${CURVE}
-// Rain on the glass. Each cell of a grid can hold one drop, and it's there if the wiper hasn't been past since it fell.
-vec3 drops(vec2 p) {
-  vec3 bend = vec3(0); for (int i = 0; i < 2; i++) { float size = i == 0 ? 15.0 : 8.0; vec2 q = p / size + float(i) * 7.3; q.y -= i == 0 ? uTime * 0.05 : 0.0; vec2 id = floor(q), f = fract(q) - 0.5; float a = hash(id + 11.0);
-    vec2 o = (vec2(hash(id), hash(id + 5.0)) - 0.5) * 0.45; float r = (0.12 + 0.24 * hash(id + 2.0)); vec2 e = (f - o) / r; float l = length(e * vec2(1.0, 0.86));
-    vec2 base = p - vec2(uRoom.x + uRoom.z * 0.10, uTop + 26.0); float ang = clamp((atan(base.y, base.x) + 2.95) / 2.55, 0.0, 1.0), far = length(base), T = 1.5, t1 = acos(1.0 - 2.0 * ang) / 6.2831853 * T, since = 60.0;
-    if (uWipe.x > 0.5 && far < uRoom.z * 0.62) since = min(mod(uWipe.y - t1, T), mod(uWipe.y - (T - t1), T));
-    float there = step(a, uRain * (1.0 - exp(-since * (0.5 + uRain * 1.4)))); if (l < 1.0) bend = vec3(e * sqrt(1.0 - l * l) * -13.0, smoothstep(1.0, 0.75, l)) * there + bend * (1.0 - there); }
-  return bend;
-}
-vec3 light(vec2 uv) { return texture(uPage, uv).rgb; }
-void main() {
-  vec2 p = vUv * uCanvas; float px = 1.0 / uDpr; vec2 at = onDash(p); float edge = at.y * ${SIZE}.0 * uRoom.w;     // pixels below the top of the dashboard
-  vec3 col;
-  if (edge < 2.0) {
-    vec3 rain = uRain > 0.0 ? drops(p) : vec3(0); vec2 q = p + rain.xy * 5.0; q.y += uShake;
-    col = outside((q - uRoom.xy) / uRoom.z, px / uRoom.z); col = mix(col, col * 1.12 + 0.02, rain.z);
-    if (uRain > 0.0) { vec2 s = vec2(p.x + (p.x - uRoom.x) * 0.4 * fract(uTime), p.y); float st = noise(vec2(p.x * 0.55 + (p.y - uRoom.y) * (p.x - uRoom.x) * 0.0012, p.y * 0.035 - uTime * 26.0)); col += uRain * 0.16 * smoothstep(0.72, 1.0, st) * (0.25 + 0.75 * (1.0 - uNight)); }
-    // The whole dashboard, upside down in the glass and very faint.
-    vec2 up = vec2(at.x, -at.y * 1.25 - 0.01); if (up.y < 1.0 && up.x > 0.0 && up.x < 1.0) col += light(up) * 0.045 * uNight * (1.0 - up.y);
-    // The display: the speed button again, out over the road. It's narrower at the top, as if it were lying back.
-    vec2 h = p - vec2(uRoom.x, mix(uRoom.y, uTop, 0.46)); float wide = uSpeed.z * uRoom.w * ${SIZE}.0 * 0.86, tall = uSpeed.w * uRoom.w * ${SIZE}.0 * 0.80; h.x /= 1.0 + h.y / tall * 0.16;
-    for (int i = 0; i < 2; i++) { vec2 u = (h + vec2(0.0, i == 0 ? 0.0 : 2.6)) / vec2(wide, tall) + 0.5; if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) { vec3 c = light(uSpeed.xy + u * uSpeed.zw); float l = max(c.r, max(c.g, c.b)), red = smoothstep(0.25, 0.5, c.r - c.b); col = col * (1.0 - l * 0.35 * uHud) + l * mix(vec3(0.25, 1.0, 0.72), vec3(1.0, 0.25, 0.15), red) * uHud * (i == 0 ? 1.15 : 0.20); } }
-    // Wipers, the edge of the glass and the pillars.
-    float a = uWipe.x > 0.5 ? 2.55 * (0.5 - 0.5 * cos(uWipe.y / 1.5 * 6.2831853)) - 2.95 : -3.02;
-    for (int i = 0; i < 2; i++) { vec2 b = p - vec2(uRoom.x + uRoom.z * (i == 0 ? 0.10 : -0.42), uTop + 26.0), n = vec2(cos(a), sin(a)); float t = clamp(dot(b, n), 0.0, uRoom.z * (i == 0 ? 0.62 : 0.40)), l = length(b - n * t); col = mix(col, vec3(0.012), smoothstep(2.4 + px, 2.4 - px, l)); }
-    vec2 g = abs(p - vec2(uCanvas.x * 0.5, uTop * 0.5 + 60.0)) - vec2(uCanvas.x * 0.5 - 6.0 - max(0.0, uTop - p.y) * 0.07, uTop * 0.5 + 44.0) + 40.0; float frame = length(max(g, 0.0)) + min(max(g.x, g.y), 0.0) - 40.0; vec3 trim = vec3(0.10, 0.10, 0.11) * (0.35 + 0.65 * (1.0 - uNight)) * (0.85 + 0.3 * noise(p * 1.3)); trim *= 0.6 + 0.4 * smoothstep(0.0, 10.0, frame); col = mix(col, trim, smoothstep(-px, px, frame));
-    col *= 1.0 - 0.5 * smoothstep(-14.0, 2.0, edge);
-  } else {
-    // The dashboard: soft plastic, a stitched seam, and the form on top of it. The form lights itself.
-    float day = mix(1.0, 0.16, uNight) * mix(1.0, 0.62, uDusk), y = edge / uRoom.w; float grain = noise(p * 2.3) * 0.6 + noise(p * 5.0) * 0.4;
-    vec3 skin = mix(vec3(0.20, 0.195, 0.21), vec3(0.105, 0.105, 0.12), smoothstep(0.0, 60.0, y)) * (0.75 + 0.5 * grain) * day * (1.0 + 0.35 * exp(-y / 7.0)); skin *= 1.0 - 0.55 * exp(-pow(abs((y - 9.0) / 1.6), 2.0)); float st = abs(fract(at.x * 62.0) - 0.5); skin += vec3(0.75, 0.42, 0.20) * (0.25 + 0.75 * day) * smoothstep(0.36, 0.30, st) * smoothstep(1.3, 0.5, abs(y - 5.4)) * 0.8;
-    float s = at.x * 2.0 - 1.0; skin *= 1.0 - 0.35 * s * s; col = skin;
-    if (at.x > 0.0 && at.x < 1.0 && at.y < 1.0) { vec4 t = texture(uPage, at); col = col * (1.0 - t.a) + t.rgb * (0.96 + 0.04 * day); float glass = smoothstep(0.345, 0.35, at.y) * smoothstep(0.98, 0.97, at.y) * smoothstep(0.025, 0.03, at.x) * smoothstep(0.975, 0.97, at.x); col += glass * day * 0.05 * smoothstep(0.02, 0.0, abs(fract((at.x + at.y * 0.35) * 1.3) - 0.5) - 0.11); }
-  }
-  outColor = vec4(col + (hash(gl_FragCoord.xy) - 0.5) / 200.0, 1);
-}`;
-// #endregion copies
+const say = (text) => { $('status').textContent = text; };
+const WINDOW = 336, MPH = 2.23694, LANE = -1.95, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // #region drive
-const car = { v: 20, x: -1.6, gone: 0, heading: 0, other: 180, wipe: 0, power: 0, top: 0, off: 0, shake: 0, metric: false };      // metres and seconds
-const bendAt = (s) => 0.0034 * Math.sin(s * 0.0061) * Math.sin(s * 0.0017 + 0.6) + 0.0012 * Math.sin(s * 0.019);         // how tightly the road turns
-const limitAt = (s) => Math.floor(s / 900) % 3 === 1 ? 30 : 60;
-let shown = '';
-function drive(dt) {
-  const goal = $('want').value * 0.447, was = car.v; car.v += Math.max(-9 * dt, Math.min(4.5 * dt, goal - car.v));
-  const to = $('steer').value / 100 * 5.2; car.x += Math.max(-3.4 * dt, Math.min(3.4 * dt, (to - car.x) * Math.min(1, dt * 3))) * Math.min(1, car.v / 6);
-  const rough = Math.abs(car.x) > 3.2; if (rough && car.v > 0.5) { car.off += dt; car.v = Math.max(Math.min(car.v, 9), car.v - 12 * dt); car.shake = reducedMotion() ? 0 : Math.sin(car.gone * 9) * 1.8; } else car.shake *= 0.8;
-  car.gone += car.v * dt; car.heading += bendAt(car.gone) * car.v * dt; car.top = Math.max(car.top, car.v);
-  car.other -= (car.v + 20) * dt; if (car.other < 0) car.other = 320 + Math.random() * 500;
-  if ($('wipers').checked || car.wipe % 1.5 > 0.03) { car.wipe += dt; if (!$('wipers').checked && car.wipe % 1.5 < dt) car.wipe = 0; }
-  // The power it takes to push the air away, roll, and speed up a car of 1,700 kg, in kilowatts.
-  const kw = Math.max(0, dt ? (0.4 * car.v ** 3 + 200 * car.v + 1700 * car.v * (car.v - was) / dt) / 1000 : 0); car.power += (kw - car.power) * Math.min(1, dt * 5); const dial = Math.round(Math.min(240, 240 * Math.sqrt(car.power / 180)));
-  // Put the numbers back into the HTML, only when what they say has changed.
-  const f = car.metric ? 3.6 : 2.237, n = Math.round(car.v * f), limit = limitAt(car.gone), ahead = [60, 120, 180].find((m) => Math.abs(bendAt(car.gone + m)) > 0.0022), way = ahead ? `Bend ${bendAt(car.gone + ahead) > 0 ? 'right' : 'left'} ${ahead} m` : `Limit ${car.metric ? Math.round(limit * 1.609 / 10) * 10 : limit}`;
-  const over = car.v * 2.237 > limit + 2, text = [n, way, over, Math.round(car.gone / 50), Math.floor(car.off), dial].join(); if (text === shown) return; shown = text;
-  $('now').textContent = n; $('ahead').textContent = way; $('speed').classList.toggle('over', over);
-  $('needle').setAttribute('transform', `rotate(${dial - 120} 56 56)`);
-  $('far').textContent = `${(car.gone / (car.metric ? 1000 : 1609)).toFixed(1)} ${car.metric ? 'km' : 'miles'}`; $('top').textContent = `${Math.round(car.top * f)} ${$('unit').textContent}`; $('off').textContent = Math.floor(car.off);
-  $('charge').value = Math.max(5, 82 - car.gone / 900); $('grip').value = rough ? 35 : 96 - $('rain').value * 0.4;
+/** Where the car is: metres along the road, metres right of its middle, and which way it points compared with the road. */
+const car = { s: 1610, x: LANE, v: 19, face: 0, wheel: 0, pull: 0, dive: 0, roll: 0, off: 0, far: 0, top: 0, charge: 82, held: 0, shake: 0, near: 0, zone: {}, limit: 60 };
+const hold = { pointer: null, from: 0, wheel: 0, slider: 0 };
+const on = (id) => $(id).checked, value = (id) => +$(id).value;
+function drive(dt, world) {
+  const { route, others } = world, z = route.sample(car.s, car.x, car.zone), want = value('want') / MPH;
+  // The steering wheel sets how tight a circle the car makes. Lane keeping turns it for you while you aren't holding it.
+  const mine = hold.pointer !== null || performance.now() < hold.slider;
+  if (!mine) { const ahead = route.sample(car.s + Math.max(4, car.v * 0.35)).bend, aim = on('lane') ? ahead + (LANE - car.x) * 0.0016 - car.face * 0.075 : 0; car.wheel += (clamp(aim / 0.022, -1, 1) - car.wheel) * (1 - Math.exp(-dt * (on('lane') ? 5 : 1.2 + car.v * 0.06))); }
+  car.face = clamp(car.face + (car.wheel * 0.022 - z.bend) * car.v * dt, -0.5, 0.5); car.x += Math.sin(car.face) * car.v * dt;
+  if (Math.abs(car.x) > 4.0) { car.x = clamp(car.x, -4.0, 4.0); if (Math.sign(car.face) === Math.sign(car.x)) { car.face *= Math.exp(-dt * 9); car.v *= Math.exp(-dt * 0.5); } }
+  const off = Math.abs(car.x) > 2.95 && car.v > 1; if (off) car.off += dt; car.offRoad = off;
+  // Cruise control keeps your speed, and slows for a car in front of you.
+  let goal = off ? Math.min(want, 13) : want; car.near = 0; for (const c of others) { const gap = c.gap ?? 999; car.near = Math.max(car.near, clamp(1 - Math.abs(gap) / 26) * (c.way < 0 ? 1 : 0.5)); if (c.way > 0 && gap > 0 && Math.abs(c.side - car.x) < 1.7) goal = Math.min(goal, gap < 7 ? c.now * 0.7 : c.now + Math.max(0, gap - 14) * 0.28); if (c.way < 0 && gap > -3 && gap < 22 && Math.abs(c.side - car.x) < 1.7 && car.v > 4) { if (!car.warned) { car.warned = 1; sound?.horn(); } car.x += (c.side - 3.6 - car.x) * dt * 5; } }
+  if (car.warned && (car.warned += dt) > 4) car.warned = 0;
+  const a = clamp((goal - car.v) * 1.3, -7.5, 3.6); car.v = Math.max(0, car.v + a * dt); car.s = (car.s + car.v * dt) % route.length; car.far += car.v * dt; car.top = Math.max(car.top, car.v);
+  const power = a + 0.0011 * car.v * car.v + 9.8 * z.slope; car.pull += (clamp(power / 4.5, -1, 1) - car.pull) * Math.min(1, dt * 6); car.charge = clamp(car.charge - car.pull * car.v * dt * 0.0006, 5, 100);
+  // The body leans out of bends, and dips when you brake.
+  const lean = calm ? 0 : 1; car.dive += ((-a * 0.0042) * lean - car.dive) * Math.min(1, dt * 5); car.roll += (car.wheel * 0.022 * car.v * car.v * 0.0030 * lean - car.roll) * Math.min(1, dt * 4); car.shake = off && lean ? (Math.sin(performance.now() * 0.071) + Math.sin(performance.now() * 0.113)) * 0.0022 * clamp(car.v / 10) : 0;
+  const soon = route.sample(car.s + 40); car.limit = soon.village > 0.5 ? 30 : soon.tunnel || soon.bridge ? 50 : 60;
 }
-$('ticks').innerHTML = Array.from({ length: 13 }, (_, i) => `<path d="M56 6v${i % 3 ? 5 : 10}" stroke="${i > 9 ? '#ff5a4a' : '#dfe8f2'}" stroke-width="2.4" transform="rotate(${-120 + i * 20} 56 56)"/>`).join('');
-$('speed').addEventListener('click', () => { car.metric = !car.metric; $('unit').textContent = car.metric ? 'km/h' : 'mph'; shown = ''; say(`Now in ${car.metric ? 'kilometres' : 'miles'} an hour, on the dashboard and in the glass.`); scene.wake(); });
-$('tabs').addEventListener('click', (e) => { const i = [...$('tabs').children].indexOf(e.target); if (i < 0) return; [...$('tabs').children].forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); dash.querySelectorAll('.page').forEach((p, j) => { p.hidden = i !== j; }); });
-$('time').addEventListener('input', (e) => { const m = +e.target.value; $('clock').textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; });
-$('steer').addEventListener('input', () => $('steer').style.setProperty('--turn', `${$('steer').value * 1.2}deg`)); $('steer').style.setProperty('--turn', '-54deg');
-$('rain').addEventListener('input', (e) => { if (+e.target.value > 0 && !$('wipers').checked && !e.target.dataset.told) { e.target.dataset.told = 1; say('The wipers are on the Drive screen.'); } });
-$('reset').addEventListener('click', () => { Object.assign(car, { gone: 0, top: 0, off: 0 }); shown = ''; say('A new trip.'); });
-const ramp = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const beamNow = { v: 0 };
-const scene = pageScene(canvas, dash, {
-  name: 'cockpit', status: $('status'),
-  setup({ sim }) { const look = sim.program(LOOK); return { look, free: () => sim.gl.deleteProgram(look.p) }; },
-  frame({ sim, kit, page, now, dt, W, H, w }) {
-    const step = Math.min(dt, 0.1); drive(step); beamNow.v += (($('beam').checked ? 1 : 0) - beamNow.v) * Math.min(1, step * 9);
-    const r = room(W, H), m = +$('time').value, b = $('speed');
-    sim.run(kit.look, null, { uPage: page, uCanvas: [W, H], uRoom: [r.x, r.eye, r.F, r.k], uTop: r.top, uDpr: w / W, uTime: (now / 1000) % 600, uX: car.x, uK: bendAt(car.gone + 30), uGone: car.gone % 13000, uHeading: car.heading, uNight: ramp(1180, 1290, m), uDusk: ramp(1060, 1170, m), uBeam: beamNow.v, uRain: $('rain').value / 100, uHud: $('hud').value / 100, uOther: car.other, uShake: car.shake, uWipe: [car.wipe > 0 ? 1 : 0, car.wipe % 1.5],
-      uSpeed: [b.offsetLeft / SIZE, b.offsetTop / SIZE, b.offsetWidth / SIZE, b.offsetHeight / SIZE] });
-    return true;
-  },
-  geometry: ({ W, H }) => rest(W, H),
-});
 // #endregion drive
 
-// #region press
-// At rest the form's hit box is flat and right in the middle of the dashboard.
-function rest(W = canvas.clientWidth, H = canvas.clientHeight) { const r = room(W, H); return new DOMMatrix().translate(r.x - SIZE * r.k / 2, r.top).scale(r.k); }
-/** The matrix that puts the part of the form you can see at a point under that point, with its size and slant there. */
-function aim(px, py, r) {
-  const e = 0.5, [u, v] = onDash(px, py, r), [ux, vx] = onDash(px + e, py, r), [uy, vy] = onDash(px, py + e, r);
-  const a = (ux - u) * SIZE / e, b = (vx - v) * SIZE / e, c = (uy - u) * SIZE / e, d = (vy - v) * SIZE / e, m = new DOMMatrix([a, b, c, d, 0, 0]).inverse();     // from the canvas to the form, turned round
-  const q = m.transformPoint(new DOMPoint(u * SIZE, v * SIZE)); return new DOMMatrix([m.a, m.b, m.c, m.d, px - q.x, py - q.y]);
+// #region readouts
+if (calm) { $('want').value = 0; car.v = 0; } // Nothing moves until you ask, if you've asked for less motion.
+const last = {}, put = (id, text) => { if (last[id] !== text) { last[id] = text; $(id).textContent = text; } }, set = (el, name, v) => { const k = `${el.id}.${name}`; if (last[k] !== v) { last[k] = v; el.setAttribute(name, v); } };
+let metric = false, readAt = 0;
+/** Put the numbers back into the HTML, ten times a second at most. Anything that changed is painted again. */
+function readouts(now, route) {
+  if (now - readAt < 0.1) return; readAt = now; const k = metric ? 3.6 : MPH, shown = Math.round(car.v * k), limit = metric ? Math.round(car.limit * 0.16) * 10 : car.limit;
+  put('now', String(shown)); put('unit', metric ? 'km/h' : 'mph'); put('limit', String(limit)); const over = car.v * MPH > car.limit + 2; if (last.over !== over) { last.over = over; $('speed').classList.toggle('over', over); }
+  const p = Math.round(car.pull * 40) / 40; set($('power'), 'stroke-dasharray', `${(Math.abs(p) * 25).toFixed(1)} 200`); set($('power'), 'class', p < 0 ? 'back' : ''); set($('power'), 'transform', p < 0 ? 'scale(-1 1) translate(-88 0)' : ''); put('kw', String(Math.round(p * 150)));
+  const m = value('time'); put('clock', `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`); put('left', `${Math.round(car.charge)}%`); set($('charge'), 'width', (car.charge * 0.20).toFixed(1));
+  // The road ahead, turned so that the way you're going is up.
+  const here = route.sample(car.s), h = [here.hx, here.hz], q = {}; let d = ''; for (let i = -3; i <= 22; i++) { route.sample(car.s + i * 16, 0, q); const x = q.x - here.x, z = q.z - here.z; d += `${i > -3 ? 'L' : 'M'}${(40 + (-x * h[1] + z * h[0]) * 0.24).toFixed(1)} ${(66 - (x * h[0] + z * h[1]) * 0.24).toFixed(1)}`; } set($('way'), 'd', d); set($('way2'), 'd', d);
+  put('place', here.village > 0.5 ? 'Village' : here.tunnel ? 'Tunnel' : here.bridge ? 'Bridge' : 'Coast road');
+  put('far', `${(car.far / (metric ? 1000 : 1609)).toFixed(1)} ${metric ? 'km' : 'miles'}`); put('top', `${Math.round(car.top * k)} ${metric ? 'km/h' : 'mph'}`);
+  if (performance.now() > hold.slider) { const w = String(Math.round(car.wheel * 100)); if ($('steer').value !== w && !$('steer').closest('.page').hidden) $('steer').value = w; }
 }
-const spot = (e) => { const b = canvas.getBoundingClientRect(), r = room(b.width, b.height), x = e.clientX - b.left, y = e.clientY - b.top; return { x, y, r, v: onDash(x, y, r)[1] }; };
-let wheel = null;
-function follow(e) { if (wheel) return; const q = spot(e); if (q.v > 0) scene.place(aim(q.x, q.y, q.r)); }
-canvas.addEventListener('pointermove', (e) => { if (!e.buttons) follow(e); }, true);
-canvas.addEventListener('pointerdown', follow, true);
-canvas.addEventListener('pointerleave', () => { if (!wheel) scene.place(rest()); });
-// A press on the windscreen takes hold of the steering, whatever is shown there.
-canvas.addEventListener('pointerdown', (e) => {
-  const q = spot(e); if (q.v > 0) return; wheel = { id: e.pointerId, x: e.clientX, was: +$('steer').value }; canvas.setPointerCapture(e.pointerId); say('Steering.');
-});
-canvas.addEventListener('pointermove', (e) => { if (wheel?.id !== e.pointerId) return; $('steer').value = wheel.was + (e.clientX - wheel.x) * 0.9; $('steer').dispatchEvent(new Event('input', { bubbles: true })); });
-for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => { if (wheel?.id === e.pointerId) { wheel = null; say(''); } });
-// #endregion press
-window.__cockpit = { car, room, onDash, aim, scene };
+$('speed').addEventListener('click', () => { metric = !metric; readAt = 0; sound?.click(); });
+$('steer').addEventListener('input', () => { car.wheel = value('steer') / 100; hold.slider = performance.now() + 900; });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[aria-pressed]'); if (!b) return; [...$('tabs').querySelectorAll('[aria-pressed]')].forEach((t, i) => { t.setAttribute('aria-pressed', t === b); panel.querySelectorAll('.page')[i].hidden = t !== b; }); });
+$('reset').addEventListener('click', () => { car.far = car.top = car.off = 0; car.charge = 82; });
+panel.addEventListener('change', () => sound?.click());
+let sound = null;
+$('sound').addEventListener('change', () => { try { sound ??= makeSound(); sound.set(on('sound')); } catch (error) { say('This browser won’t let the page make sound.'); window.__gfx?.report?.('cockpit-sound', String(error)); } });
+// #endregion readouts
 
-// ---------------------------------------------------------------- live checks
-const GRID = '<div drawable style="position:absolute;left:0;top:0;width:400px;height:400px;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr)">' + '<button style="all:revert;margin:0;padding:0;border:0;background:#fff"></button>'.repeat(64) + '</div>';
-async function fixture(html, w, h) {
-  const f = fixtureCanvas(testStage(), html, w, h); f.el = f.cv.firstElementChild;
-  f.draw = (draw) => new Promise((r) => { f.cv.addEventListener('paint', () => { f.ctx.reset(); draw(f.ctx); r(); }, { once: true }); f.cv.requestPaint(); });
-  f.at = (x, y) => { f.cv.toggleAttribute('data-x'); const b = f.cv.getBoundingClientRect(); return document.elementFromPoint(b.left + x, b.top + y); };
-  await tick(); await tick(); return f;
+const GLASS = `
+uniform sampler2D uWorld; uniform vec2 uSize; uniform float uDpr, uRain, uTime, uPhase, uWiping, uSpeed; const float LAPS = 1.15;
+float hash(vec2 p, float n) { uvec2 q = uvec2(ivec2(p) + 32768); uint h = q.x * 374761393u + q.y * 668265263u + uint(n) * 1274126177u; h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return float(h & 65535u) / 65535.0; }
+float swept(vec2 p) { float since = 20.0; if (uWiping < 0.5) return since; for (int i = 0; i < 2; i++) { vec2 q = p - vec2(i == 0 ? -168.0 : 26.0, 322.0); float r = length(q), a = atan(-q.y, q.x), k = clamp((a - 0.12) / 1.62, 0.0, 1.0); if (r < 40.0 || r > 246.0 || a < 0.08 || a > 1.78) continue; float t = LAPS / 6.28318 * acos(1.0 - 2.0 * k), b = LAPS - t; since = min(since, uPhase >= b ? uPhase - b : uPhase >= t ? uPhase - t : 20.0); if (uPhase < t) since = min(since, uPhase + uWiping - b); } return since; }
+vec3 drops(vec2 p) { vec3 sum = vec3(0.0); for (int l = 0; l < 3; l++) { float n = float(l), cell = 30.0 - 8.0 * n; vec2 q = p + vec2(0.0, uTime * uSpeed * (l == 2 ? 1.5 : 0.10)) + n * 17.0, id = floor(q / cell); float life = 3.0 + 4.0 * hash(id, 4.0 + n), t = uTime / life + hash(id, 1.0 + n), turns = floor(t), age = fract(t) * life; vec2 key = id + turns * vec2(37.0, 91.0); if (hash(key, 2.0) > uRain * 0.95) continue; vec2 c = (0.25 + 0.5 * vec2(hash(key, 5.0), hash(key, 6.0))) * cell; float r = cell * (0.10 + 0.22 * hash(key, 7.0)) * min(1.0, 0.5 + age); vec2 f = fract(q / cell) * cell - c; f.y *= l == 2 ? 0.6 : 0.86; float d = length(f) / r; if (d > 1.0 || age > swept(p - f)) continue; sum = vec3(f / r * (0.35 + 0.65 * d), 1.0 - smoothstep(0.86, 1.0, d)); } return sum; }`;
+
+function start() {
+  const width = () => canvas.clientWidth || 380;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = false;
+  const world = makeWorld(), cabin = makeCabin(), u = world.uniforms;
+  const eye = new THREE.PerspectiveCamera(50, 1, 0.05, 8), out = new THREE.PerspectiveCamera(2 * Math.atan(HORIZON / FOCAL) * 180 / Math.PI, 1, 0.4, 7000), behind = new THREE.PerspectiveCamera(15, 320 / 88, 0.4, 420);
+  eye.fov = 2 * Math.atan(TALL / 2 / FOCAL) * 180 / Math.PI; eye.rotation.x = -TILT; out.rotation.order = behind.rotation.order = 'YXZ';
+
+  // #region screens
+  // Two pieces of HTML and three places to see them. The library keeps the hit box of each on its screen.
+  const surfaces = new HTMLSurfaces(renderer, eye, { scene: cabin.scene }), lit = () => new THREE.MeshBasicMaterial({ toneMapped: false });
+  const bow = new THREE.Mesh(screenShape(), lit()), touch = new THREE.Mesh(new THREE.PlaneGeometry(0.2494, 0.1978), lit()); bow.receiveShadow = false; touch.position.z = 0.0032; cabin.scene.add(bow); cabin.box.add(touch);
+  surfaces.add(cluster, bow, { hit: 'mesh' }); surfaces.add(panel, touch, { hit: 'planar' });
+  // The third place: the same texture as the curved screen, but only the part with the speed button in it, and only its light.
+  // No hit box is ever put here, so it can't be pressed.
+  const part = { value: new THREE.Vector4() }, head = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { uPage: { value: bow.material.map }, uPart: part, uTint: { value: new THREE.Color() }, uPower: { value: 1 } },
+    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D uPage; uniform vec4 uPart; uniform vec3 uTint; uniform float uPower; varying vec2 vU; float see(vec2 p) { vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0)); vec3 c = texture2D(uPage, uPart.xy + p * uPart.zw).rgb; return max(c.r, max(c.g, c.b)) * inside.x * inside.y; } void main() { float k = see(vU) + 0.07 * see(vU - vec2(0.0, 0.025)); gl_FragColor = vec4(uTint * k * uPower, 1.0);\n#include <colorspace_fragment>\n}' }));
+  head.position.copy(at(0, 206, 1.6)); head.rotation.set(-TILT - 0.25, 0, 0); head.scale.set(0.46, 0.42, 1); head.renderOrder = 12; head.raycast = () => {}; cabin.scene.add(head);
+  // Where the light comes from: the same part again, back to front, in the well on top of the dashboard.
+  cabin.well.geometry = cabin.well.geometry.clone(); { const uv = cabin.well.geometry.attributes.uv, nu = 21; for (let i = 0; i < uv.count; i++) uv.setXY(i, (i % nu) / 20, Math.floor(i / nu) / 4); } cabin.well.material = head.material.clone(); Object.assign(cabin.well.material, { depthTest: true }); Object.assign(cabin.well.material.uniforms, { uPage: head.material.uniforms.uPage, uPart: part, uTint: head.material.uniforms.uTint, uPower: { value: 0.35 } }); cabin.well.renderOrder = 11;
+  // #endregion screens
+  const solid = new Set([bow, touch, cabin.rim]); cabin.scene.traverse((o) => { if (o.isMesh && !solid.has(o)) o.raycast = () => {}; });
+
+  // #region glass
+  // The world is drawn into a picture first, so that the rain on the windscreen can bend it.
+  const view = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthWrite: false, uniforms: { uWorld: { value: view.texture }, uSize: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uRain: { value: 0 }, uTime: u.uTime, uPhase: { value: 0 }, uWiping: { value: 0 }, uSpeed: { value: 0 } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }',
+    fragmentShader: `${GLASS} void main() { vec2 p = vec2(gl_FragCoord.x / uDpr, ${TALL}.0 - gl_FragCoord.y / uDpr), uv = vec2(p.x / uSize.x, 1.0 - p.y / uSize.y); vec3 d = uRain > 0.0 ? drops(vec2(p.x - uSize.x * 0.5, p.y)) : vec3(0.0); vec2 bent = clamp(uv - d.xy * d.z * vec2(70.0, 110.0) / uSize, 0.002, 0.998); vec3 c = d.z > 0.0 ? mix(texture2D(uWorld, uv).rgb, textureLod(uWorld, bent, 1.0).rgb * (0.72 + 0.35 * d.y), d.z) : texture2D(uWorld, uv).rgb; if (uRain > 0.0) { vec2 q = vec2(p.x - uSize.x * 0.5, p.y - 150.0); float far = length(q), way = atan(q.y, q.x) * 46.0; for (int l = 0; l < 3; l++) { float n = float(l), w = way * (1.0 + 0.6 * n) + n * 9.0, id = floor(w), go = log(far + 20.0) * 2.6 - uTime * (2.0 + uSpeed * 0.10) * (1.0 - 0.18 * n) + hash(vec2(id, n), 3.0) * 20.0; float on = step(hash(vec2(id, floor(go)), 8.0 + n), uRain * 0.75), thin = 1.0 - abs(fract(w) - 0.5) * 2.0, tail = fract(go); c += (texture2D(uWorld, vec2(0.5, 0.95)).rgb * 0.30 + 0.015) * on * thin * smoothstep(0.55, 0.62, tail) * smoothstep(0.95, 0.75, tail) * smoothstep(10.0, 90.0, far) * 0.7; } } vec3 glow = textureLod(uWorld, uv, 3.0).rgb + textureLod(uWorld, uv, 4.5).rgb; c = c * 0.93 + glow * 0.045; float edge = length((uv - vec2(0.5, 0.6)) * vec2(0.9, 0.8)); c *= 1.0 - 0.5 * edge * edge; gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); glass.frustumCulled = false; glass.renderOrder = 10; glass.raycast = () => {}; cabin.scene.add(glass);
+  const blades = [-168, 26].map((x) => { const g = new THREE.Group(), arm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.007, 0.004).translate(0.23, 0, 0), cabin.M.soft), rubber = new THREE.Mesh(new THREE.BoxGeometry(0.51, 0.011, 0.012).translate(0.37, 0.004, 0), cabin.M.gloss); g.add(arm, rubber); g.position.copy(at(x, 322, 1.0)); g.rotation.order = 'YXZ'; g.rotation.x = -TILT; for (const m of [arm, rubber]) m.raycast = () => {}; cabin.scene.add(g); return g; });
+  // #endregion glass
+
+  // #region light
+  const pm = new THREE.PMREMGenerator(renderer); let env = null, envFor = '', high = 0; const tint = new THREE.Color(), sunIn = new THREE.Vector3(), lampIn = new THREE.Vector3(), turn = new THREE.Quaternion();
+  function sky() { const m = value('time'), r = value('rain') / 100, key = `${Math.round(m / 20)} ${Math.round(r * 4)}`; high = setSky(m, r); if (key !== envFor) { envFor = key; cabin.roomMat.uniforms.uTop.value.copy(u.uTop.value); cabin.roomMat.uniforms.uHor.value.copy(u.uHor.value); const next = pm.fromScene(cabin.room, 0.02); cabin.scene.environment = next.texture; env?.dispose(); env = next; } }
+  /** Light the cabin from the world: the sun through the glass while it's up, and each lamp as it goes over your head. */
+  function light(z, now) {
+    const night = u.uNight.value, tunnel = z.tunnel ? 1 : 0; car.dark = mix(car.dark ?? tunnel, tunnel, 0.16); const t = car.dark; turn.setFromEuler(out.rotation).invert(); sunIn.copy(u.uSun.value).applyQuaternion(turn);
+    const gap = tunnel ? 16 : 32, phase = (((car.s + (tunnel ? 8 : 16)) % gap) / gap - 0.5) * 2, lamp = tunnel ? 0.9 : z.village * night, pass = Math.exp(-phase * phase * 5); lampIn.set(tunnel ? 0.05 : -0.9, 1.25, phase * 1.9 - 0.25).normalize();
+    const through = step(0.95, 0.35, sunIn.z) * step(-0.05, 0.12, sunIn.y) * (1 - t); const s = cabin.sun; if (lamp > 0.25) { s.position.copy(lampIn).multiplyScalar(2).add(s.target.position); s.color.setRGB(1, 0.66, 0.34); s.intensity = 2.6 * lamp * pass; } else { sunIn.y = Math.max(sunIn.y, 0.16); s.position.copy(sunIn).normalize().multiplyScalar(2).add(s.target.position); s.color.copy(u.uSunCol.value); s.intensity = 0.95 * through; }
+    cabin.scene.environmentIntensity = mix(1.5, 0.05, t); cabin.fill.color.copy(u.uAmb.value).lerp(tint.setRGB(0.5, 0.33, 0.17), t); cabin.fill.intensity = mix(2.6, 0.6, t);
+    const glow = Math.max(night, t); cabin.panel.intensity = 0.012 + 0.05 * glow; cabin.HALO.color.set(colour).multiplyScalar(0.35 + 0.85 * glow); cabin.panel.color.set(colour); for (const m of [bow, touch]) m.material.color.setScalar(mix(1, 0.75, glow));
+    head.visible = cabin.well.visible = on('hud'); head.material.uniforms.uTint.value.set(last.over ? '#ff3a26' : colour); head.material.uniforms.uPower.value = mix(1.5, 0.75, glow);
+    const lights = Math.max(step(0.15, 0.5, night), t); u.uLamp.value = lights; u.uFull.value += ((on('beam') ? 1 : 0) - u.uFull.value) * 0.25; void now; }
+  let colour = '#46d0ff'; $('light').addEventListener('change', (e) => { colour = e.target.value; panel.style.setProperty('--glow', colour); cluster.style.setProperty('--glow', colour); });
+  // #endregion light
+
+  let W = 0, D = 0, level = 0; const LEVELS = [[2, 1.5, 4], [2, 1.15, 4], [1.6, 1, 2], [1.35, 0.8, 0]];
+  function fit() {
+    const w = width(), d = Math.min(devicePixelRatio || 1, LEVELS[level][0]), q = Math.min(devicePixelRatio || 1, LEVELS[level][1]); if (w === W && d === D && view.q === q) return; W = w; D = d; view.q = q;
+    renderer.setPixelRatio(d); renderer.setSize(w, TALL, false); eye.aspect = w / TALL; eye.updateProjectionMatrix(); out.aspect = w / (HORIZON * 2); out.setViewOffset(w, HORIZON * 2, 0, 0, w, WINDOW); view.samples = LEVELS[level][2]; view.setSize(Math.round(w * q), Math.round(WINDOW * q)); glass.material.uniforms.uSize.value.set(w, WINDOW); glass.material.uniforms.uDpr.value = d; world.halo.material.uniforms.uTall.value = FOCAL * q;
+    const s = $('speed'); part.value.set(s.offsetLeft / cluster.offsetWidth, 1 - (s.offsetTop + s.offsetHeight) / cluster.offsetHeight, s.offsetWidth / cluster.offsetWidth, s.offsetHeight / cluster.offsetHeight); surfaces.invalidate();
+  }
+
+  let wipe = 9, lastFrame = 0, frames = 0; const REST = [0, 2.6, 1.0, 0.25];
+  function frame(ms, still) {
+    const now = ms / 1000, dt = still ?? Math.min(0.05, lastFrame ? now - lastFrame : 0.016); lastFrame = now; frames++; fit(); sky();
+    for (let i = 0; i < 2; i++) drive(dt / 2, world); const r = world.route.sample(car.s, car.x), rain = value('rain') / 100; world.update(dt, u.uTime.value + dt, car);
+    const yaw = Math.atan2(-r.hx, -r.hz) - car.face, pitch = Math.atan(r.slope) * 0.85 + car.dive; out.position.set(r.x, r.y + 1.22 + car.shake, r.z); out.rotation.set(pitch + car.shake * 0.6, yaw, car.roll); out.updateMatrixWorld(); behind.position.copy(out.position); behind.rotation.set(-pitch - 0.01, yaw + Math.PI, -car.roll); behind.updateMatrixWorld();
+    u.uLampDir.value.set(0, -0.012, -1).applyQuaternion(out.quaternion).normalize(); u.uLampAt.value.set(0, -0.55, -1.4).applyQuaternion(out.quaternion).add(out.position); light(r, now);
+    // Wipers: faster in heavier rain.
+    const pause = 1.15 + REST[rain > 0.7 ? 3 : rain > 0.35 ? 2 : 1], was = wipe, wiping = on('wipers') || wipe < 1.15; wipe += dt; if (wipe > pause) wipe = on('wipers') ? 0 : 99; if (wipe < was || (was < 0.57 && wipe >= 0.57)) sound?.wiper(); const g = glass.material.uniforms; g.uPhase.value = Math.min(wipe, pause); g.uWiping.value = wiping ? pause : 0; g.uRain.value = r.tunnel ? Math.max(0, g.uRain.value - dt * 0.2) : mix(g.uRain.value, rain, Math.min(1, dt * 2)); if (rain === 0 && g.uRain.value < 0.02) g.uRain.value = 0; g.uSpeed.value = 12 + car.v * 2;
+    const a = 0.12 + 1.62 * (wipe < 1.15 ? 0.5 - 0.5 * Math.cos(wipe / 1.15 * Math.PI * 2) : 0); blades.forEach((b) => { b.rotation.z = a; b.visible = wiping; });
+    cabin.wheel.rotation.z = -car.wheel * 2.1; readouts(now, world.route); sound?.drive({ v: car.v, pull: car.pull, wet: rain, tunnel: !!r.tunnel, off: car.offRoad, near: car.near });
+    renderer.toneMappingExposure = mix(0.95, 1.25, u.uNight.value); renderer.setRenderTarget(view); renderer.clear(); renderer.render(world.scene, out);
+    if (frames % 3 === 1) { world.halo.material.uniforms.uTall.value = 330; renderer.setRenderTarget(cabin.back); renderer.clear(); renderer.render(world.scene, behind); world.halo.material.uniforms.uTall.value = FOCAL * view.q; }
+    renderer.setRenderTarget(null); renderer.clear(); renderer.render(cabin.scene, eye);
+  }
+
+  // #region press
+  /** Pixels from the middle of the steering wheel. */
+  const fromWheel = (e) => { const b = canvas.getBoundingClientRect(), k = canvas.clientWidth / b.width; return [(e.clientX - b.left) * k - W / 2, (e.clientY - b.top) * k - 630]; };
+  const onRim = (e) => { const r = Math.hypot(...fromWheel(e)); return r > 138 && r < 215; };
+  // A finger on the wheel turns it. A finger on the windscreen steers sideways, and can still scroll the page up and down.
+  canvas.addEventListener('touchstart', (e) => { if (e.target === canvas && onRim(e.touches[0])) e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('pointerdown', (e) => { if (e.target !== canvas || hold.pointer !== null || e.button) return; const [x, y] = fromWheel(e); hold.pointer = e.pointerId; hold.round = onRim(e); hold.from = hold.round ? Math.atan2(y, x) : e.clientX; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== hold.pointer) return; const [x, y] = fromWheel(e); let d; if (hold.round) { const a = Math.atan2(y, x); d = Math.atan2(Math.sin(a - hold.from), Math.cos(a - hold.from)) / 2.1; hold.from = a; } else { d = (e.clientX - hold.from) / 260; hold.from = e.clientX; } car.wheel = clamp(car.wheel + d, -1, 1); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, (e) => { if (e.pointerId === hold.pointer) hold.pointer = null; });
+  // #endregion press
+
+  // Draw while it's on the screen, and drop to a lighter picture if this device can't keep up.
+  let visible = true, raf = 0, lost = false, count = 0, script = 0, since = 0, slowest = 0, told = 0, first = true;
+  function loop(ms) {
+    raf = 0; if (!visible || lost) return; const t = performance.now(); frame(ms); script += performance.now() - t; if (since) slowest = Math.max(slowest, t - (loop.last ?? t)); loop.last = t; count++;
+    if (!since) { since = t; count = script = slowest = 0; } else if (t - since > (first ? 2500 : 4000)) { const fps = count / (t - since) * 1000; if (!first && told < 2 && window.__gfx?.report) { told++; window.__gfx.report('cockpit-perf', `${fps.toFixed(0)} pictures a second, ${(script / count).toFixed(1)} ms of script each`, { w: canvas.width, h: canvas.height, fps, level, ms: script / count, slowest }); } if (!first && fps < 47 && level < LEVELS.length - 1) { level++; told = 0; } first = false; since = t; count = script = slowest = 0; }
+    raf = requestAnimationFrame(loop);
+  }
+  const go = () => { if (!raf && visible && !lost && !api.stopped) { lastFrame = 0; since = 0; loop.last = null; raf = requestAnimationFrame(loop); } };
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; say('The graphics chip dropped the picture. It should come back by itself.'); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; envFor = ''; surfaces.invalidate(); say(''); go(); });
+  const api = { car, drive: (dt) => { drive(dt, world); world.update(dt, 0, car); }, cabin, world, surfaces, eye, frame, bow, touch, head, stopped: false, stop() { api.stopped = true; cancelAnimationFrame(raf); raf = 0; }, go() { api.stopped = false; go(); }, get frames() { return frames; }, get level() { return level; } }; window.__cockpit = api;
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) go(); }, { rootMargin: '80px' }).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) sound?.set(false); else if (on('sound')) sound?.set(true); });
 }
-/** Places on a curved dashboard 300 pixels wide, with the button that's drawn at each. */
-function places() { const r = { x: 150, eye: -90, F: 140 / Math.tan(ANGLE), top: 10 }; r.k = 2 * ANGLE * r.F / SIZE; const out = []; for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) { const x = 17 + i * 22.6, y = 24 + j * 22, [u, v] = onDash(x, y, r); const near = Math.min(...[u, v].map((q) => Math.abs(q * 8 - Math.round(q * 8)) * 50 * r.k)); if (u > 0.01 && u < 0.99 && v > 0.01 && v < 0.99 && near > 1.5) out.push({ x, y, n: Math.floor(v * 8) * 8 + Math.floor(u * 8) }); } return { r, out }; }
-const tests = [
-  { name: 'A flat hit box is wrong near the sides of a curved dashboard', expect: 'fail', why: 'Leave the hit box flat, and ask what is under each of a grid of places, leaving out any within 1.5 px of the edge of a button',
-    run: async () => { const f = await fixture(GRID, 300, 300), { r, out } = places(); await f.draw((g) => { g.translate(150 - 200 * r.k, r.top); g.scale(r.k, r.k); g.drawElementImage(f.el, 0, 0, 400, 400); }); await tick(); const ok = out.filter((q) => f.at(q.x, q.y) === f.el.children[q.n]).length; return need(ok === out.length, `${ok} of ${out.length} places found the button that’s drawn there.`); } },
-  { name: 'A hit box moved to each press is right everywhere', expect: 'pass', why: 'The same places, moving the hit box first as the page does',
-    run: async () => { const f = await fixture(GRID, 300, 300), { r, out } = places(); await f.draw((g) => g.drawElementImage(f.el, 0, 0, 400, 400)); await tick(); let ok = 0; const bad = []; for (const q of out) { f.cv.updateElementGeometry(f.el, { canvasTransform: aim(q.x, q.y, r) }); if (f.at(q.x, q.y) === f.el.children[q.n]) ok++; else bad.push(`${Math.round(q.x)},${Math.round(q.y)}`); } return need(ok === out.length, `${ok} of ${out.length} places found the button that’s drawn there.${bad.length ? ` Missed: ${bad.join(' ')}` : ''}`); } },
-  { name: 'A copy of the picture can’t be pressed', expect: 'pass', why: 'Draw a button once, then copy its pixels upside down above it, and ask what is under each',
-    run: async () => { const f = await fixture('<button drawable style="all:revert;position:absolute;left:0;top:0;width:100px;height:60px;margin:0;border:0;background:#fff"></button>', 160, 160), copy = document.createElement('canvas'); copy.width = copy.height = 160; await f.draw((g) => { g.drawElementImage(f.el, 30, 90, 100, 60); copy.getContext('2d').drawImage(f.cv, 0, 0); g.translate(0, 160); g.scale(1, -1); g.drawImage(copy, 0, 0); }); await tick(); const g = copy.getContext('2d'); g.clearRect(0, 0, 160, 160); g.drawImage(f.cv, 0, 0); const ink = g.getImageData(80, 40, 1, 1).data[0], real = f.at(80, 120) === f.el, fake = f.at(80, 40) === f.el; return need(ink > 200 && real && !fake, `The button: ${real ? 'found' : 'not found'}. Its reflection: ${fake ? 'found' : 'only the canvas'}, with the picture there.`); } },
-];
-runTests($('tests'), tests);
+
+/** With no WebGL or no HTML-in-canvas, the controls are left as ordinary HTML. */
+function plain(why) { const div = Object.assign(document.createElement('div'), { className: 'plain-cockpit' }); canvas.replaceWith(div); div.append(cluster, panel); say(why); }
+if (!supported) plain('Your browser can’t draw HTML into a canvas, so these are the controls with no car round them.');
+else try { start(); } catch (error) { plain(`The 3D scene didn’t start (${error.message}). These are its controls.`); window.__gfx?.report?.('cockpit-error', String(error)); }
+import('./checks.js');

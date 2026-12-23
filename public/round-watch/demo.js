@@ -126,7 +126,7 @@ canvas.addEventListener('pointermove', (e) => {
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { hand = null; });
 app.addEventListener('scroll', () => {
   const n = Math.round(turnFor(app.scrollTop) / CLICK);
-  if (n !== clicked && hand && $('clicks').checked) { navigator.vibrate?.(4); click(); }
+  if (n !== clicked && hand && $('clicks').checked) { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(4); click(); }
   clicked = n; scene.wake();
 });
 // Something you're about to type in, or have tabbed to, comes to the middle where it's biggest.

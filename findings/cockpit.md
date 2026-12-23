@@ -1,31 +1,36 @@
 # /cockpit/: a cockpit with a windscreen display
 
-Built and measured 2026-12-23 in the headless test browser (Chromium 157, software rendering), at 412 px wide. Idea 29 of the ambitious list.
+Built and measured 2026-12-23 in the headless test browser (Chromium 157, software rendering), at 412 px wide. Idea 29 of the ambitious list. Rebuilt the same day with three.js, after Paul said it was the weakest of its group.
 
-One `form drawable` of 400 by 400 CSS pixels is the dashboard. A WebGL shader bends it round the inside of a cylinder, reads the speed button's part of the same texture again as a head-up display, and reads the whole dashboard once more as a faint upside-down reflection. The road, weather and time of day are worked out in the same shader from the form's controls.
+Two drawable elements are in one WebGL canvas: a `section` of 372 by 101 CSS pixels on a curved screen, and a `form` of 232 by 184 on a flat touchscreen inside the steering wheel. `HTMLSurfaces` from `/lib/html3d.js` uploads them and keeps their hit boxes on their shapes. The windscreen display is another mesh that reads the speed button's part of the first texture. The car, the island and everything on it are built in code (`cabin.js`, `route.js`, `world.js`). The world is drawn into its own target first, so that rain on the glass can bend it.
 
 | What | Result | How it was tested |
 |---|---|---|
-| Tap the speed button on the dashboard | the units changed | Script with touch taps |
+| Tap the speed button on the curved screen | the units changed | Script with touch taps |
 | Tap its copy in the windscreen | nothing changed | Script |
-| Copy of an element's pixels under the pointer | only the canvas is found | Live check |
-| Flat hit box on the curve | 93 of 128 places right | Live check, expected to fail |
-| Hit box moved to each press (local matrix with slant) | 128 of 128, leaving out places within 1.5 px of an edge between buttons | Live check |
-| Drag the speed range along the curve by touch | 45 to 82 | Script |
-| Drag the windscreen by touch | steering moved, the page didn't scroll | Script |
+| Second copy of a texture in the scene | only the canvas is found | Live check |
+| One flat hit box on the curved screen | 42 of 148 places right | Live check, expected to fail |
+| Hit box laid against the curve at each press | 148 of 148, leaving out places within 1.5 px of an edge between buttons | Live check |
+| Every tab, switch and slider on the touchscreen, by touch | each one changed | Script |
+| Drag the speed range by touch | 70 to 13 | Script |
+| Turn the rim by touch | the wheel turned, the page didn't scroll | Script |
+| Drag up from the dashboard by touch | the page scrolled | Script |
+| Lane keeping for one whole lap at 45 mph, and again at 90 | never more than 0.3 m from the middle of the lane, and never inside another car | Script |
+
+The first version worked out the road, the sky and the dashboard for every pixel in one shader. Paul's phone (Chrome 161) reported 34 paints a second with 1.2 ms of script each, on a canvas of 1248 by 2160.
 
 ## For the index
 
 - An element shown twice with one interactive copy needs nothing special in WebGL: read its texture twice and call `updateElementGeometry()` for one of them.
-- With the hit box moved under each press, places within about one CSS pixel of the edge between two buttons can still find the neighbour.
+- `touch-action: pan-y` on a canvas also lets a vertical drag on a drawn steering wheel scroll the page. Calling `preventDefault()` in a `touchstart` listener that isn't passive, only when the finger lands on the rim, stops that and leaves scrolling everywhere else.
 
 ## Not verified
 
-- Frame rate on the phone. The page sends `cockpit-perf`.
+- Frame rate of the rebuilt page on the phone. The page sends `cockpit-perf`, with the level of detail it settled on (0 is the best of four).
+- The sound. The test browser has none.
 - Whether the display is readable in bright sun outdoors.
 
 ## Open ideas
 
 - Tilt the phone to steer.
-- A map on the touchscreen drawn from the road that's coming.
 - A second display that takes presses, to compare the two.
