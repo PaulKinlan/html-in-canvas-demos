@@ -115,6 +115,23 @@ export function checks() {
       },
     },
     {
+      name: 'From where "Go to" puts you, every sign can be seen and pressed',
+      why: 'Stands where the "Go to" list puts you for each of the eight signs and presses the same grid over it. Most of each sign should be in front of every splat, and every press there should reach the sign.',
+      apart: true,
+      timeout: 60000,
+      run: async () => {
+        const s = await S();
+        const rows = [], bad = [];
+        for (const [id, sign] of s.signs) {
+          await standAndLook(s, sign.view.pos, id);
+          const r = pressGrid(s, id), all = r.shown + r.covered;
+          rows.push(`${id.slice(3)} ${r.shown}/${all}`);
+          if (!all || r.shown < all * 0.8 || r.shownToSign !== r.shown) bad.push(`${id}: ${r.shown} of ${all} shown, ${r.shownToSign} reached it`);
+        }
+        return need(!bad.length, bad.length ? bad.join('; ') : `presses in front of every splat: ${rows.join(', ')}`);
+      },
+    },
+    {
       name: 'A change to a sign is uploaded within two frames',
       why: 'Closes the bakery, then counts frames until the sign\'s texture has been uploaded again. The paint event comes after the frame\'s animation callbacks, so the new picture is drawn in the frame after the change.',
       apart: true,

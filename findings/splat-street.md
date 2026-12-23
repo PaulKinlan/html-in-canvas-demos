@@ -11,6 +11,7 @@ The splat is made in the page (`street.js`): surfaces of a simple street sampled
 | Does a press on the part of a sign behind a lamp post miss it, and a press elsewhere reach it? | yes (measured) | 75 presses over the bakery sign with a splat lamp post in front, pointer set first: 5 of 5 where a splat was nearer reached the canvas, 70 of 70 elsewhere reached the sign. Same at 412 px. |
 | Is what's drawn the same as what's pressed? | yes (measured) | At those points the picture was the dark lamp post (mean 29 of 255) where splats were nearer, and the cream sign (196) elsewhere. |
 | And a tree in front of a poster? | yes (measured) | From 10 m down the street: 27 of 27 covered presses reached the canvas, 48 of 48 shown presses reached the poster (30 and 45 at 412 px). |
+| Can every sign be seen from where "Go to" puts you? | yes, after a fix (measured) | 75 presses over each of the eight signs from its "Go to" view: all 75 in front of every splat for each, and every one reached its sign (412 px, 23 Dec). Before the fix the café sign had 17 of 75. |
 | How quickly does an edit show? | measured | Closing the bakery: the sign was uploaded in the second frame after the click. The paint event follows the frame's animation callbacks, so the new picture is drawn in the frame after the change. |
 | How long does a raycast against every splat take? | measured, software only | Median 14.1 ms for 167,896 splats, 9.4 ms for 111,159. `HTMLSurfaces` makes one on every pointer move and press. |
 | Memory | measured | Canvases 3.8 MB (guard's estimate) plus 4.0 MB for the packed splats: 7.8 MB at desktop size, 3.4 MB at 412 px. Spark's sort buffers are not counted. |
@@ -24,6 +25,7 @@ The splat is made in the page (`street.js`): surfaces of a simple street sampled
 - Moving the camera and reading pixels straight away showed the old sort order: Spark sorts in a worker. The checks wait four frames after moving.
 - A tap on a sign from up the street walks to it instead of pressing it, so a script's `click()` on a sign's button is swallowed unless you're standing at that sign.
 
+- "Go to: Café sign" first put the camera at eye height straight in front of the hanging sign, which is under the café's awning with a lamp post 60 cm in front of the sign. The awning filled half the picture and only a sliver of the sign showed (found by touch testing at 412 px). From further out over the road the lamp post still crossed the sign. That view is now from above the awning, and a live check presses every sign from its "Go to" view.
 - The resize test in `check:jank` found the canvas's size set again on every frame. three.js sizes the canvas with `Math.floor(width * pixelRatio)` and my check compared with `Math.round`, so with a pixel ratio of 1.5 and an odd width they never matched. The same comparison was in `/depth-photo/` and `/prompt-room/`, fixed there too.
 
 ## Not verified

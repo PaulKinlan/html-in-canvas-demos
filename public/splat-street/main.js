@@ -21,12 +21,13 @@ const along = $('ss-along');
  * hangs out from the right-hand wall), z along the street, y its middle, w its width in metres
  * (the height follows the element), proud: how far it stands off the wall. Signs stand 20 cm or
  * more proud of the facade: nearer than that, splats of the wall beside them, seen at an angle,
- * are drawn over them.
+ * are drawn over them. stand: where "Go to" puts you, when the default spot in front of the sign
+ * has something in the way.
  */
 export const SIGNS = {
   'ss-bakery': { side: 'right', z: -7.5, y: 3.65, w: 3.0, proud: 0.22 },
   'ss-bakery-menu': { side: 'right', z: -3.6, y: 1.45, w: 1.0, proud: 0.25 },
-  'ss-cafe': { side: 'blade', z: -14.6, y: 3.9, w: 1.15, x: 5.15 },
+  'ss-cafe': { side: 'blade', z: -14.6, y: 3.9, w: 1.15, x: 5.15, stand: [5.3, 3.5, -12.3] },
   'ss-books': { side: 'left', z: -12.0, y: 3.65, w: 3.0, proud: 0.22 },
   'ss-plaque': { side: 'left', z: -1.2, y: 4.3, w: 1.3, proud: 0.2 },
   'ss-poster': { side: 'left', z: -23.2, y: 2.7, w: 0.95, proud: 0.2 },
@@ -52,6 +53,9 @@ function signMesh(el, s) {
   const pos = mesh.position.clone().addScaledVector(normal, back);
   pos.y = 1.6;
   pos.x = THREE.MathUtils.clamp(pos.x, -STREET.facade + 1.2, STREET.facade - 1.2);
+  // At eye height in front of the café's blade sign, its awning and a lamp post are in the way,
+  // so that view is from above the awning, as if from a first-floor window.
+  if (s.stand) pos.set(...s.stand);
   return { mesh, view: { pos, look: mesh.position.clone() } };
 }
 
