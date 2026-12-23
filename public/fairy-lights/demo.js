@@ -23,7 +23,7 @@ const copy = document.createElement('canvas');
 /** Bulbs along the middle of every stroke, from the heading's picture. `data` is RGBA at k device pixels per CSS pixel. */
 function place({ data, width, height }, k, gap = 12) {
   const G = 2, gw = Math.floor(width / k / G), gh = Math.floor(height / k / G), d = new Float32Array(gw * gh);
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) d[y * gw + x] = data[(Math.round((y + 0.5) * G * k) * width + Math.round((x + 0.5) * G * k)) * 4 + 3] > 110 ? 1e6 : 0;
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const p = (Math.round((y + 0.5) * G * k) * width + Math.round((x + 0.5) * G * k)) * 4; d[y * gw + x] = data[p + 3] > 110 && data[p] < 130 ? 1e6 : 0; } // the caret is in the picture too, but it's yellow
   // How far each inked point is from the edge of its letter, in grid steps (two passes, 1 straight and 1.4 diagonal).
   const at = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 0 : d[y * gw + x]);
   for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const i = y * gw + x; if (d[i]) d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.4, at(x + 1, y - 1) + 1.4); }

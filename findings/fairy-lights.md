@@ -16,6 +16,8 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 - Place things from an element's picture on `input`, not on `paint`: a blinking caret raises a paint event naming the element twice a second (also found on the showcase pages).
 
+- A focused element's caret is in its picture. A page that reads the picture as ink has to leave the caret out, here by its colour. `/ice-rink/` carved it before that was fixed.
+
 ## Not verified
 
 - Speed on a phone with the animated modes. The page sends `fairy-lights-perf` after 3 s of animation.
