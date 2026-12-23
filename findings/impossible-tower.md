@@ -1,6 +1,6 @@
 # Impossible tower (`/impossible-tower/`)
 
-Idea 23, "Impossible architecture", from the ambitious experiences list. Results measured in headless Chromium 157 (C157) in the cloud container on 2026-12-23. Nothing here has been run on the phone yet.
+Idea 23, "Impossible architecture", from the ambitious experiences list. Results measured in headless Chromium 159.0.8154 (C159) in the cloud container on 2026-12-23. Nothing here has been run on the phone yet.
 
 ## Questions and results
 
@@ -21,7 +21,7 @@ Idea 23, "Impossible architecture", from the ambitious experiences list. Results
 
 ## Not verified
 
-- Dragging to turn by touch. A sideways mouse drag turned the tower and settled on the joined view in C157. A vertical drag scrolls the page (`touch-action: pan-y`), so only sideways drags turn the tower. The two buttons are there for when that doesn't work.
+- Dragging to turn by touch. A sideways mouse drag turned the tower and settled on the joined view in C159. A vertical drag scrolls the page (`touch-action: pan-y`), so only sideways drags turn the tower. The two buttons are there for when that doesn't work.
 - TalkBack: the canvas is described by the status line, which says whether the walkways meet.
 
 ## For the index
