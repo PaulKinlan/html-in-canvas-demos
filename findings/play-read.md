@@ -19,6 +19,7 @@ Idea 74 ("Play the page, then read it") in the ambitious experiences list. The q
 - Game view: each label is drawn at alpha 0 into a 40 by 70 box over its lantern, so its hit region covers the lantern. The boxes don't overlap.
 - Form view: each label is drawn at its own size in a two column list. The switch moves each box from one place to the other over about half a second.
 - The game listens for `change` only, so a tap, a label click and Space all go through one handler.
+- The still parts of the harbour (sky, moon, far shore, sea, deck and pilings) are drawn once per size into a plain canvas and copied each frame. Lantern light, the pools on the deck and the reflections are added with `lighter` compositing. Solving it sends up a sky lantern from each post.
 - The shimmer on the water runs a frame loop only in the game view while a lantern is lit. The form view stops painting at rest.
 
 ## Not verified
