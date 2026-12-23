@@ -19,6 +19,8 @@ Idea 59 ("Interactive transitions") in the ambitious experiences list. The quest
 - My first hit-test check mapped a point through the row's matrix using `getBoundingClientRect()` offsets. Those are already in drawn space, so the point was transformed twice and landed on the canvas. Offsets from `offsetLeft` and `offsetTop` fixed it.
 - The focus check in the live checks moved focus on load, which the jank guard counts, so the checks wait for a tap.
 
+- On the phone (Chrome 161, 23 Dec) pressing Table after Chart left the stage blank. The spring that settles the morph overshot below 0, `Math.floor()` picked step -1, and the paint threw on every frame (reported to `/api/reports` from the phone). The morph now clamps before choosing a step.
+
 ## Not verified
 
 - Dragging the morph sideways on the phone while a vertical drag still scrolls the page (`touch-action: pan-y` on the stage).

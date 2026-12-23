@@ -75,7 +75,8 @@ let t = 0, target = 0, vel = 0, shownMax = 0;
 const STAGGER = 0.07;
 function rowT(i) {
   const span = 1 - STAGGER * (rows.length - 1);
-  const seg = Math.min(1, Math.floor(t)), local = t - seg;
+  // The spring can overshoot past 0 or 2 by a little, so clamp before picking the step.
+  const tt = clamp(t, 0, 2), seg = Math.min(1, Math.floor(tt)), local = tt - seg;
   const lt = clamp((local - STAGGER * i) / span);
   return { seg, k: smooth(lt) };
 }
