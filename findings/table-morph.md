@@ -20,6 +20,7 @@ Idea 59 ("Interactive transitions") in the ambitious experiences list. The quest
 - The focus check in the live checks moved focus on load, which the jank guard counts, so the checks wait for a tap.
 
 - On the phone (Chrome 161, 23 Dec) pressing Table after Chart left the stage blank. The spring that settles the morph overshot below 0, `Math.floor()` picked step -1, and the paint threw on every frame (reported to `/api/reports` from the phone). The morph now clamps before choosing a step.
+- A review on 23 Dec found that unticking cities broke the scale (bars were divided by the largest ticked value but not capped, so an unticked large value ran through the title), that two map rows ran off the right edge, and that Shetland was drawn under the title. Fixed: values are capped at the scale, the scale falls back to all rows when none is ticked, map rows are kept inside the canvas, and the coastline is clipped below the title.
 
 ## Not verified
 

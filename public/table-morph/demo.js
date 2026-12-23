@@ -14,10 +14,10 @@ const head = $('tm-head');
 // #region data
 // Where each city is, and which side of its dot the row sits on in the map.
 const CITIES = {
-  Aberdeen: { lon: -2.09, lat: 57.15, side: 'r' },
+  Aberdeen: { lon: -2.09, lat: 57.15, side: 'l' },
   Glasgow: { lon: -4.25, lat: 55.86, side: 'l' },
   Belfast: { lon: -5.93, lat: 54.6, side: 'b' },
-  Manchester: { lon: -2.24, lat: 53.48, side: 'r' },
+  Manchester: { lon: -2.24, lat: 53.48, side: 'l' },
   Cardiff: { lon: -3.18, lat: 51.48, side: 'l' },
   London: { lon: -0.13, lat: 51.51, side: 'b' },
 };
@@ -40,7 +40,7 @@ function project(w, h) {
 }
 function poses(view, w, h, max) {
   return rows.map((row, i) => {
-    const v = votes(row), on = counted(row), f = max ? v / max : 0;
+    const v = votes(row), on = counted(row), f = max ? Math.min(1, v / max) : 0;
     if (view === 0) {
       // Table: rows stacked, a data bar behind the right-hand part of each row.
       const x = w / 2, y = 84 + i * (ROW_H + 8);
@@ -57,7 +57,7 @@ function poses(view, w, h, max) {
     // Map: a dot sized by votes at the city, with the row shrunk beside it.
     const [px, py] = project(w, h)(CITIES[cityOf(row)].lon, CITIES[cityOf(row)].lat);
     const r = 4 + Math.sqrt(f) * 13, s = 0.52, half = (ROW_W * s) / 2, side = CITIES[cityOf(row)].side;
-    const x = side === 'r' ? px + r + 4 + half : side === 'l' ? px - r - 4 - half : px;
+    const x = clamp(side === 'r' ? px + r + 4 + half : side === 'l' ? px - r - 4 - half : px, half + 6, w - half - 6);
     const y = side === 'b' ? py + r + 4 + (ROW_H * s) / 2 : py;
     return { x, y, rot: 0, s, on, bar: { x: px - r, y: py - r, w: r * 2, h: r * 2, r } };
   });
@@ -92,7 +92,8 @@ const stage = mount(stageEl, (ctx, w, h, now) => {
     if (Math.abs(target - t) < 0.0005 && Math.abs(vel) < 0.0005) t = target, vel = 0; else busy = true;
     slider.value = t.toFixed(3);
   }
-  const max = Math.max(1, ...rows.map((r) => counted(r) ? votes(r) : 0));
+  // The scale is the largest ticked value; with nothing ticked, the largest of all, so bars never pass the top.
+  const ticked = rows.filter(counted), max = Math.max(1, ...(ticked.length ? ticked : rows).map(votes));
   shownMax = shownMax ? lerp(shownMax, max, 0.2) : max;
   if (Math.abs(shownMax - max) > 0.5) busy = true; else shownMax = max;
 
@@ -105,6 +106,7 @@ const stage = mount(stageEl, (ctx, w, h, now) => {
   if (mapAmt > 0.01) {
     const pr = project(w, h);
     ctx.save(); ctx.globalAlpha = mapAmt; ctx.fillStyle = '#e2d8c3'; ctx.strokeStyle = '#b9a98a'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(0, 58, w, h - 58); ctx.clip();     // keep Shetland out of the title
     for (const ring of COAST) { ctx.beginPath(); ring.forEach(([lo, la], j) => { const [x, y] = pr(lo, la); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     ctx.restore();
   }
