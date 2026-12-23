@@ -1,6 +1,6 @@
 # A wish on a paper lantern (`/sky-lanterns/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. It drew 60 paints a second on my phone (Chrome 161, Android, 2026-12-23).
 
 | Question | Result | Notes |
 |---|---|---|
@@ -11,7 +11,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 ## Not verified
 
-- Speed on the phone: `sky-lanterns-perf` report after 2.5 seconds.
+- Touch on the phone, beyond opening the page.
 - Typing with a phone's keyboard.
 
 ## For the index

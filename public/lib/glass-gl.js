@@ -272,7 +272,9 @@ in vec2 vUv;
 out vec4 outColor;
 float sdBox(vec2 p) { vec2 q = abs(p) - uSize * 0.5 + uRadius; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius; }
 vec4 back(vec2 p) { return texture(uBack, clamp(uBackRect.xy + (p + uSize * 0.5) * uBackRect.zw, uBackClamp.xy, uBackClamp.zw)); }
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
+// phone can round those differently from one call to the next. Then the noise has edges in it.
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
