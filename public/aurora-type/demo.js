@@ -11,7 +11,9 @@ const REST = 45, SHORE = 0.665;             // seconds before it holds still, an
 const REACH = [16, 46, 120];                // how far up green, blue-green and crimson light fade, in CSS pixels
 
 const COMMON = `
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
+// phone can round those differently from one call to the next. Then the noise has edges in it.
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
 `;
@@ -64,23 +66,30 @@ void main() {
   if (p.y >= shore) c = mix(c, vec3(0.80, 1.0, 0.86) * 1.15, texture(uPage, vUv).a * 0.95);
   c = 1.0 - exp(-c * 1.75); outColor = vec4(pow(c, vec3(0.92)) + (hash(gl_FragCoord.xy + fract(uClock)) - 0.5) / 130.0, 1);
 }`;
+// The words again, sharp, over a softer sky.
+const INK = COMMON + `
+uniform sampler2D uSky, uPage; uniform vec2 uSize; uniform float uClock;
+vec3 core(vec2 p) { float ray = noise(vec2((p.x + 5.0 * sin(p.y * 0.05 + uClock * 0.5)) * 0.30 + uClock * 0.9, uClock * 0.7)), slow = noise(vec2(p.x * 0.03 - uClock * 0.6, p.y * 0.01 + uClock * 0.2)); return mix(vec3(0.20, 0.95, 0.46), vec3(0.95, 1.0, 0.93), 0.45 + 0.55 * ray) * (0.72 + 0.5 * slow + 0.25 * ray); }
+void main() { vec2 p = vUv * uSize; float a = texture(uPage, vUv).a; vec3 c = texture(uSky, vUv).rgb; if (a > 0.0) { vec3 word = p.y < uSize.y * ${SHORE} ? core(p) : vec3(0.80, 1.0, 0.86) * 1.15; c = mix(c, pow(1.0 - exp(-word * 1.75), vec3(0.92)), a * 0.95); } outColor = vec4(c, 1); }`;
 // #endregion look
 
 // #region run
 let clock = 6, calm = 0, storm = 0, stormX = 0, hand = [0, -999], shove = 0, blow = 0.5;
 const scene = pageScene(canvas, page, {
   name: 'aurora-type', status: $('status'),
-  setup({ sim, W, H }) {
-    const k = { feet: sim.program(FEET), rise: sim.program(RISE), look: sim.program(LOOK), rays: sim.pair(Math.round(W), Math.round(H), 'rgba16f') };
-    k.free = () => { sim.free(k.rays); for (const n of ['feet', 'rise', 'look']) sim.gl.deleteProgram(k[n].p); }; return k;
+  setup({ sim, W, H, w, h }) {
+    const by = Math.min(1, 1.8 * W / w), k = { small: by < 1 ? sim.target(Math.round(w * by), Math.round(h * by)) : null, ink: sim.program(INK), feet: sim.program(FEET), rise: sim.program(RISE), look: sim.program(LOOK), rays: sim.pair(Math.round(W), Math.round(H), 'rgba16f') };
+    k.free = () => { sim.free(k.rays, k.small); for (const n of ['feet', 'rise', 'look', 'ink']) sim.gl.deleteProgram(k[n].p); }; return k;
   },
   frame({ sim, kit: k, page: tex, dt, W, H }) {
     const t = reduced.matches ? 0 : dt, want = wind.valueAsNumber / 100; calm += dt; clock += t * (0.6 + 1.1 * blow); blow += (want - blow) * (reduced.matches ? 1 : 1 - Math.exp(-dt * 3)); shove *= Math.exp(-dt * 1.7); if (storm > 0) { storm += dt; if (storm > 6) storm = 0; }
     const uSize = [W, H], gust = Math.min(1.6, blow + (storm ? 1.1 * Math.exp(-storm * 0.7) : 0)), uStorm = [stormX, storm], base = { uSize, uClock: clock, uWind: gust };
     sim.run(k.feet, k.rays.write, { uPage: tex, uStorm, ...base }); k.rays.swap(); const uFade = REACH.map((r) => Math.exp(-1 / (r * (0.62 + 0.75 * gust))));
     for (let uFar = 1; uFar <= 128; uFar *= 2) { sim.run(k.rise, k.rays.write, { uFrom: k.rays.read, uHand: hand, uShove: [shove, 0], uFade, uFar, ...base }); k.rays.swap(); }
-    sim.run(k.look, null, { uRays: k.rays.read, uPage: tex, uStorm, ...base });
-    return !reduced.matches && (calm < REST || storm > 0) || Math.abs(want - blow) > 0.003;
+    const more = !reduced.matches && (calm < REST || storm > 0) || Math.abs(want - blow) > 0.003, last = { uRays: k.rays.read, uPage: tex, uStorm, ...base };
+    // While it moves, the sky is worked out at fewer pixels and the words go on top at full size. The last picture is all full size.
+    if (more && k.small) { sim.run(k.look, k.small, last); sim.run(k.ink, null, { uSky: k.small, uPage: tex, uSize, uClock: clock }); } else sim.run(k.look, null, last);
+    return more;
   },
 });
 // #endregion run

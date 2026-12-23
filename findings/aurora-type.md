@@ -1,6 +1,6 @@
 # Northern lights that you can type (`/aurora-type/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. It drew 29 paints a second on my phone (Chrome 161, Android, 2026-12-23). It's been made lighter since, and that version hasn't been measured there.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -9,14 +9,17 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Can one texture hold three lengths of ray? | yes | Red, green and blue fade over 16, 46 and 120 px, and are painted green, blue-green and crimson afterwards. |
 | Does it need a simulation? | no | The only things kept between frames are the clock, the wind, the push of a finger and the storm. |
 | Does it stop drawing? | yes | 45 seconds after the last input. With reduced motion it's a still picture. |
+| Is the shader's random number the same on every GPU? | no, and I fixed it | On my phone, lines ran across the sky and moved down it, and the mountains had steps. The common one-line hash, `fract(p * vec2(123.34, 456.21))`, magnifies rounding: in plain script, one fused multiply changes 8,816 of 9,600 answers by more than 2%. Neighbouring cells of the noise then disagree about the corner they share. Changing the product by 2 parts in 10 million for one row of corners gave the same picture in the test browser. The hash now works in whole numbers. |
+| Can it be drawn cheaper? | yes | While it moves, the sky is shaded at 1.8 pixels per CSS pixel and the words go on top at full size. The still picture is all full size. |
 
 ## Not verified
 
-- Speed on the phone: `aurora-type-perf` report after 2.5 seconds.
+- The speed on the phone since the change below, and whether the edges in the sky are gone there.
 
 ## For the index
 
 - A long smear of an element's picture costs one pass for each doubling of its length (Chromium 157).
+- A `fract()` hash in a shader can give one corner two values on a phone. Hash the bits of the number instead (Chrome 161, Android).
 
 ## Open ideas
 

@@ -14,7 +14,9 @@ const FORM = 150, eye = (W) => [W / 2, 336, FORM + 700], lamp = (W) => [W / 2, 1
 // #endregion place
 
 const COMMON = `
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
+// phone can round those differently from one call to the next. Then the noise has edges in it.
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 uniform sampler2D uPage; uniform vec2 uSize; uniform vec3 uEye, uLamp; uniform vec2 uWay; uniform float uClock, uFog;
 const float FORM = ${FORM}.0, SEA = ${SEA}.0;
