@@ -153,7 +153,7 @@ void main() {
     c = base * (0.32 + 0.72 * lambert) + vec3(1.0, 0.96, 0.88) * spec * 0.5 + gloss * 0.08 * smoothstep(-0.2, 1.0, sin((p.x + p.y) * 0.006 + 1.0));
     // A bright line where the paper turns over the edge of the card, and the end flaps' tucked corners.
     if (hit.z > 0.5) c += vec3(0.20) * exp(-hit.w / 1.6) * flat0;
-    c *= 1.0 - 0.28 * exp(-edge / 2.5) * flat0; c += vec3(0.16) * exp(-pow((edge - 1.2) / 0.7, 2.0)) * flat0;
+    c *= 1.0 - 0.28 * exp(-edge / 2.5) * flat0; c += vec3(0.16) * exp(-pow(abs((edge - 1.2) / 0.7), 2.0)) * flat0;
     c *= 1.0 - shadowOn(layer, p);
     // Tape, across the free edge of the bottom flap.
     if (uTape > 0.0) for (int k = 0; k < 2; k++) { vec2 at = vec2(uRib.x + (float(k) * 2.0 - 1.0) * cw * 0.2, cy1 - (ch * 0.5 + 15.0)); vec2 t = turn(0.08 - 0.16 * float(k)) * (p - at); float rag = 2.0 * noise(vec2(t.x * 0.9, float(k) * 9.0)); if (abs(t.x) < 10.0 * uTape && abs(t.y) < 19.0 - rag) c = c * 1.04 + vec3(0.05, 0.05, 0.045) + 0.10 * smoothstep(3.0, 0.0, abs(t.x + 3.0)) * step(abs(t.x), 9.0); }

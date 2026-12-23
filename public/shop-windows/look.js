@@ -75,7 +75,7 @@ void main() {
     float a = hole < 0.0 && !(p.y > sill && p.y < 429.0) ? 0.0 : 1.0; if (leaf) { c = mix(vec3(0.03, 0.13, 0.08), vec3(0.16, 0.40, 0.22), noise(p * vec2(1.1, 0.7)) * smoothstep(9.0, -9.0, p.y - swag)); if (noise(p * 0.45) > 0.8) c = vec3(0.85, 0.9, 1.0); a = 1.0; }
     if (a == 0.0) { outColor = vec4(0); return; }
   } else c *= 0.8 + 0.2 * smoothstep(0.0, 40.0, p.y);
-  float snow = 50.0 + 5.0 * noise(vec2(p.x * 0.06, 8.0)) - 6.0, drip = 58.0 + 7.0 * pow(noise(vec2(p.x * 0.16, 5.0)), 2.0); if (p.y > snow && p.y < drip) c = mix(vec3(0.62, 0.72, 0.92), vec3(0.92, 0.95, 1.0), smoothstep(drip, snow, p.y));
+  float snow = 50.0 + 5.0 * noise(vec2(p.x * 0.06, 8.0)) - 6.0, drip = 58.0 + 7.0 * pow(abs(noise(vec2(p.x * 0.16, 5.0))), 2.0); if (p.y > snow && p.y < drip) c = mix(vec3(0.62, 0.72, 0.92), vec3(0.92, 0.95, 1.0), smoothstep(drip, snow, p.y));
   c *= mix(vec3(0.62, 0.70, 0.96), vec3(1.0), 0.45 + 0.4 * smoothstep(175.0, 90.0, 175.0 - x));     // night, with the lamps at the sides
   outColor = vec4(c, 1);
 }`;
