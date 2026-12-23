@@ -9,6 +9,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can the shape of live text be the notes of a tune? | Yes. The element's texture is brought down to a grid of 34 by 30, read back once for each edit. A tooth is plucked at the end of a run of pins, and at most five sound at once |
 | Can text that's wrapped round a turning drum still be edited? | Yes, by bringing the drum round to face the reader when the heading gets focus. The curve then puts the words within about 6 px of their layout |
 | Does the drum turn by touch? | Yes: a drag up on it turned it 201 px and plucked 15 notes, and the page didn't scroll. A tap focused the heading |
+| How fast is it on a phone? | 59 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-23 |
 | Does it stop? | Yes. The spring runs for 40 s, and after that 0 frames are drawn |
 
 ## Facts for the index
@@ -18,7 +19,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 ## Not verified
 
 - The sound. Nobody has listened to it: the test browser has no speakers.
-- Speed on a phone. The page sends `music-box-perf` after 2.5 seconds.
 
 ## Open ideas
 

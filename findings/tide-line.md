@@ -10,6 +10,8 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can an edit touch only what changed? | Yes. The texture also holds the height the form asked for last time. Where the new one is different, or something within 7 px is, it's dug again. Taking away the difference on its own left ridges where a worn letter had been |
 | Can a finger draw in the sand too? | Yes, with a sideways drag. The page doesn't scroll once it has started |
 | Is the water a simulation? | No. Two lines run up and slide back in turn. The foam, the wet sand and the wear are kept from frame to frame |
+| What if the words are too long? | The digging gets shallower near the planks and stops above them |
+| How fast is it on a phone? | 32 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-23. After that the edge of the water was worked out for one row of pixels, the digging only when something changed, and the sand kept at 1.25 pixels per CSS pixel where it was 1.5. In the test browser at scale 3 that went from 1.0 to 1.7 frames a second |
 | Does it stop? | Yes, 45 s after the last input. With reduced motion it's a still picture |
 
 ## Facts for the index
@@ -18,7 +20,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `tide-line-perf` after 2.5 seconds.
+- Speed on a phone since it was made lighter.
 
 ## Open ideas
 

@@ -12,6 +12,7 @@ const LONG = ROWS * STEP, R = LONG * 3 / (2 * Math.PI), MID = 270, SIDE = 20, CO
 const COMMON = `
 // A random number for a place, in whole numbers. The version with fract() comes out differently on some phones.
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
+float sq(float x) { return x * x; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 `;
 // #region pins
@@ -66,10 +67,10 @@ void main() {
   c *= 0.75 + 0.35 * smoothstep(uSize.y, 0.0, p.y); c += vec3(0.30, 0.18, 0.09) * smoothstep(2.0, 0.0, abs(in1 - 1.0)) * smoothstep(100.0, 500.0, p.y); if (in1 < 0.0) c = wood(p.yx * 0.8) * vec3(0.16, 0.13, 0.12) * (0.4 + 0.6 * smoothstep(0.0, -40.0, in1)) + vec3(0.05, 0.010, 0.012);
   // The drum. Going up and down the screen is going round it.
   float s = y / R, across = p.x - SIDE; 
-  if (across > -7.0 && across < uSize.x - 2.0 * SIDE + 7.0 && abs(y) < R + 8.0) {
+  if (across > -7.0 && across < uSize.x - 2.0 * SIDE + 7.0 && abs(y) < R + 11.0) {
     bool on = across > 0.0 && across < uSize.x - 2.0 * SIDE; float turn = asin(clamp(s, -1.0, 1.0)), v = R * turn + uTurn, round1 = cos(turn);
     if (abs(s) < 1.0) {
-      float lathe = noise(vec2(across * 1.7, 3.0)) * 0.6 + noise(vec2(across * 5.0, floor(v / 40.0))) * 0.4, shine = exp(-pow((s + 0.42) * 4.2, 2.0)) * 1.15 + exp(-pow((s - 0.60) * 6.0, 2.0)) * 0.26 + exp(-pow((s + 0.80) * 12.0, 2.0)) * 0.35; vec3 brass = vec3(0.66, 0.43, 0.15) * (0.22 + 0.62 * round1) * (0.86 + 0.24 * lathe) + vec3(1.0, 0.80, 0.42) * shine * (0.42 + 0.34 * lathe);
+      float lathe = noise(vec2(across * 1.7, 3.0)) * 0.6 + noise(vec2(across * 5.0, floor(v / 40.0))) * 0.4, shine = exp(-sq((s + 0.42) * 4.2)) * 1.15 + exp(-sq((s - 0.60) * 6.0)) * 0.26 + exp(-sq((s + 0.80) * 12.0)) * 0.35; vec3 brass = vec3(0.66, 0.43, 0.15) * (0.22 + 0.62 * round1) * (0.86 + 0.24 * lathe) + vec3(1.0, 0.80, 0.42) * shine * (0.42 + 0.34 * lathe);
       if (on) { vec2 at = vec2(p.x, MID + mod(v + ${LONG / 2}.0, ${LONG}.0) - ${LONG / 2}.0) / uSize; float a = texture(uPage, at).a; brass = mix(brass, brass * vec3(0.30, 0.24, 0.26) + vec3(0.02, 0.012, 0.02), a * 0.86); }
       else brass = brass * 0.75 + vec3(0.05);
       brass *= 0.35 + 0.65 * smoothstep(-1.0, -0.72, s); if (on) brass *= 0.72 + 0.28 * smoothstep(0.0, 9.0, min(across, uSize.x - 2.0 * SIDE - across)); c = brass;
@@ -89,7 +90,7 @@ void main() {
   if (p.y < 158.0 && across > -2.0 && across < uSize.x - 2.0 * SIDE + 2.0) {
     float wide = cell * 2.0, i = clamp(floor(across / wide), 0.0, ${TEETH - 1}.0), x = across - (i + 0.5) * wide, shake = uShake[int(i)], root = 44.0 + 34.0 * across / (uSize.x - 2.0 * SIDE), tip = MID - 0.93 * R + 5.0 - 7.0 * uLift[int(i)]; float half1 = mix(wide * 0.43, wide * 0.27, smoothstep(root, tip, p.y)), side = abs(x) - half1, blur = 0.6 + shake * 2.4, k = smoothstep(blur, -blur, side) * smoothstep(1.0 + shake * 5.0, -1.0 - shake * 2.0, p.y - tip) * step(root - 1.0, p.y);
     float drop = smoothstep(4.0, -3.0, abs(x - 2.5) - half1) * smoothstep(9.0, -4.0, p.y - tip - 4.0) * step(root, p.y); c *= 1.0 - 0.55 * drop;
-    float len = (p.y - root) / (tip - root), quiver = sin(uClock * 70.0 + i) * shake; vec3 steel = mix(vec3(0.33, 0.36, 0.41), vec3(0.74, 0.78, 0.84), smoothstep(-1.0, 0.7, -x / half1) * 0.55 + 0.30 * noise(vec2(p.x * 2.0, p.y * 0.05))) * (0.95 - 0.35 * len) + vec3(1.0, 0.93, 0.78) * (exp(-pow((len - 0.55 - quiver * 0.3) * 5.0, 2.0)) * (0.16 + shake * 0.75) + exp(-pow((len - 0.96) * 16.0, 2.0)) * 0.35);
+    float len = (p.y - root) / (tip - root), quiver = sin(uClock * 70.0 + i) * shake; vec3 steel = mix(vec3(0.33, 0.36, 0.41), vec3(0.74, 0.78, 0.84), smoothstep(-1.0, 0.7, -x / half1) * 0.55 + 0.30 * noise(vec2(p.x * 2.0, p.y * 0.05))) * (0.95 - 0.35 * len) + vec3(1.0, 0.93, 0.78) * (exp(-sq((len - 0.55 - quiver * 0.3) * 5.0)) * (0.16 + shake * 0.75) + exp(-sq((len - 0.96) * 16.0)) * 0.35);
     c = mix(c, steel, k);
     if (p.y < root && p.y > 30.0) { vec3 plate = mix(vec3(0.42, 0.45, 0.50), vec3(0.72, 0.75, 0.80), 0.5 + 0.5 * sin(p.y * 0.12 + p.x * 0.012 + 1.0)) * (0.80 + 0.2 * noise(vec2(p.x * 0.04, p.y * 2.2))); plate += smoothstep(1.6, 0.0, p.y - 30.0) * 0.4; plate *= 1.0 - 0.4 * smoothstep(3.0, 0.0, root - p.y); for (int j = 0; j < 3; j++) { vec2 q = p - vec2(uSize.x * (0.18 + 0.32 * float(j)), 43.0); float d = length(q); if (d < 8.0) { plate = vec3(0.70, 0.48, 0.18) * (0.75 - 0.05 * q.y - 0.04 * q.x) + 0.12 * smoothstep(8.0, 6.5, d); float w = 0.6 + float(j) * 1.9; if (abs(q.x * sin(w) - q.y * cos(w)) < 1.1) plate *= 0.25; } else plate *= 0.72 + 0.28 * smoothstep(8.0, 12.0, d); } c = plate; }
   }
