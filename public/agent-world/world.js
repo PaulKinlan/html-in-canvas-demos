@@ -319,8 +319,9 @@ function log(text, kind = '') {
 // #region run
 const ctx = { reach, panels, log, sleep, frames, applyRoom };
 async function run(plan, who) {
-  if (state.busy) return;
+  if (state.busy) { log(`${who}: still busy with the last request, try again when it has finished`, 'bad'); return; }
   state.busy = true;
+  for (const el of document.querySelectorAll('[data-routine], #aw-ask button')) el.disabled = true;
   log(`${who} plan: ${plan.map((c) => `${c.tool} ${Object.values(c.args).join(' ')}`).join(', ') || 'nothing to do'}`, 'who');
   try {
     for (const call of plan) {
@@ -337,6 +338,7 @@ async function run(plan, who) {
     surfaces.pointer = null;
     state.at = null;
     state.busy = false;
+    for (const el of document.querySelectorAll('[data-routine], #aw-ask button')) el.disabled = false;
   }
 }
 // #endregion run

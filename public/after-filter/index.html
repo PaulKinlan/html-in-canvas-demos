@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<title>Game UI before and after a style filter</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A 3D town square goes through a heavy painterly filter, the kind a neural restyle would apply.">
+<link rel="canonical" href="https://html-in-canvas.page/after-filter/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Game UI before and after a style filter">
+<meta property="og:description" content="A 3D town square goes through a heavy painterly filter, the kind a neural restyle would apply.">
+<meta property="og:url" content="https://html-in-canvas.page/after-filter/">
+<meta property="og:image" content="https://html-in-canvas.page/after-filter/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Game UI before and after a style filter&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Game UI before and after a style filter">
+<meta name="twitter:description" content="A 3D town square goes through a heavy painterly filter, the kind a neural restyle would apply.">
+<meta name="twitter:image" content="https://html-in-canvas.page/after-filter/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Game UI before and after a style filter&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/after-filter/",
+   "url": "https://html-in-canvas.page/after-filter/",
+   "mainEntityOfPage": "https://html-in-canvas.page/after-filter/",
+   "headline": "Game UI before and after a style filter",
+   "name": "Game UI before and after a style filter",
+   "description": "A 3D town square goes through a heavy painterly filter, the kind a neural restyle would apply. A switch puts the HTML HUD and a sign in the world before or after the filter, and the page counts how many pixels of the text survive each way.",
+   "abstract": "Where in a rendering pipeline does drawn HTML have to go to keep its text exact when the whole frame is restyled, and can a sign in the world still be hidden by the scene when it is drawn after the filter?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/after-filter/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "three.js, WebGL, post-processing, neural rendering, HUD, depth, texElementSubImage2D\u0028), updateElementGeometry\u0028), paint",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Game UI before and after a style filter",
+     "item": "https://html-in-canvas.page/after-filter/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  .af-stage { padding: 0; overflow: hidden; position: relative; background: #1d2a5c; }
+  .af-viewport { position: relative; width: 100%; height: 540px; }
+  #af-canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+  .af-bar { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 14px; background: var(--card); }
+  .af-bar .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .af-bar button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .af-bar input[type=range] { width: 160px; accent-color: var(--accent); }
+  .af-bar output { font: 12px/1.5 var(--mono); }
+  #af-note:empty { display: none; }
+  .af-fallback { display: grid; gap: 12px; padding: 12px; }
+
+  /* #region hud-css */
+  #hud { position: relative; width: 412px; height: 540px; pointer-events: none; font: 13px/1.35 system-ui, sans-serif; color: #f4ecd8; }
+  #hud > * { position: absolute; pointer-events: auto; }
+  #hud .health { left: 12px; top: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #1b1712; border: 1px solid #5a4a36; }
+  #hud .bar { width: 110px; height: 10px; border-radius: 5px; background: #3a2f25; overflow: hidden; }
+  #hud .bar i { display: block; width: 72%; height: 100%; background: linear-gradient(90deg, #c2412d, #e9824a); }
+  #hud .menu { right: 12px; top: 12px; display: flex; gap: 6px; }
+  #hud button { font: 700 13px system-ui; padding: 8px 10px; min-height: 36px; border-radius: 8px; border: 1px solid #5a4a36; background: #1b1712; color: #f4ecd8; }
+  #quest { left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 10px; background: #1b1712; border: 1px solid #5a4a36; }
+  #quest h4 { margin: 0 0 4px; font: 800 12px/1.2 system-ui; letter-spacing: .08em; text-transform: uppercase; color: #e9b36a; }
+  #quest-text { margin: 0; font-size: 13px; }
+  #hud-toast { left: 50%; top: 58px; transform: translateX(-50%); font: 12px/1.3 var(--mono, monospace); color: #f4ecd8; background: #1b1712cc; padding: 3px 8px; border-radius: 6px; }
+  #hud-toast:empty { display: none; }
+  #sign { width: 300px; box-sizing: border-box; padding: 12px 14px; background: #f3e9d2; color: #2a2017; border: 6px solid #4a3122; font: 14px/1.35 Georgia, serif; }
+  #sign h3 { margin: 0 0 6px; font: 800 20px/1.1 Georgia, serif; }
+  #sign-menu { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  #sign-menu li { display: flex; justify-content: space-between; border-bottom: 1px dotted #b9a57f; padding: 2px 0; }
+  #sign button { margin-top: 8px; font: 700 13px system-ui; padding: 8px 12px; border-radius: 6px; border: 2px solid #4a3122; background: #fff; color: #2a2017; }
+  /* #endregion hud-css */
+</style>
+<script>
+  (() => {
+    const map = document.createElement('script');
+    map.type = 'importmap';
+    map.textContent = JSON.stringify({ imports: { three: '/vendor/three/three.module.js' } });
+    document.head.append(map);
+  })();
+</script>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Game UI before and after a style filter</h1>
+  <p class="lede">
+    Live restyling models can redraw a whole game frame in a new style, and they redraw every pixel, including the menus and the subtitles. I wanted to know where the HTML has to sit in the pipeline to come out exact. The town square here goes through a heavy painterly filter standing in for a model: it wobbles, flattens into strokes, inks the edges and adds paper. Switch the HUD and the café sign between before and after the filter, and measure how much of their text survives.
+  </p>
+
+  <div class="stage af-stage" id="af-stage">
+    <div class="af-viewport" id="af-viewport">
+      <canvas id="af-canvas" content="drawable" layoutsubtree aria-label="A small town square at sunset with a café sign, drawn through a painterly filter. The game HUD and the sign are the HTML inside this canvas.">
+        <!-- #region elements-html -->
+        <div id="hud">
+          <div class="health">HP <span class="bar"><i></i></span> 72</div>
+          <div class="menu">
+            <button type="button" data-say="Map: you are in Kettle Square">Map</button>
+            <button type="button" data-say="Bag: 3 coins, a brass key">Bag</button>
+          </div>
+          <p id="hud-toast" aria-live="polite"></p>
+          <section id="quest">
+            <h4>Quest</h4>
+            <p id="quest-text">Find the old well behind the café and bring back the brass key before the lamps go out.</p>
+          </section>
+        </div>
+        <form id="sign" onsubmit="return false">
+          <h3>The Crooked Kettle</h3>
+          <ul id="sign-menu">
+            <li><span>Leek soup</span><span>£4</span></li>
+            <li><span>Cheese toastie</span><span>£5</span></li>
+            <li><span>Pot of tea</span><span>£2</span></li>
+          </ul>
+          <button type="button" data-say="Order: one leek soup">Order soup</button>
+        </form>
+        <!-- #endregion elements-html -->
+      </canvas>
+    </div>
+    <div class="af-bar">
+      <div class="row">
+        <span>HUD and sign:</span>
+        <button type="button" data-mode="before" aria-pressed="true">Before the filter</button>
+        <button type="button" data-mode="after" aria-pressed="false">After the filter</button>
+      </div>
+      <div class="row">
+        <label>Filter <input id="af-strength" type="range" min="0" max="150" value="100"></label>
+        <output id="af-strength-out">100%</output>
+        <button type="button" id="af-pause">Hold still</button>
+        <button type="button" id="af-measure">Measure the text</button>
+      </div>
+      <output id="af-measure-out"></output>
+      <p id="af-note">Starting…</p>
+    </div>
+    <div id="af-fallback" class="af-fallback" hidden></div>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>three passes, the filter, the measurement</small></summary>
+    <ol>
+      <li data-code="/after-filter/filter.js#passes"><b>Three passes.</b> The scene and anything on the "before" layer into a target with a depth texture; the filter onto the screen; then the "after" layer on top, depth-tested.</li>
+      <li data-code="/after-filter/filter.js#filter"><b>The filter.</b> A warp, a Kuwahara filter, colour bands, ink and paper. It also writes the scene's depth with <code>gl_FragDepth</code>, which is what lets a sign drawn after it still go behind the lamp post.</li>
+      <li data-code="/after-filter/filter.js#layers"><b>Two elements, two layers.</b> The HUD is a plane fixed to the camera at one CSS pixel per pixel; the sign stands in the square. The switch moves both between layer 0 and layer 1.</li>
+      <li data-code="/after-filter/filter.js#measure"><b>Measuring.</b> Render the frame with the filter and without it into a target, read the text's rectangle from both, and count pixels within 24 levels.</li>
+      <li data-code="#elements-html"><b>The HTML.</b> A HUD and a café sign.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    The square is three.js on one WebGL context. The HUD and the sign are surfaces from <code>/lib/html3d.js</code>, uploaded with <code>texElementSubImage2D()</code> on <code>paint</code> and placed for input with <code>updateElementGeometry()</code>. Each frame has three passes. The scene, plus whatever is on the "before" layer, renders into a target that keeps its depth. A full-screen shader filters that onto the screen and copies the depth across. Then whatever is on the "after" layer renders on top, with the depth test still on.
+  </p>
+  <p>
+    The filter isn't a neural network. A real model would redraw text from scratch, which is worse than this; this shader is cheap and gives the same answer every time, so it can be measured. "Measure the text" renders the current setting twice into a target, with the filter and without, reads the rectangle of the quest text and of the sign's menu, and counts the pixels that differ by 24 levels or less on every channel. It reads once per press, and it reads from the target rather than the canvas.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">These render into a target and read it back, so they wait for a tap and run in a hidden copy of the page.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in headless Chromium 159 on 2026-12-23, in a hidden copy of the page at full filter strength: with the HUD drawn before the filter, 45.7% of the quest text's pixels stayed within 24 levels of the unfiltered frame. I couldn't read it.</li>
+    <li>Drawn after the filter, the same text matched 100%. That is the only place I found where text stays exact, which is no surprise, but it's good to see it measured.</li>
+    <li>The café sign drawn after the filter still went behind the lamp post, because the filter pass writes the scene's depth with <code>gl_FragDepth</code> and the last pass keeps the depth test. Its dish names matched 100%. The catch is that it looks pasted on: a crisp sign in a painted square.</li>
+    <li>Before the filter, the warp moved the Map button's picture 4.6 CSS pixels from its hit box. The hit box doesn't know about the filter, so a press on the edge you can see can miss.</li>
+    <li><code>TextDetector</code> isn't there without a flag, so the page counts pixels rather than reading the words back.</li>
+    <li>Not verified: the frame rate on a phone, and a real neural restyle in place of this shader.</li>
+  </ul>
+</main>
+<script type="module" src="/after-filter/filter.js"></script>
+</body>
+</html>
