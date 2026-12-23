@@ -35,7 +35,7 @@ desk.addEventListener('change', (e) => {
   pressOn(x); moves++;
   const n = lit();
   status.textContent = n === SIZE * SIZE ? `Every lantern is lit, in ${moves} moves.` : `${x.el.querySelector('span').textContent} is ${x.box.checked ? 'lit' : 'out'}. ${neighbours(x).length} next to it changed. ${n} of ${SIZE * SIZE} lit.`;
-  if (n === SIZE * SIZE) won = performance.now();
+  won = n === SIZE * SIZE ? performance.now() : 0;
   stage.request();
 });
 let moves = 0, won = 0;

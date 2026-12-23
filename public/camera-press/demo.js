@@ -23,18 +23,40 @@ function drawTest() {
   c.fillStyle = '#8a7a6a'; c.fillRect(30, 150, 120, 90);                     // a shape in the room
   c.fillStyle = '#e0302a'; c.beginPath(); c.arc(d.x, d.y, d.r, 0, Math.PI * 2); c.fill();
 }
+// Each start() or stop() takes a new turn number, so a camera that answers after another button was pressed
+// is shut straight away instead of being left running.
+let turn = 0;
 async function start(kind) {
-  stop();
+  stop(); const mine = ++turn;
   if (kind === 'camera') {
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false }); }
-    catch (e) { say.value = `No camera: ${e.name}. Try the test video.`; return; }
-  } else { drawTest(); stream = test.captureStream(30); testTimer = setInterval(drawTest, 33); }
+    let got;
+    try { got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false }); }
+    catch (e) { if (mine === turn) say.value = `No camera: ${e.name}. Try the test video.`; return; }
+    if (mine !== turn) { got.getTracks().forEach((t) => t.stop()); return; }
+    stream = got;
+  } else { drawTest(); stream = test.captureStream(30); testTimer = setInterval(drawTest, 33); if (tour.on) { tour.i = 0; tour.timer = setTimeout(tourNext, 300); } }
   source = kind; video.srcObject = stream; await video.play().catch(() => {});
+  if (mine !== turn) return;
   say.value = kind === 'camera' ? 'Camera on. Hold up something red, or tap the picture on the colour you want to follow.' : 'Test video on: a red dot stands in for your fingertip.';
   $('cp-stop').disabled = false; stage.request();
 }
 let testTimer = 0;
-function stop() { clearInterval(testTimer); stream?.getTracks().forEach((t) => t.stop()); stream = null; source = 'none'; video.srcObject = null; $('cp-stop').disabled = true; pointer.seen = false; }
+// The test video's dot visits the panel's controls in turn, resting on each long enough to press it. A stage
+// point is turned into a point in the video by undoing the mirror and the crop from the last paint.
+const tour = { on: true, i: 0, timer: 0 };
+function tourNext() {
+  clearTimeout(tour.timer); if (!tour.on || source === 'none' && !stream) return;
+  if (view) {
+    const stops = [['#cp-lights', 0.5], ['#cp-dim', 0.25], ['button[data-scene="1,35"]', 0.5], ['#cp-dim', 0.8], ['button[data-scene="0,0"]', 0.5], ['button[data-scene="1,100"]', 0.5]];
+    const [sel, f] = stops[tour.i++ % stops.length], el = panel.querySelector(sel), P = place(view.w, view.h);
+    let X = P.x, Y = P.y; for (let n = el; n && n !== panel; n = n.offsetParent) { X += n.offsetLeft; Y += n.offsetTop; }
+    X += el.offsetWidth * f; Y += el.offsetHeight / 2;
+    testDot.tx = (view.w - X - view.ox) / view.s; testDot.ty = (Y - view.oy) / view.s;
+  }
+  tour.timer = setTimeout(tourNext, 3200);
+}
+let view = null;
+function stop() { turn++; clearInterval(testTimer); clearTimeout(tour.timer); stream?.getTracks().forEach((t) => t.stop()); stream = null; source = 'none'; video.srcObject = null; $('cp-stop').disabled = true; pointer.seen = false; }
 $('cp-camera').addEventListener('click', () => start('camera'));
 $('cp-test').addEventListener('click', () => start('test'));
 $('cp-stop').addEventListener('click', () => { stop(); say.value = 'Stopped.'; stage.request(); });
@@ -66,7 +88,9 @@ function track() {
 // Tap the picture to follow the colour under your finger instead.
 desk.addEventListener('click', (e) => {
   if (source === 'none' || e.target !== desk) return;
-  const r = desk.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  if (!view) return;
+  // The picture is cropped to fill the stage, so undo the crop to find the place in the frame.
+  const r = desk.getBoundingClientRect(), x = clamp((e.clientX - r.left - view.ox) / (view.vw * view.s), 0, 0.999), y = clamp((e.clientY - r.top - view.oy) / (view.vh * view.s), 0, 0.999);
   sctx.save(); sctx.scale(-1, 1); sctx.drawImage(video, -80, 0, 80, 60); sctx.restore();
   const p = sctx.getImageData(Math.floor(x * 80), Math.floor(y * 60), 1, 1).data, c = hsv(p[0], p[1], p[2]);
   if (c.s < 0.25) { say.value = 'That colour is too grey to follow. Pick something bright.'; return; }
@@ -106,16 +130,17 @@ const stage = mount(desk, (ctx, w, h, now) => {
     // The view, mirrored and cropped to fill the stage.
     const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(w / vw, h / vh);
     ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1); ctx.drawImage(video, (w - vw * s) / 2, (h - vh * s) / 2, vw * s, vh * s); ctx.restore();
-    const vs = { s, ox: (w - vw * s) / 2, oy: (h - vh * s) / 2, vw, vh };
+    const vs = { s, ox: (w - vw * s) / 2, oy: (h - vh * s) / 2, vw, vh, w, h }; view = vs;
     const t = track();
     if (t) {
       const x = vs.ox + t.x * vw * s, y = vs.oy + t.y * vh * s;
       if (!pointer.seen) { pointer.x = x; pointer.y = y; pointer.ax = x; pointer.ay = y; pointer.since = now; }
       pointer.x = lerp(pointer.x, x, 0.5); pointer.y = lerp(pointer.y, y, 0.5); pointer.seen = true;
-      if (Math.hypot(pointer.x - pointer.ax, pointer.y - pointer.ay) > 14) { pointer.ax = pointer.x; pointer.ay = pointer.y; pointer.since = now; }
+      if (Math.hypot(pointer.x - pointer.ax, pointer.y - pointer.ay) > 14) { pointer.ax = pointer.x; pointer.ay = pointer.y; pointer.since = now; pointer.done = false; }
       pointer.sizes.push([now, t.n]); while (pointer.sizes.length && now - pointer.sizes[0][0] > 300) pointer.sizes.shift();
       const grew = pointer.sizes.length > 3 && t.n > pointer.sizes[0][1] * 1.5;
-      if (now > pointer.cool && (now - pointer.since > 900 || grew)) { press(pointer.x, pointer.y); pointer.cool = now + 900; pointer.since = now + 900; }
+      // A pointer held on one spot presses once; it has to move off before it can dwell again.
+      if (now > pointer.cool && ((!pointer.done && now - pointer.since > 900) || grew)) { press(pointer.x, pointer.y); pointer.cool = now + 900; pointer.done = true; }
     } else pointer.seen = false;
   } else {
     ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '14px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -129,7 +154,7 @@ const stage = mount(desk, (ctx, w, h, now) => {
   if ($('cp-lights').checked) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = `rgba(255,200,90,${(+$('cp-dim').value / 100 * 0.6).toFixed(2)})`; ctx.fillRect(0, 0, w, h); ctx.restore(); }
   // The pointer, with a ring that fills while it dwells.
   if (live && pointer.seen) {
-    const k = clamp((now - pointer.since) / 900);
+    const k = pointer.done ? 0 : clamp((now - pointer.since) / 900);
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 14, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = '#22c55e'; ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 14, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 3, 0, Math.PI * 2); ctx.fill();
@@ -154,7 +179,7 @@ for (const b of panel.querySelectorAll('[data-scene]')) b.addEventListener('clic
 // #endregion panel
 
 if (stage.plain) $('cp-status').textContent = 'Without the API the panel is plain HTML under the video.';
-window.__cam = { start, stop, testDot, pointer, get source() { return source; }, place, panel };
+window.__cam = { start, stop, testDot, tour, pointer, get source() { return source; }, place, panel };
 
 // ---------------------------------------------------------------- live checks, on their own fixtures
 const need = (ok, t) => { if (!ok) throw new Error(t); return t; };

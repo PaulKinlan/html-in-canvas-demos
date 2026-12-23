@@ -19,6 +19,9 @@ Idea 73 ("The camera as the input device") in the ambitious experiences list. Th
 - The pointer is the centre of pixels within 18° of the chosen hue, with enough saturation and light. A tap on the picture picks the colour there (one read, on the tap).
 - A press is 0.9 s within 14 px, or the patch growing by half in 0.3 s. The element under the pointer is found with `elementFromPoint()`, through the canvas's hit regions, and sent pointer events and a click. A range is set from where along it the pointer is.
 
+- The test video's dot visits each control in turn (Lights, brightness 25%, Evening, brightness 80%, All off, Bright) every 3.2 s, and each was pressed in a scripted run. A pointer held on one spot presses once and has to move off before it can press again.
+- A tap on the picture is mapped through the crop before it samples a colour. A camera that answers after Stop or another button is shut at once.
+
 ## Not verified
 
 - With a real camera, on the phone or a laptop: whether colour tracking holds up in a real room, and the frame rate with an 80 by 60 read every frame.
