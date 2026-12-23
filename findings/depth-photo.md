@@ -27,6 +27,8 @@ A photo of a courtyard is turned into a relief: a 192 by 128 grid whose vertices
 - In review by touch at 412 px, the first version wasn't usable on a phone: the portrait crop shows only the middle of the photo, so the sign was off the edge, the menu's Order buttons were behind the post, and Pin it was behind the tree. A stage narrower than the photo now gets its own anchors and bigger cards, the Order buttons are on the left, and Pin it is on the right.
 - Picking your own photo kept the courtyard, squeezed to the new shape: three.js keeps a texture's storage at its first size. The texture is disposed before the new picture goes in. The file picker is also disabled while the model runs, so a new photo can't get the old one's depth.
 
+- A card's plane is sized from the element once, so a card that grew (orders, pinned notes) was drawn squashed: the note went from 1.29 to 1.79 wide to high in its plane after three notes. The cards now have fixed heights with `overflow: clip`, and pinned notes are listed on the right, clear of the tree.
+
 ## Not verified
 
 - Anything on the phone: the frame rate, the WebGPU route on a real GPU, the model's time there, and whether the 27 MB download and its memory fit alongside the page.
