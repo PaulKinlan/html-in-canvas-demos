@@ -104,7 +104,7 @@ function lettersOf(el) {
   }
   return out;
 }
-/** A Range can't reach inside an input, so its text is piped left to right as one. */
+/** A Range can't reach inside a text box, so its text is piped left to right as one. */
 function boxOf(el) { const o = house.getBoundingClientRect(), r = el.getBoundingClientRect(); return [[r.left - o.left, r.top - o.top, r.width, r.height, 'sweep']]; }
 function pipe(els, start = clock + 0.2) {
   if (!when) return;
@@ -112,7 +112,7 @@ function pipe(els, start = clock + 0.2) {
   if (clock - epoch > 50) { epoch = clock; when.fill(0); plan = plan.filter((p) => p.start + p.dur > clock); }
   let t = start;
   for (const el of els) {
-    const boxes = el.matches('input') ? boxOf(el) : lettersOf(el);
+    const boxes = el.matches('textarea') ? boxOf(el) : lettersOf(el);
     for (const [x, y, w, h, sweep] of boxes) {
       const dur = sweep ? Math.max(0.6, w / 90) : PER_LETTER, s = t; plan.push({ x, y, w, h, start: s, dur, sweep: !!sweep }); t += dur;
       for (let py = Math.max(0, Math.floor(y)); py < Math.min(H, y + h); py++) for (let px = Math.max(0, Math.floor(x)); px < Math.min(W, x + w); px++) {
@@ -157,7 +157,17 @@ const wake = () => scene.wake();
 
 // #region hand
 // Typing in the sign or the window waits until you stop, then that part is piped again.
-const later = new Map();
+const later = new Map(), sign = house.querySelector('.sign'), who = $('who');
+/** Set the words in smaller letters until they fit the wall or the window. */
+function fit(el, big, small) { let size = big; el.style.fontSize = el.style.overflowWrap = ''; const over = () => el.scrollWidth > el.clientWidth || (el === who && el.offsetHeight > 84); while (over() && size > small) el.style.fontSize = `${--size}px`; if (over()) el.style.overflowWrap = 'anywhere'; }
+const fitAll = () => { fit(sign, 34, 14); fit(who, 20, 12); };
+// The sign is one line of up to 32 letters. Enter finishes it, and a pasted line break becomes a space.
+house.addEventListener('beforeinput', (e) => {
+  if (e.target !== sign && e.target !== who) return; if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) { e.preventDefault(); e.target.blur(); return; }
+  if (e.target === sign && !e.isComposing && e.inputType.startsWith('insert') && getSelection().isCollapsed && sign.textContent.length + (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').length > 32) e.preventDefault();
+});
+house.addEventListener('input', (e) => { if (e.target === who && /\n/.test(who.value)) who.value = who.value.replace(/\s*\n\s*/g, ' '); if (e.target === sign && !e.isComposing && (sign.childElementCount || /\n/.test(sign.textContent) || sign.textContent.length > 32)) { sign.textContent = sign.innerText.replace(/\s*\n\s*/g, ' ').trim().slice(0, 32); getSelection().selectAllChildren(sign); getSelection().collapseToEnd(); } if (e.target === sign || e.target === who) fitAll(); });
+new ResizeObserver(fitAll).observe(house);
 house.addEventListener('input', (e) => { const part = e.target.closest('[data-pipe]'); if (!part) return wake(); clearTimeout(later.get(part)); later.set(part, setTimeout(() => pipe([part]), 600)); wake(); });
 house.addEventListener('change', wake);
 let audio = null;
