@@ -17,7 +17,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `fog-light-perf` after 2.5 seconds.
+- Speed on a phone since the fog was made coarser. It drew 35 paints a second on my phone before that (Chrome 161, Android, 2026-12-23), with fog at 1 pixel per CSS pixel. It's 0.7 now.
 
 ## Open ideas
 

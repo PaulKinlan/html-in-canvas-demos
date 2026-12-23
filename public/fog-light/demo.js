@@ -68,7 +68,7 @@ void main() {
 let clock = 0, calm = 0, angle = -1.15, going = true, speed = 0.62, goal = null, held = false;
 const scene = pageScene(canvas, page, {
   name: 'fog-light', status: $('status'),
-  setup({ sim, W, H }) { const k = { fog: sim.target(W, H, 'rgba16f'), p1: sim.program(FOG), p2: sim.program(LOOK) }; k.free = () => { sim.free(k.fog); sim.gl.deleteProgram(k.p1.p); sim.gl.deleteProgram(k.p2.p); }; return k; },
+  setup({ sim, W, H }) { const k = { fog: sim.target(Math.round(W * 0.7), Math.round(H * 0.7), 'rgba16f'), p1: sim.program(FOG), p2: sim.program(LOOK) }; k.free = () => { sim.free(k.fog); sim.gl.deleteProgram(k.p1.p); sim.gl.deleteProgram(k.p2.p); }; return k; },
   frame({ sim, kit: k, page: tex, dt, W, H }) {
     const still = reduced.matches; calm += dt; clock += still ? 0 : dt; if (goal !== null) { const by = Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle)); angle += by * (still ? 1 : Math.min(1, dt * 8)); if (!held && Math.abs(by) < 0.01) goal = null; } else if (still) angle = 0.10; else { speed += ((going ? 0.62 : 0) - speed) * Math.min(1, dt * 2); angle += speed * dt; }
     // An angle of nothing is straight at you.
