@@ -2,6 +2,7 @@
 // along with the lines round them where the waves cancel out. The words are never drawn as text.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -15,6 +16,8 @@ const wave = () => 118 - pitch.valueAsNumber * 0.80;
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float inkOf(vec4 t) { return max(t.r, max(t.g, t.b)); }
@@ -71,7 +74,7 @@ uniform sampler2D uSheet, uPage, uPile; uniform vec2 uSize;
 void main() {
   vec2 p = vUv * uSize, e = 1.0 / vec2(textureSize(uSheet, 0)), f = 1.0 / uSize; vec4 s = texture(uSheet, vUv);
   float dx = texture(uSheet, vUv + vec2(e.x, 0)).x - texture(uSheet, vUv - vec2(e.x, 0)).x, dy = texture(uSheet, vUv + vec2(0, e.y)).x - texture(uSheet, vUv - vec2(0, e.y)).x;
-  float brush = noise(vec2(p.x * 0.05, p.y * 1.9)) * 0.6 + noise(vec2(p.x * 0.25, p.y * 4.0)) * 0.4; float shine = exp(-pow((vUv.x * 0.8 + vUv.y * 0.35 - 0.42 + dx * 0.55 + dy * 0.25) * 2.3, 2.0));
+  float brush = noise(vec2(p.x * 0.05, p.y * 1.9)) * 0.6 + noise(vec2(p.x * 0.25, p.y * 4.0)) * 0.4; float shine = exp(-sq((vUv.x * 0.8 + vUv.y * 0.35 - 0.42 + dx * 0.55 + dy * 0.25) * 2.3));
   vec3 c = mix(vec3(0.030, 0.036, 0.052), vec3(0.150, 0.165, 0.205), shine * (0.55 + 0.45 * brush)) * (0.80 + 0.35 * brush); c += vec3(0.16, 0.22, 0.34) * max(-(dx * 0.6 + dy * 0.8), 0.0) * 0.55;
   vec4 t = texture(uPage, vUv); float ink = inkOf(t), lip = inkOf(texture(uPage, vUv + f * 0.8)) - inkOf(texture(uPage, vUv - f * 0.8)); c = mix(c, c * 0.55 + t.rgb * 0.085, ink) + max(lip, 0.0) * vec3(0.10, 0.11, 0.13);
   // The sand as a heap: its shadow on the metal, then its slopes, lit from the top left.
@@ -131,6 +134,7 @@ function hum() {
 pitch.addEventListener('input', wake); sound.addEventListener('change', wake); $('toss').addEventListener('click', () => { toss = 0.5; thrown = 1 + Math.random() * 9; wake(); });
 page.addEventListener('input', wake); page.addEventListener('submit', (e) => e.preventDefault());
 const spot = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+dragDraws(canvas);
 canvas.addEventListener('pointerdown', (e) => { if (e.target.closest('input, button, label, h2')) return; const [x, y] = spot(e); hand = { x, y, dx: 0, dy: 0, held: true }; wake(); });
 canvas.addEventListener('pointermove', (e) => { if (!hand) return; const [x, y] = spot(e); Object.assign(hand, { dx: x - hand.x, dy: y - hand.y, x, y }); wake(); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (hand) hand.held = false; });

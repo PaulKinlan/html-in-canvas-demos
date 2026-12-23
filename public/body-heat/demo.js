@@ -27,7 +27,7 @@ float heat(vec2 uv) {
 // Liquid crystals throw back one colour at a time as they warm: red, then green, then blue.
 vec3 crystal(float t) {
   vec3 c = exp(-pow((vec3(t) - vec3(0.19, 0.40, 0.66)) / vec3(0.17, 0.21, 0.20), vec3(2.0)));
-  c = c * vec3(0.95, 0.80, 1.05) + vec3(0.40, 0.02, 0.22) * exp(-pow((t - 0.84) / 0.11, 2.0));
+  c = c * vec3(0.95, 0.80, 1.05) + vec3(0.40, 0.02, 0.22) * exp(-pow(abs((t - 0.84) / 0.11), 2.0));
   return mix(c, vec3(dot(c, vec3(0.33))), 0.10);
 }
 void main() {

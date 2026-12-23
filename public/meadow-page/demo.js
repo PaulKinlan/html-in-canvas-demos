@@ -2,6 +2,7 @@
 // wind goes over it in waves and a finger parts it. Change the words and the flowers die back and grow again.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -49,7 +50,7 @@ void main() {
   } else {
     // Three in every four blades in the ink carries a flower. Its head sits on top of its own stalk.
     float on = g.x * step(0.22, r.w) * step(wood, 0.5), big = (3.3 + 2.0 * r.z) * smoothstep(0.25, 1.0, on); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0, head = p + vec2(lean * tall, -tall * (1.0 - drop) + bend.y * tall * 0.75); vec2 q = head + vec2(c.x, c.y * (0.80 - 0.18 * wind)) * big; if (on < 0.02) q = vec2(-99);
-    vec3 petal = g.yzw; petal = mix(petal, petal.gbr * 0.5 + 0.5 * petal, (r.x - 0.5) * 0.5); petal = mix(petal * (0.75 + 0.5 * r.y), vec3(1.0, 0.95, 0.90), step(0.90, r.x) * 0.75); vC = pow(petal, vec3(1.6)); vQ = c; vK = vec4(r.xyz, wind); gl_Position = vec4(q / uSize * 2.0 - 1.0, 0, 1);
+    vec3 petal = g.yzw; petal = mix(petal, petal.gbr * 0.5 + 0.5 * petal, (r.x - 0.5) * 0.5); petal = mix(petal * (0.75 + 0.5 * r.y), vec3(1.0, 0.95, 0.90), step(0.90, r.x) * 0.75); vC = pow(max(petal, 0.0), vec3(1.6)); vQ = c; vK = vec4(r.xyz, wind); gl_Position = vec4(q / uSize * 2.0 - 1.0, 0, 1);
   }
 }`;
 const BLADE_F = `#version 300 es
@@ -104,6 +105,7 @@ const scene = pageScene(canvas, page, {
 
 // #region hand
 const wake = () => { calm = 0; scene.wake(); };
+dragDraws(canvas);
 canvas.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); if (!hand) last = null; hand = [e.clientX - r.left, e.clientY - r.top + 10]; wake(); });
 canvas.addEventListener('pointerleave', () => { hand = last = null; }); addEventListener('pointercancel', () => { hand = last = null; });
 page.addEventListener('input', wake);

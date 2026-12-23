@@ -483,6 +483,7 @@ void main() {
   float seam = 1.0 - 0.045 * (1.0 - smoothstep(0.0, 1.5, min(g.x, g.y)));
 
   // Fine plaster/concrete grain.
+  // gfx-allow: shader-hash one value for each cell, and nothing blends two cells
   float grain = fract(sin(dot(floor(vWorld.xyz * 60.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   baseCol *= seam * (0.985 + 0.03 * grain);
 

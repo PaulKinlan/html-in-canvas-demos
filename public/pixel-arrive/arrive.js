@@ -59,11 +59,7 @@ const float CELL = 24.0;
 const float WIN = 0.5;
 const float JIT = 0.15;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 vec3 emerald(float k) {
   return mix(vec3(0.010, 0.140, 0.085), vec3(0.560, 1.000, 0.800), k);

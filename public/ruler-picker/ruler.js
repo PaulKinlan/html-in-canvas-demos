@@ -290,9 +290,9 @@ void main() {
       // Snell rim shadow, darkened glass reflection bar, and crisp rim highlight
       float ry = clamp((vUv.y - uRulerRect.y) / max(uRulerRect.w - uRulerRect.y, 0.001), 0.0, 1.0);
       float rimShade = smoothstep(0.74, 0.96, s) * (1.0 - smoothstep(0.96, 1.0, s));
-      float rimHighlight = exp(-pow((s - 0.94) / 0.032, 2.0)) * (0.16 + 0.09 * uDragIntensity);
-      float topBar = exp(-pow((ry - 0.16) / 0.055, 2.0)) * (0.13 + 0.08 * uDragIntensity) * (0.5 + 0.5 * cylH);
-      float darkBar = exp(-pow((ry - 0.30) / 0.085, 2.0)) * 0.24 * (0.55 + 0.45 * cylH);
+      float rimHighlight = exp(-pow(abs((s - 0.94) / 0.032), 2.0)) * (0.16 + 0.09 * uDragIntensity);
+      float topBar = exp(-pow(abs((ry - 0.16) / 0.055), 2.0)) * (0.13 + 0.08 * uDragIntensity) * (0.5 + 0.5 * cylH);
+      float darkBar = exp(-pow(abs((ry - 0.30) / 0.085), 2.0)) * 0.24 * (0.55 + 0.45 * cylH);
 
       col.rgb *= mix(1.0, 0.56, rimShade * uLensActive);
       col.rgb *= (1.0 - darkBar * uLensActive);
@@ -309,7 +309,7 @@ void main() {
     float drumShade = mix(0.36, 1.08, pow(max(cyl, 0.0), 0.52));
     float topVig = exp(-oy * 8.5) * 0.40;
     float botVig = exp(-(1.0 - oy) * 8.5) * 0.46;
-    float glint = exp(-pow((oy - 0.22) / 0.055, 2.0)) * 0.085;
+    float glint = exp(-pow(abs((oy - 0.22) / 0.055), 2.0)) * 0.085;
     col.rgb = col.rgb * drumShade * (1.0 - topVig - botVig) + vec3(0.86, 0.91, 1.0) * glint * col.a;
   }
 

@@ -12,6 +12,8 @@ const SIDE = 16, DROPS = SIDE * SIDE, STEP = 1 / 60, REST = 30, SILL = 152;
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 const float SILL = ${SILL}.0;
@@ -26,7 +28,7 @@ void main() {
   for (int i = 0; i < 3; i++) { float k = float(i), w = 62.0 - 6.0 * k, x = p.x + 23.0 * k * k + 11.0, n = floor(x / w), top = street - (500.0 - 130.0 * k) * (0.45 + 0.75 * hash(vec2(n, k + 1.0))); if (p.y > top && fract(x / w) < 0.93) { c = mix(vec3(0.040, 0.042, 0.082), vec3(0.018, 0.018, 0.034), k * 0.5) * (1.0 + 0.6 * (1.0 - smoothstep(top, top + 160.0, p.y))); vec2 g = vec2(7.0 + k, 10.0 + 2.0 * k), cell = floor(vec2(fract(x / w) * w, p.y - top) / g), o = fract(vec2(fract(x / w) * w, p.y - top) / g); float h = hash(cell + n * 7.1 + k * 31.0); if (h > 0.70 && abs(o.x - 0.5) < 0.30 && abs(o.y - 0.5) < 0.32) c += mix(vec3(1.0, 0.70, 0.36), vec3(0.62, 0.80, 1.0), step(0.93, h)) * (0.35 + 0.65 * hash(cell + 3.0)) * (0.45 + 0.22 * k); } }
   // Shop signs and street lamps, and then cars going past.
   for (int i = 0; i < 11; i++) { float k = float(i), h = hash(vec2(k, 5.0)); vec2 at = vec2((k + 0.2 + 0.6 * h) / 11.0 * uSize.x, street - 14.0 - 92.0 * hash(vec2(k, 8.0))), d = abs(p - at) - vec2(3.0 + 6.0 * hash(vec2(k, 2.0)), 5.0 + 13.0 * h * h); c += lamp(hash(vec2(k, 11.0))) * 1.25 * smoothstep(1.0, 0.0, max(d.x, d.y)); }
-  if (p.y > street) { float down = p.y - street; c = vec3(0.018, 0.018, 0.030) + vec3(0.05, 0.035, 0.03) * noise(vec2(p.x * 0.05, down * 0.5)); for (int i = 0; i < 11; i++) { float k = float(i), h = hash(vec2(k, 5.0)); float x = (k + 0.2 + 0.6 * h) / 11.0 * uSize.x; c += lamp(hash(vec2(k, 11.0))) * 0.26 * exp(-pow((p.x - x + (noise(vec2(k, down * 0.35)) - 0.5) * 7.0) / 6.0, 2.0)) * exp(-down / 46.0); } }
+  if (p.y > street) { float down = p.y - street; c = vec3(0.018, 0.018, 0.030) + vec3(0.05, 0.035, 0.03) * noise(vec2(p.x * 0.05, down * 0.5)); for (int i = 0; i < 11; i++) { float k = float(i), h = hash(vec2(k, 5.0)); float x = (k + 0.2 + 0.6 * h) / 11.0 * uSize.x; c += lamp(hash(vec2(k, 11.0))) * 0.26 * exp(-sq((p.x - x + (noise(vec2(k, down * 0.35)) - 0.5) * 7.0) / 6.0)) * exp(-down / 46.0); } }
   for (int i = 0; i < 7; i++) { float k = float(i), way = mod(k, 2.0) * 2.0 - 1.0, x = mod(hash(vec2(k, 21.0)) * 700.0 + way * uClock * (17.0 + 13.0 * hash(vec2(k, 22.0))), uSize.x + 160.0) - 80.0, y = street + (way > 0.0 ? 30.0 : 12.0); for (int j = 0; j < 2; j++) { vec2 d = p - vec2(x + float(j) * 7.0, y); vec3 hue = way > 0.0 ? vec3(1.0, 0.10, 0.09) : vec3(1.0, 0.95, 0.80); c += hue * (1.7 * smoothstep(3.0, 1.6, length(d)) + 0.18 * exp(-length(d) / 9.0)); } }
   outColor = vec4(min(c, 1.0), 1);
 }`;
@@ -91,7 +93,7 @@ void main() {
     float bar = min(min(p.x, uSize.x - p.x), p.y); c *= 0.30 + 0.70 * smoothstep(9.0, 26.0, bar); if (bar < 11.0) c = vec3(0.13, 0.115, 0.115) * (0.7 + 0.5 * smoothstep(0.0, 11.0, bar)) + textureLod(uCity, vUv, 6.0).rgb * 0.18 * smoothstep(6.0, 11.0, bar);
   } else {
     // The sill, with some of the light from outside on it.
-    float down = p.y - edge; float grain = noise(vec2(p.x * 0.014 + noise(p * vec2(0.01, 0.06)) * 2.0, p.y * 0.55)); c = mix(vec3(0.150, 0.105, 0.085), vec3(0.075, 0.050, 0.044), down / SILL) * (0.65 + 0.7 * grain); c += textureLod(uCity, vec2(vUv.x, (edge - 60.0 - down * 0.7) * f.y), 5.5).rgb * 0.42 * exp(-down / 70.0); c *= 0.45 + 0.55 * smoothstep(0.0, 9.0, down); c += vec3(0.35, 0.36, 0.42) * exp(-pow((down - 9.0) / 1.2, 2.0)) * 0.5;
+    float down = p.y - edge; float grain = noise(vec2(p.x * 0.014 + noise(p * vec2(0.01, 0.06)) * 2.0, p.y * 0.55)); c = mix(vec3(0.150, 0.105, 0.085), vec3(0.075, 0.050, 0.044), down / SILL) * (0.65 + 0.7 * grain); c += textureLod(uCity, vec2(vUv.x, (edge - 60.0 - down * 0.7) * f.y), 5.5).rgb * 0.42 * exp(-down / 70.0); c *= 0.45 + 0.55 * smoothstep(0.0, 9.0, down); c += vec3(0.35, 0.36, 0.42) * exp(-sq((down - 9.0) / 1.2)) * 0.5;
     vec4 t = texture(uPage, vUv); c *= 1.0 - 0.6 * texture(uPage, vUv - vec2(1.0, 4.0) * f).a * (1.0 - t.a); c = mix(c, t.rgb / max(t.a, 0.01) * (0.90 + 0.10 * noise(p * vec2(0.3, 0.8))), t.a);
   }
   outColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 180.0, 1);
