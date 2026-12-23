@@ -1,6 +1,6 @@
 # A platformer on the page's own lines (`/line-runner/`)
 
-Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide) on 2026-12-23. The first version also ran on Paul's phone that day; the version here, reworked after that, has not.
+Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide) on 2026-12-23. Both the first version and this rework also ran on Paul's phone that day (Android, Chrome 161).
 
 | Question | Result | Notes |
 |---|---|---|
@@ -14,7 +14,7 @@ Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide) o
 | Do paint events name the article while the runner moves and nothing in the page changes? | no | 120 paint events in 2 s of running, none named it, so the ledges were measured 0 times. One change to the text: measured once. |
 | Can a range's thumb be something to stand on? | yes | The thumb has no client rect, so its place is worked out from the value, the input's rect and the thumb width in the CSS. A touch drag on the drawn range moved it and the runner on it. |
 | Can the level be finished by touch alone? | yes, by emulated touch | A script played it at 412 by 760 with CDP touch points on the pad (two fingers), the drawn text line, the drawn range and the door, and keyboard events for the typing: 26.5 s, twice. |
-| Frame rate on the phone | 60 paints a second | `line-runner-perf` report from the first version, canvas 1248 x 2122. |
+| Frame rate on the phone | 60 paints a second | `line-runner-perf` reports: 59.9 for the first version (canvas 1248 x 2122), 60.2 for this one (1248 x 1980, 0.8 ms to measure the level). No errors. |
 
 ## What the phone showed
 
@@ -39,7 +39,7 @@ Paul couldn't open the door in the first version. No error was reported, so thes
 
 ## Not verified
 
-- This version on the phone: real thumbs on the pad, sliding between left and right, vibration, the Full screen button.
+- How it plays on the phone: real thumbs on the pad, sliding between left and right, vibration, the Full screen button.
 - The on-screen keyboard: what it does to the page and the view while you type into the short line and the door.
 - A real gamepad (the `gamepadconnected` path).
 - Fonts: the level was laid out with the container's fonts. On Android the lines are Roboto and their ends move. I expect the same routes, but that is not verified.
