@@ -2,7 +2,7 @@
 
 Added 2026-12-23. A form painted in gold on a shop window. Frost spreads in from the frame and on the paint, drawn as six-armed crystals with branches. Breath (a button or the microphone) or a finger melts it, and it grows back.
 
-Measured in the test browser, Chromium 157 headless with software rendering (SwiftShader), 2026-12-23, 412 px wide (C157). Nothing here has been run on a phone yet.
+Measured in the test browser, Chromium 157 headless with software rendering (SwiftShader), 2026-12-23, 412 px wide (C157), unless a row says otherwise.
 
 | Question | Result |
 |---|---|
@@ -10,6 +10,9 @@ Measured in the test browser, Chromium 157 headless with software rendering (Swi
 | Does breath melt it, and does it come back? | Yes. In a circle of 40 cells round the mouth, 514 cells were frozen before one breath, 0 after 3 s, and 511 again 1,800 steps later. Over the whole window 39,323 went to 23,199 and back to 37,160 |
 | Do the controls work under the frost? | Yes. With the field frosted over, a click on it focused it and typing put "Holly" in it, and a click on the button breathed on the glass |
 | Can the needles themselves be simulated, cell by cell? | Not well. Two tries: a frozen cell kept the direction of its crystal and empty cells along one of six directions froze next. The first made a maze over the whole window. With growth only from tips it made short scratches, because tips from many seeds ran into each other. I swapped it for a simulated front and crystals drawn by the shader |
+| How fast is it on a phone? | Reported by the page's speed report from Android Chrome 161, 2026-12-23: 34 paints a second at 1248 by 1920 device pixels, slowest frame 119 ms, 1.0 ms of script a frame. So the cost is in the shader passes |
+| Does rubbing work everywhere on the glass? | Not at first. Checked by another session with touch emulation in Chromium 159 at scale 3: a 110 px vertical rub that started on the heading, or beside the controls, scrolled the page 95 px. Now a finger that holds still for 220 ms before moving rubs, because the page cancels its first move; a quick swipe still scrolls |
+| Does a long heading cover the field? | It did: five lines made it 384 px tall. It now gets smaller as lines are added, down to 22 px |
 | Do the dice rolls have seams? | No, in plain script: the whole-number roll used by the shader has mean 0.500 over 40,000 cells and no step between neighbouring columns over 0.12 (live check). On a phone GPU: not verified |
 
 ## Things that bit
@@ -19,7 +22,7 @@ Measured in the test browser, Chromium 157 headless with software rendering (Swi
 
 ## Not verified
 
-- Speed on a phone. One simulation pass on 190 by 320 cells per step at 90 steps a second, then one full-screen pass with two crystal patterns. The page sends `frost-perf`.
+- The hold-then-rub on a real phone. Emulated touch only.
 - The microphone with a real breath. The level is the RMS of 1,024 samples from an `AnalyserNode`, with echo cancellation, noise suppression and gain control off. The threshold (0.05) is a guess.
 
 ## Open ideas

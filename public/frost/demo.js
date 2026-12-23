@@ -134,6 +134,15 @@ canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('label, 
 addEventListener('pointermove', (e) => { if (held) for (const one of e.getCoalescedEvents?.() ?? [e]) spot(one); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { held = false; });
 page.addEventListener('input', wake);
+// A quick swipe on the window scrolls the page. Hold your finger still for a moment first and it rubs instead: the first
+// move after the hold is cancelled, so the browser never starts a scroll. Taps on the heading still edit it.
+let down = 0;
+canvas.addEventListener('touchstart', (e) => { down = e.target.closest?.('input, label, button') ? 0 : performance.now(); }, { passive: true });
+canvas.addEventListener('touchmove', (e) => { if (down && performance.now() - down > 220 && e.cancelable) e.preventDefault(); else down = 0; }, { passive: false });
+// A long heading gets smaller instead of growing into the field.
+const words = $('words');
+const fit = () => { let px = 64; words.style.fontSize = ''; while (words.offsetHeight > 270 && px > 26) { px -= 4; words.style.fontSize = `${px}px`; } };
+words.addEventListener('input', fit);
 page.addEventListener('submit', (e) => { e.preventDefault(); breath = 1.6; wake(); });
 // Breath on the microphone is loud, broadband noise. Its level is read each frame from an analyser, not from pixels.
 listen.addEventListener('change', async () => {
