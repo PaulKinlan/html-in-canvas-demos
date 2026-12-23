@@ -203,7 +203,7 @@ void main() {
     if (uMode < 0.5) { if (ground) { float t2; col = inside(p, d * vec3(1, -1, 1), t2); } c = vec4(col, 1.0); }
     else if (ground) {
       float graze = pow(1.0 - clamp(d.y / length(d), 0.0, 1.0), 3.0), along = mod(-p.z - FIRST + GAP * 0.5, GAP) - GAP * 0.5;
-      float lit = 0.55 + 0.5 * exp(-pow(p.x / 300.0, 2.0)) + 0.35 * exp(-pow(along / 200.0, 2.0)) * smoothstep(150.0, 500.0, abs(p.x));
+      float lit = 0.55 + 0.5 * exp(-p.x * p.x / 90000.0) + 0.35 * exp(-along * along / 40000.0) * smoothstep(150.0, 500.0, abs(p.x));
       float a = mix(0.92, 0.55, graze); c = vec4(parquet(p.xz, t / uLens / max(0.1, d.y / length(d))) * lit * a, a);
     }
   } else if (uMode < 2.5) {                            // a picture and its frame
