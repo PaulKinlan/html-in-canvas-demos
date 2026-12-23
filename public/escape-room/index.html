@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<title>Escape room made of form controls</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A small 3D room you look round and escape from. The drawer is a details element, the safe dial is a range input, the keypad is a fieldset of buttons, the note is a form-associated custom element and…">
+<link rel="canonical" href="https://html-in-canvas.page/escape-room/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Escape room made of form controls">
+<meta property="og:description" content="A small 3D room you look round and escape from. The drawer is a details element, the safe dial is a range input, the keypad is a fieldset of buttons, the note is a form-associated custom element and…">
+<meta property="og:url" content="https://html-in-canvas.page/escape-room/">
+<meta property="og:image" content="https://html-in-canvas.page/escape-room/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Escape room made of form controls&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Escape room made of form controls">
+<meta name="twitter:description" content="A small 3D room you look round and escape from. The drawer is a details element, the safe dial is a range input, the keypad is a fieldset of buttons, the note is a form-associated custom element and…">
+<meta name="twitter:image" content="https://html-in-canvas.page/escape-room/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Escape room made of form controls&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/escape-room/",
+   "url": "https://html-in-canvas.page/escape-room/",
+   "mainEntityOfPage": "https://html-in-canvas.page/escape-room/",
+   "headline": "Escape room made of form controls",
+   "name": "Escape room made of form controls",
+   "description": "A small 3D room you look round and escape from. The drawer is a details element, the safe dial is a range input, the keypad is a fieldset of buttons, the note is a form-associated custom element and the door is the form\u0027s submit button.",
+   "abstract": "Can a whole game be a working form drawn into a 3D room, so that it plays the same with a keyboard or a screen reader as it does by touch, and the browser\u0027s own form validation is the hint system?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/escape-room/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "webgl2, texElementSubImage2D, updateElementGeometry, forms, accessibility, game, texElementSubImage2D\u0028), updateElementGeometry\u0028), paint event, ElementInternals, setCustomValidity\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Escape room made of form controls",
+     "item": "https://html-in-canvas.page/escape-room/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  .room-stage {
+    position: relative;
+    width: 100%;
+    height: min(78svh, 620px);
+    min-height: 420px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0d0b09;
+    /* The message at the bottom grows upwards when its text gets longer. As a
+       scroll anchor that scrolled the page by a line, so nothing here anchors. */
+    overflow-anchor: none;
+  }
+  #room-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #room-canvas.turning { cursor: grabbing; }
+  .room-stage .stage-msg {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgb(0 0 0 / 0.6);
+    color: #f3ead8;
+    font-size: 0.9rem;
+    pointer-events: none;
+  }
+  .room-stage .stage-msg:empty { display: none; }
+
+  .room-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 8px 0 0;
+  }
+  .room-bar button { min-height: 44px; min-width: 44px; }
+  .room-bar .spacer { flex: 1; }
+  #room-clock { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  #room-status { min-height: 2.8em; margin: 6px 0 0; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* #region station-css */
+  /* Every station is a direct child of the canvas, laid out at 0,0 with a fixed
+     width. The canvas places its picture in the room; the layout position only
+     matters for the plain view. */
+  #room-canvas > [data-station] {
+    position: absolute;
+    left: 0;
+    top: 0;
+    box-sizing: border-box;
+    margin: 0;
+    font: 15px/1.35 system-ui, sans-serif;
+    color: #231d15;
+  }
+  #room-canvas > [data-station]:not([data-near]) * { pointer-events: none; }
+  /* #endregion station-css */
+
+  .st-card {
+    background: #efe4cc;
+    border: 1px solid #b59f78;
+    border-radius: 6px;
+    padding: 12px 14px;
+  }
+  .st-card h3 { margin: 0 0 6px; font-size: 17px; }
+  .st-card p { margin: 0 0 6px; }
+
+  #st-rules { width: 320px; background: #f4ecd9; border: 8px solid #5b3f22; border-radius: 4px; padding: 14px 16px; }
+  #st-rules ol { margin: 0; padding-left: 20px; }
+  #st-rules li { margin-bottom: 4px; }
+
+  #st-desk { width: 300px; }
+  #drawer {
+    background: #5d3b1e;
+    color: #f6ead2;
+    border-radius: 4px;
+    border: 2px solid #3c2412;
+  }
+  #drawer > summary {
+    list-style: none;
+    padding: 10px 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 28px;
+  }
+  #drawer > summary::-webkit-details-marker { display: none; }
+  #drawer > summary .knob {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f9df9a, #a77a23 60%, #5c3d08);
+    flex: none;
+  }
+  #drawer[open] > summary { border-bottom: 1px solid #3c2412; }
+  .drawer-inside { padding: 10px 12px 12px; background: #2e1d0f; }
+  .drawer-inside .st-card { color: #231d15; transform: rotate(-1.5deg); }
+  .torch-label {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 10px; padding: 8px 10px;
+    border-radius: 6px; background: #43307a; color: #efe8ff;
+    min-height: 32px;
+  }
+  .torch-label input { width: 24px; height: 24px; margin: 0; accent-color: #b388ff; }
+
+  #st-clock { width: 200px; height: 200px; }
+  .clock-face {
+    position: relative; width: 200px; height: 200px; border-radius: 50%;
+    background: radial-gradient(circle, #fbf6e8 0 62%, #e6dcc3 63% 66%, #6d4a22 67% 100%);
+  }
+  .clock-face .tick {
+    position: absolute; left: 50%; top: 50%; width: 4px; height: 12px; margin: -6px -2px;
+    background: #2b2117; transform: rotate(calc(var(--i) * 30deg)) translateY(-78px);
+  }
+  .clock-face .num {
+    position: absolute; left: 50%; top: 50%; width: 28px; margin-left: -14px; margin-top: -10px;
+    text-align: center; font: 600 15px/20px Georgia, serif; color: #2b2117;
+    transform: rotate(calc(var(--i) * 30deg)) translateY(-62px) rotate(calc(var(--i) * -30deg));
+  }
+  .clock-face .hand {
+    position: absolute; left: 50%; bottom: 50%; transform-origin: 50% 100%;
+    background: #1b140d; border-radius: 3px;
+  }
+  .clock-face .hour { width: 7px; height: 44px; margin-left: -3.5px; transform: rotate(230deg); }
+  .clock-face .minute { width: 4px; height: 70px; margin-left: -2px; transform: rotate(240deg); }
+  .clock-face .pin { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #a77a23; }
+
+  #st-safe { width: 300px; }
+  #safe {
+    margin: 0; border: 3px solid #1e2522; border-radius: 6px;
+    background: linear-gradient(#56615b, #3c4541); color: #e5efe9; padding: 10px 14px 12px;
+  }
+  #safe legend { padding: 2px 8px; background: #1e2522; border-radius: 4px; font-weight: 600; }
+  #safe label { display: block; margin-bottom: 4px; }
+  .dial-row { display: flex; align-items: center; gap: 10px; }
+  #dial { flex: 1; height: 36px; margin: 0; accent-color: #d9b45a; }
+  #dial-out {
+    min-width: 2.4em; text-align: center; font: 700 22px/1 var(--mono);
+    background: #121715; color: #9effb3; padding: 6px 4px; border-radius: 4px;
+  }
+  #safe .lamp { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #7a1f1f; vertical-align: -1px; margin-right: 6px; }
+  #safe[data-open] .lamp { background: #46e36f; }
+
+  #dial-ring { width: 220px; height: 220px; }
+  .ring {
+    position: relative; width: 220px; height: 220px; border-radius: 50%;
+    background:
+      radial-gradient(circle, #30302c 0 34%, #b99a4c 35% 37%, transparent 38%),
+      repeating-conic-gradient(#e9dfc4 0 0.6deg, transparent 0.6deg 6deg),
+      radial-gradient(circle, #1d1f1d 0 70%, #8d7535 71% 100%);
+  }
+  .ring span {
+    position: absolute; left: 50%; top: 50%; width: 30px; margin: -9px 0 0 -15px;
+    font: 700 14px/18px var(--mono); text-align: center; color: #f4e8c4;
+    transform: rotate(calc(var(--i) * 30deg)) translateY(-86px);
+  }
+
+  #st-safe-inside { width: 260px; }
+  #st-safe-inside .st-card { background: #f8f6ef; min-height: 110px; }
+  .ink { color: #39ff7a; font: 700 22px/1.3 var(--mono); letter-spacing: 0.08em; }
+  .ink-hint { font-style: italic; color: #6f6653; }
+  #room-form:not(:has(#torch:checked)) .ink { display: none; }
+  #room-form:has(#torch:checked) .ink-hint { display: none; }
+  #st-safe-inside .locked-text { color: #6f6653; }
+  #room-form[data-safe-open] #st-safe-inside .locked-text { display: none; }
+  #room-form:not([data-safe-open]) #st-safe-inside .safe-card { display: none; }
+
+  #st-keypad { width: 220px; }
+  #keypad {
+    margin: 0; padding: 10px 12px 12px; border: 3px solid #2b2b2b; border-radius: 8px;
+    background: linear-gradient(#3a3a3a, #232323); color: #eee;
+  }
+  #keypad legend { padding: 2px 8px; background: #111; border-radius: 4px; font-weight: 600; }
+  #code {
+    width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 6px 8px;
+    font: 700 26px/1 var(--mono); letter-spacing: 0.3em; text-align: center;
+    background: #0f1a12; color: #7dff9b; border: 2px solid #000; border-radius: 4px;
+  }
+  #keypad[data-state="wrong"] #code { color: #ff6b6b; }
+  #keypad[data-state="right"] #code { color: #7dff9b; background: #133a1d; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .keys button {
+    min-height: 44px; font: 700 20px/1 system-ui, sans-serif; color: #111;
+    background: linear-gradient(#f2f2f2, #c8c8c8); border: 1px solid #555; border-radius: 6px;
+  }
+  .keys button:active { background: #9e9e9e; }
+
+  #st-note { width: 240px; }
+  sign-note { display: block; }
+
+  #st-door { width: 240px; }
+  .door-plate {
+    background: linear-gradient(#e3c88a, #b8913f); border: 2px solid #6e5320; border-radius: 8px;
+    padding: 10px 12px; text-align: center; color: #2c1f08;
+  }
+  .door-plate .exit { margin: 0 0 6px; font: 800 22px/1 Georgia, serif; letter-spacing: 0.2em; }
+  #door {
+    width: 100%; min-height: 48px; font: 700 17px/1 system-ui, sans-serif;
+    color: #fff; background: #7b2416; border: 2px solid #3d0f07; border-radius: 6px;
+  }
+  #door-says { margin: 6px 0 0; font-size: 14px; min-height: 1.3em; }
+
+  /* The plain view: the same elements, moved out of the canvas. */
+  .plain-room { display: grid; gap: 12px; padding: 12px; }
+  .plain-room [data-station] { position: static !important; max-width: 100%; }
+  .plain-room #dial-ring { display: none; }
+  .room-stage.plain { height: auto; min-height: 0; background: var(--card); overflow: visible; }
+  .room-stage.plain #room-canvas { display: none; }
+  .room-stage.plain .stage-msg { position: static; margin: 0 12px 12px; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Escape room made of form controls</h1>
+  <p class="lede">You're locked in a room. Drag in the room to look round and up and down, tap a thing to walk up to it, and Step back to come away. Everything you can use is a form control, and the door is the form's submit button.</p>
+
+  <form id="room-form">
+    <div class="room-stage" id="room-stage">
+      <!-- #region room-markup -->
+      <canvas id="room-canvas" content="drawable" layoutsubtree>
+        <section id="st-rules" data-station="rules" drawable aria-label="Notice on the west wall">
+          <h3>How to get out</h3>
+          <ol>
+            <li>The door opens when the whole room is right. It's a form, so the door is its submit button.</li>
+            <li>Press the door any time. If something isn't done yet, the room tells you what and takes you there.</li>
+            <li>You don't need the 3D view. Tab through the room, or press "Plain form" to see it all as a page.</li>
+          </ol>
+        </section>
+
+        <section id="st-desk" data-station="desk" drawable>
+          <details id="drawer">
+            <summary><span class="knob" aria-hidden="true"></span>Desk drawer</summary>
+            <div class="drawer-inside">
+              <div class="st-card">
+                <p>A typed card:</p>
+                <p><strong>"The safe opens on the minute the wall clock stopped."</strong></p>
+              </div>
+              <label class="torch-label"><input type="checkbox" id="torch" name="torch" required> Take the UV torch</label>
+            </div>
+          </details>
+        </section>
+
+        <section id="st-clock" data-station="clock" drawable role="img" aria-label="A wall clock that has stopped at twenty to eight">
+          <div class="clock-face" aria-hidden="true">
+            <i class="tick" style="--i:0"></i><i class="tick" style="--i:3"></i><i class="tick" style="--i:6"></i><i class="tick" style="--i:9"></i>
+            <b class="num" style="--i:0">12</b><b class="num" style="--i:1">1</b><b class="num" style="--i:2">2</b><b class="num" style="--i:3">3</b>
+            <b class="num" style="--i:4">4</b><b class="num" style="--i:5">5</b><b class="num" style="--i:6">6</b><b class="num" style="--i:7">7</b>
+            <b class="num" style="--i:8">8</b><b class="num" style="--i:9">9</b><b class="num" style="--i:10">10</b><b class="num" style="--i:11">11</b>
+            <i class="hand hour"></i><i class="hand minute"></i><i class="pin"></i>
+          </div>
+        </section>
+
+        <section id="st-safe" data-station="safe" drawable>
+          <fieldset id="safe">
+            <legend><span class="lamp" aria-hidden="true"></span>Wall safe</legend>
+            <label for="dial">Dial</label>
+            <div class="dial-row">
+              <input type="range" id="dial" name="dial" min="0" max="59" step="1" value="0">
+              <output id="dial-out" for="dial">00</output>
+            </div>
+          </fieldset>
+        </section>
+
+        <div id="dial-ring" data-station="safe" drawable aria-hidden="true">
+          <div class="ring">
+            <span style="--i:0">0</span><span style="--i:1">5</span><span style="--i:2">10</span><span style="--i:3">15</span>
+            <span style="--i:4">20</span><span style="--i:5">25</span><span style="--i:6">30</span><span style="--i:7">35</span>
+            <span style="--i:8">40</span><span style="--i:9">45</span><span style="--i:10">50</span><span style="--i:11">55</span>
+          </div>
+        </div>
+
+        <section id="st-safe-inside" data-station="safe" drawable aria-label="Inside the safe">
+          <div class="st-card">
+            <p class="locked-text">The safe is shut.</p>
+            <div class="safe-card">
+              <p>Inside the safe is a white card.</p>
+              <p class="ink-hint">It looks blank. Something might be written on it that you can't see in this light.</p>
+              <p class="ink">Keypad 4 7 1 9</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="st-keypad" data-station="keypad" drawable>
+          <fieldset id="keypad">
+            <legend>Door keypad</legend>
+            <label for="code" class="visually-hidden">Code</label>
+            <input id="code" name="code" inputmode="none" autocomplete="off" required minlength="4" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="code-help">
+            <div class="keys" role="group" aria-label="Keys" id="code-help">
+              <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+              <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+              <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+              <button type="button" data-key="clear" aria-label="Clear">C</button><button type="button" data-key="0">0</button><button type="button" data-key="back" aria-label="Delete last digit">⌫</button>
+            </div>
+          </fieldset>
+        </section>
+
+        <section id="st-note" data-station="note" drawable>
+          <sign-note name="signature" required label="Sign out before you leave">Everyone who leaves this room signs here.</sign-note>
+        </section>
+
+        <section id="st-door" data-station="door" drawable>
+          <div class="door-plate">
+            <p class="exit">EXIT</p>
+            <button type="submit" id="door">Open the door</button>
+            <p id="door-says"></p>
+          </div>
+        </section>
+      </canvas>
+      <!-- #endregion room-markup -->
+      <p class="stage-msg" id="stage-msg"></p>
+    </div>
+  </form>
+
+  <div class="room-bar">
+    <button type="button" id="turn-left" aria-label="Turn left">◀</button>
+    <button type="button" id="step-back">Step back</button>
+    <button type="button" id="turn-right" aria-label="Turn right">▶</button>
+    <span class="spacer"></span>
+    <span id="room-clock" aria-label="Time in the room">0:00</span>
+    <button type="button" id="plain-toggle" aria-pressed="false">Plain form</button>
+    <button type="button" id="restart">Start again</button>
+  </div>
+  <p class="note" id="room-status" role="status"></p>
+
+  <details class="show-code">
+    <summary>Show the code <small>the room is a form, the canvas places each control in 3D</small></summary>
+    <ol>
+      <li data-code="#room-markup"><b>The room is one <code>&lt;form&gt;</code> round one drawable canvas.</b> Each object is a direct child of the canvas with the <code>drawable</code> attribute. The controls inside still belong to the form, because the form is their ancestor.</li>
+      <li data-code="/escape-room/puzzle.js#validity"><b>The puzzles are the form's validity.</b> The torch is a required checkbox, the dial and the keypad set a custom validity message until they are right, and the note reports <code>valueMissing</code> through <code>ElementInternals</code>. The browser's own validation picks the first thing still to do.</li>
+      <li data-code="/escape-room/puzzle.js#invalid-walk"><b>An <code>invalid</code> event walks the camera to the problem.</b> The room listens for <code>invalid</code> and <code>focusin</code> and moves the camera to the object that holds that control, so a keyboard, a screen reader and a finger all go to the same place.</li>
+      <li data-code="/escape-room/room.js#focus-invalid"><b>The room cancels the browser's focus.</b> Left to itself the browser scrolled the page to the invalid control. The room cancels every <code>invalid</code> event and focuses the control with <code>preventScroll</code> after the camera starts moving.</li>
+      <li data-code="/escape-room/sign-note.js#sign-note"><b>A form-associated custom element with <code>contenteditable</code>.</b> <code>contenteditable</code> isn't submitted with a form, so <code>&lt;sign-note&gt;</code> wraps it and calls <code>setFormValue()</code> and <code>setValidity()</code>.</li>
+      <li data-code="/escape-room/room.js#paint-upload"><b>One texture per object, uploaded only when it changes.</b> The <code>paint</code> event lists the changed elements, <code>ElementGL.upload()</code> calls <code>texElementSubImage2D()</code> for those and builds mipmaps so text far across the room stays readable.</li>
+      <li data-code="/escape-room/room.js#hit-geometry"><b>Projective hit boxes.</b> Each object's quad in the room is projected to canvas CSS pixels, and <code>updateElementGeometry()</code> gets that matrix, so a tap on the picture reaches the control.</li>
+      <li data-code="/escape-room/room.js#near-gate"><b>Walk up before you can touch.</b> Controls in an object you haven't walked up to have <code>pointer-events: none</code>, so a tap from across the room reaches the object's wrapper and moves the camera instead of pressing a key by accident.</li>
+      <li data-code="/escape-room/room.js#shader"><b>One fragment shader for the room and the controls.</b> Walls, floor, desk, safe and door are drawn as lit quads with procedural materials. The controls are lit by the same lamp, and the safe card shows its ink only inside the UV torch's cone.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>I wanted to know if a whole game could also be a working form, so that it plays the same with a screen reader and a keyboard as it does by sight. The form wraps the canvas. Inside the canvas are nine elements: seven objects you can use or read, the brass ring of the safe dial and the inside of the safe. None of them knows it's in a 3D room. The page's script in <code>room.js</code> draws each one as a textured quad in one WebGL 2 context made with <code>ElementGL</code>, lights it with the desk lamp, and gives <code>updateElementGeometry()</code> the projected matrix so the browser's hit testing matches the picture.</p>
+  <p>The puzzle logic in <code>puzzle.js</code> doesn't know about the room either. It only uses form features. The torch is <code>required</code>. The dial and the keypad call <code>setCustomValidity()</code> until they're right. The note by the door is <code>&lt;sign-note&gt;</code>, a form-associated custom element that holds a <code>contenteditable</code> area and reports <code>valueMissing</code> when it's empty. When you press the door, the browser checks the form and stops at the first control that isn't right, in document order. The objects are in the order you need them, so that first invalid control is the hint. The room listens for the <code>invalid</code> event and walks the camera to it. It also cancels the event: the browser's own focus on that control scrolled the whole page to the control's box, which in the room is wherever the camera last drew it. So the room says the message in the status line and focuses the control with <code>preventScroll</code>.</p>
+  <p>Focus drives the camera too. Tab into the keypad and the camera walks to the keypad. Tap the safe from across the room and the tap reaches the safe's wrapper, because the controls inside an object you aren't standing at have <code>pointer-events: none</code>. The wrapper moves the camera, and only then do the dial and keys take presses. The same rule stops a swipe across the room from moving the dial.</p>
+  <p>The safe opens when the dial is on 40. The card inside is written in UV ink, which is a span that CSS shows only when the torch checkbox is ticked (<code>#room-form:has(#torch:checked)</code>). In the 3D view the shader also hides the ink outside the torch's cone, so you have to point the view at it. A screen reader reads the card text once the torch is ticked.</p>
+  <p>Press "Plain form" and the same elements move out of the canvas into an ordinary list, with <code>moveBefore()</code> where the browser has it so focus and the note's text survive. Without WebGL 2 or without the HTML-in-canvas API the page starts in that view.</p>
+
+  <h2>Live checks</h2>
+  <p class="note">These run on copies of the form on a small test stage, and the ones that move focus run in a hidden copy of the page. They wait for a tap.</p>
+  <table class="results">
+    <thead><tr><th>Status</th><th>Check</th><th>Detail</th></tr></thead>
+    <tbody id="tests"></tbody>
+  </table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings">
+    <li>Measured in headless Chromium 159 on 23 December 2026. A script played the whole room with touch input and got out: every tap went where the picture of the control was drawn, and a touch drag along the safe's range input, drawn on a turned plane, set it to exactly 40.</li>
+    <li>Controls inside a drawable canvas belong to a form that wraps the canvas. <code>form.elements</code>, <code>checkValidity()</code>, <code>FormData</code> and the browser's own validation all work through it, and so does a form-associated custom element.</li>
+    <li>Chromium doesn't open a closed <code>&lt;details&gt;</code> to reach an invalid control inside it. It logs "An invalid form control is not focusable" and does nothing. If the room opens the drawer inside the <code>invalid</code> event, the browser then focuses the torch. One live check records the failure on its own.</li>
+    <li>Left alone, pressing the door scrolled the page from 457 px down to the top, because the browser scrolls to the box of the control it focuses and that box is wherever the camera last put it. The room cancels <code>invalid</code> and focuses with <code>preventScroll</code>, and the play script now ends where it started.</li>
+    <li><code>invalid</code> fires on every invalid control in document order before the browser focuses the first one, and microtasks run between them. My first "only the first one" flag was reset in a microtask, so the last control won and the camera went to the note.</li>
+    <li>The <code>paint</code> event named only the object that changed (a key press gave the keypad, the dial gave the safe), so the page uploads one texture per change.</li>
+    <li>All the controls are in the accessibility tree with their names, and Tab walks them in the order of the puzzles. I haven't tried TalkBack on it yet.</li>
+  </ul>
+</main>
+<script type="module" src="./room.js"></script>
+</body>
+</html>
