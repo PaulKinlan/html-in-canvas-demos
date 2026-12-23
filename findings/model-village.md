@@ -1,0 +1,35 @@
+# Model village (`/model-village/`)
+
+Results measured in headless Chromium 157 (C157) in the cloud container on 2026-12-23. Nothing here has been run on the phone yet.
+
+## Questions and results
+
+| Question | Result | How it was found |
+|---|---|---|
+| Can the page's own scroll drive a camera along a path? | Yes. The canvas is `position: sticky` in a 2,800 px box. Each frame, how far the box has scrolled past (0 to 1) is how far round the loop the train is, eased a little, and the camera follows the train. There are no wheel or touch listeners. | Built; screenshots at 0, 0.3 and 0.65 of the way through |
+| Do the shopfronts take presses where they're drawn, at the camera's zoom? | Yes. A button drawn under a 1.5 scale transform hit tested at its far end. | Live check 1, measured |
+| Does drawing a piece of an element move its hit region? | Yes, the whole element's hit region moves to the piece (the copy of the focused control in the wagon). | Live check 2, measured |
+| Can it be put back? | Yes. Drawing the section again, whole, into an empty clip puts the hit region back on the building and draws nothing. | Live check 3, measured |
+| Does focusing a drawn control scroll the page by itself? | Not at any of five scroll positions tried (0, 900, 1,500, 2,100 and 2,700 px). The control's hit region was on screen each time because the canvas sticks, so the case where it isn't wasn't tested. | Measured with a Playwright script, with the page's own focus handler stopped |
+| Can focus drive the scroll instead? | Yes. On `focusin` the page scrolls to the point on the loop nearest the control's building, and the train goes there. Typing in the postcard field showed the text in the wagon. | Built and tried with Tab and typing in C157 |
+| Does `ctx.filter` blur a plain copy? | Yes. The tilt-shift bands are a half-size plain copy drawn back with `blur(1.2px)` and `blur(3px)`. | Live check 4, measured |
+
+## Things that bit
+
+- The first camera was too close: it felt big, not small. The zoom is now wide between buildings and closes in when the train is near one or a control has focus.
+- The site's sticky menu bar covered the top of a canvas stuck at `top: 12px`. It sticks at 56 px.
+- The first rows of buildings overlapped on screen. Back-row fronts need about 260 units of depth clear of the row in front at this projection.
+- The track first ran behind the back row, so the train vanished behind the buildings it was visiting. It runs along the road in front of them now.
+- Wagons were first drawn as screen-space slabs, which stood up on the curves. They're boxes in the village's coordinates now, with only the faces turned to the camera filled.
+- I ran the build before taking the page's own `social.jpg` on the first two pages, so their link previews pointed at the site picture. Take the picture, then build, then commit.
+
+## Not verified
+
+- Speed on my phone, in particular the four blur bands each frame.
+- Scroll flings on a phone moving the train smoothly.
+- What happens when a focused control's hit region is off screen, and what the on-screen keyboard does to the scroll.
+
+## For the index
+
+- Hit testing: a source-rectangle draw moves the whole hit region; a full draw into an empty clip restores it (already known from /captions/, confirmed here). (Hit testing)
+- Scroll: a sticky drawable canvas driven by its parent's scroll position needs no input listeners. (Scrolling)
