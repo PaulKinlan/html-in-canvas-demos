@@ -28,3 +28,7 @@ Idea 65 ("State as material") in the ambitious experiences list. The question is
 
 - Each child of a drawable canvas is laid out from the canvas's top left; the page places them. (Layout)
 - `ctx.filter` applies to `drawElementImage()` and doesn't change the hit region. (2D drawing)
+
+## Fixed after review (2026-12-23)
+
+- After a submit, ticking the company box said the field was thawing while it was already cracked with no message. A field that has just been switched on is now untouched again, so it thaws first and cracks only after it's been left empty or wrong.

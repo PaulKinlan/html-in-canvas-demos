@@ -28,3 +28,8 @@ Idea 63 ("Proofreading marks as edits") in the ambitious experiences list. The q
 
 - Range rectangles of text inside a drawn element are in drawn space, like the element's own rect. Hit-testing ink against words needs no inverse transform. (Text and selection)
 - `execCommand()` edits and undo work on a Range in a drawn contenteditable. (Editing)
+
+## Fixed after review (2026-12-23)
+
+- Undo used the browser's stack for text edits and a separate stack for moves, so move, delete, Undo, Undo left the move in place for good. One stack of the article's HTML now holds both, in order (scripted: move, delete, Undo brought the word back with the move kept, a second Undo put the paragraph back).
+- A long article ran off the desk. The desk now grows with the article up to 1,400 px (scripted: four added paragraphs, desk 560 to 1,114 px).

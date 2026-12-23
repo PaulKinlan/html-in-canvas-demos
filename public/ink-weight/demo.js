@@ -44,7 +44,20 @@ function lean() {
   if (!profile) return 0;
   const n = profile.length; let m = 0, t = 0;
   for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * 2 - 1; m += profile[i]; t += profile[i] * x; }
-  return m ? clamp(Math.atan((t / m) * 2.4), -0.32, 0.32) : 0;
+  const most = maxLean();
+  return m ? clamp(Math.atan((t / m) * 2.4), -most, most) : 0;
+}
+// On a phone the book is nearly as wide as the canvas, so with one page empty a fixed limit put the other
+// page's outer corner off the edge. The book is drawn smaller where it has to be, so that it can lean at least
+// 0.22 radians (about 13°) and stay on the canvas, and the lean is capped at what fits.
+function bookScale() {
+  const w = stageEl.clientWidth, h = stageEl.clientHeight, W = left.offsetWidth + 14, H = left.offsetHeight + 16, py = h - 120, a = 0.22;
+  return Math.min(1, (w / 2 - 6) / (W * Math.cos(a) + H * Math.sin(a)), (py - 6) / (W * Math.sin(a) + H * Math.cos(a)));
+}
+function maxLean() {
+  const w = stageEl.clientWidth, h = stageEl.clientHeight, k = bookScale(), W = (left.offsetWidth + 14) * k, H = (left.offsetHeight + 16) * k, py = h - 120;
+  for (let a = 0.32; a > 0; a -= 0.005) if (W * Math.cos(a) + H * Math.sin(a) <= w / 2 - 6 && W * Math.sin(a) + H * Math.cos(a) <= py - 6) return a;
+  return 0;
 }
 // #endregion balance
 
@@ -53,7 +66,7 @@ const stage = mount(stageEl, (ctx, w, h, now) => {
   const dpr = ctx.getTransform().a;
   if (weighNext) { weighNext = false; weigh(ctx, dpr); report(); }
   // The book stays level with the real ground when the phone's tilt is used: subtract the phone's roll.
-  const target = lean() - tiltG;
+  const most = maxLean(), target = clamp(lean() - tiltG, -most, most);
   if (reducedMotion()) { angle = target; vel = 0; } else { vel = (vel + (target - angle) * 0.035) * 0.9; angle += vel; }
   const moving = Math.abs(target - angle) > 0.0008 || Math.abs(vel) > 0.0008;
 
@@ -65,7 +78,8 @@ const stage = mount(stageEl, (ctx, w, h, now) => {
   ctx.fillStyle = '#c9a227'; ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px - 30, py + 58); ctx.lineTo(px + 30, py + 58); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(px, py + 62, 110 + Math.abs(angle) * 60, 6, 0, 0, Math.PI * 2); ctx.fill();
 
-  ctx.save(); ctx.translate(px, py); ctx.rotate(angle);
+  const bs = bookScale();
+  ctx.save(); ctx.translate(px, py); ctx.rotate(angle); ctx.scale(bs, bs);
   // Cover, page block and the paper of each page, darker towards the spine.
   ctx.fillStyle = '#5a1f1b'; ctx.beginPath(); ctx.roundRect(-pw - 14, -ph - 16, pw * 2 + 28, ph + 24, 8); ctx.fill();
   ctx.fillStyle = '#e8dfca'; ctx.fillRect(-pw - 6, -ph - 8, pw * 2 + 12, ph + 10);
@@ -84,7 +98,7 @@ const stage = mount(stageEl, (ctx, w, h, now) => {
     let m = 0, t = 0; for (let i = 0; i < n; i++) { m += profile[i]; t += profile[i] * ((i + 0.5) / n * 2 - 1); }
     const cx = m ? (t / m) * pw : 0;
     ctx.restore(); ctx.save();
-    const c = new DOMMatrix().translate(px, py).rotate((angle * 180) / Math.PI).transformPoint(new DOMPoint(cx, -ph / 2));
+    const c = new DOMMatrix().translate(px, py).rotate((angle * 180) / Math.PI).scale(bs).transformPoint(new DOMPoint(cx, -ph / 2));
     ctx.strokeStyle = '#ff6b4a'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, py + 50); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#ff6b4a'; ctx.beginPath(); ctx.arc(c.x, c.y, 5, 0, Math.PI * 2); ctx.fill();

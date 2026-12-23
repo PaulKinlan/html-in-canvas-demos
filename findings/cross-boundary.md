@@ -33,3 +33,7 @@ Idea 62 ("Cross the canvas boundary") in the ambitious experiences list. The que
 ## Note on the jank guard
 
 `check:jank` passes, but reports about 5.6 s of long tasks in a 6 s run while the video plays. `/video/` reports 10.4 s in the same run, so it comes from drawing a playing video in the software-rendered test browser, not from this page's own work.
+
+## Fixed after review (2026-12-23)
+
+- With both cards out, the tray grew until the desk was near the bottom of the screen. The tray now has a fixed height of 250 px and holds the cards side by side at 0.82 with CSS `zoom` (scripted: the desk didn't move with both cards in the tray).

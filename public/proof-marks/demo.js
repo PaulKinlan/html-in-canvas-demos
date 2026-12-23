@@ -16,6 +16,13 @@ const TURN = (-2.2 * Math.PI) / 180;
 function sheet(w, h) {
   return new DOMMatrix().translate(w / 2, h / 2 + 4).rotate((TURN * 180) / Math.PI).translate(-paper.offsetWidth / 2, -paper.offsetHeight / 2);
 }
+// The desk grows with the article, so a long article can still be reached, up to 1,400 px (about 4 megapixels
+// on a phone at 412 px wide).
+function fitDesk() {
+  const need = Math.min(1400, Math.max(560, Math.ceil(paper.offsetHeight + 70 + paper.offsetWidth * Math.abs(Math.sin(TURN)))));
+  if (desk.style.height !== need + 'px') desk.style.height = need + 'px';
+}
+fitDesk();
 // #endregion paper
 
 // #region words
@@ -88,9 +95,22 @@ const inside = (pts, x, y) => {
 // #endregion marks
 
 // #region edits
-// Text edits go through execCommand() on a Range, so the browser's own undo stack holds them. A paragraph
-// move uses moveBefore() and is kept on a small stack of its own.
-const moves = [];
+// Text edits go through execCommand() on a Range and paragraph moves through moveBefore(). The browser's own
+// undo stack doesn't know about moves, so mixing the two put Undo out of order. The page keeps one stack of its
+// own instead: the article's HTML before each mark that changes it, and before each burst of typing.
+const history = [];
+let applying = false, lastTyped = 0;
+function snap() { history.push(paper.innerHTML); if (history.length > 40) history.shift(); }
+function undo() {
+  if (!history.length) { say.value = 'Nothing to undo.'; return; }
+  paper.innerHTML = history.pop(); say.value = 'Undid the last change.'; stage.request();
+}
+paper.addEventListener('beforeinput', (e) => {
+  if (applying) return;
+  if (e.inputType === 'historyUndo') { e.preventDefault(); undo(); return; }
+  if (performance.now() - lastTyped > 1200) snap();
+  lastTyped = performance.now();
+});
 function selectRanges(first, last) {
   const r = document.createRange(); r.setStart(first.range.startContainer, first.range.startOffset); r.setEnd(last.range.endContainer, last.range.endOffset);
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
@@ -117,6 +137,7 @@ function apply(mark, pts) {
     if (!hit.length) return 'A line through no words.';
     paper.focus({ preventScroll: true });
     selectRanges(hit[0], hit.at(-1));
+    snap(); applying = true; queueMicrotask(() => (applying = false));
     if (under && mark.kind === 'line') { document.execCommand('bold'); getSelection().collapseToEnd(); return `Underline: “${hit.map((w) => w.text).join(' ')}” is bold.`; }
     shatter(hit);
     // Take one space with the words, so a deletion doesn't leave two spaces behind.
@@ -130,9 +151,9 @@ function apply(mark, pts) {
     const at = (x, y) => list.find((wd) => x >= wd.box.left - 30 && x <= wd.box.right + 30 && y >= wd.box.top - 4 && y <= wd.box.bottom + 4)?.p;
     const from = at(...pts[0]) || nearestBlock(pts[0][1]), to = nearestBlock(pts.at(-1)[1]);
     if (!from || !to || from === to) return 'A line down or up from one paragraph to another moves it.';
-    const down = pts.at(-1)[1] > pts[0][1], before = from.nextElementSibling;
+    const down = pts.at(-1)[1] > pts[0][1];
+    snap();
     paper.moveBefore(from, down ? to.nextElementSibling : to);
-    moves.push({ el: from, before });
     flash = { el: from, t: performance.now() };
     return `Move: the paragraph starting “${from.textContent.slice(0, 28)}…” moved ${down ? 'down' : 'up'}.`;
   }
@@ -143,12 +164,7 @@ function nearestBlock(y) {
   for (const el of paper.querySelectorAll('p, h2')) { const r = el.getBoundingClientRect(), dd = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0; if (dd < d) d = dd, best = el; }
   return best;
 }
-$('pm-undo').addEventListener('click', () => {
-  const m = moves.at(-1);
-  if (m && m.undoNext) { moves.pop(); paper.moveBefore(m.el, m.before); say.value = 'Undid the move.'; }
-  else { paper.focus({ preventScroll: true }); document.execCommand('undo'); say.value = 'Undid the last text edit.'; }
-  stage.request();
-});
+$('pm-undo').addEventListener('click', undo);
 // #endregion edits
 
 // #region ink
@@ -233,12 +249,11 @@ const end = (e) => {
   const mark = classify(s.pts);
   say.value = apply(mark, s.pts);
   s.ok = mark.kind !== 'unknown'; s.life = s.ok ? 700 : 1800;
-  if (mark.kind === 'move') moves.at(-1) && (moves.at(-1).undoNext = true);
   ink.push(s); stage.request();
 };
 desk.addEventListener('pointerup', end);
 desk.addEventListener('pointercancel', (e) => { if (live && e.pointerId === live.id) live = null; stage.request(); });
-paper.addEventListener('input', () => { moves.forEach((m) => (m.undoNext = false)); stage.request(); });
+paper.addEventListener('input', () => { fitDesk(); stage.request(); });
 document.addEventListener('selectionchange', () => stage.request());
 setPen(true);
 // #endregion input

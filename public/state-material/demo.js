@@ -160,6 +160,9 @@ for (const f of fields) {
 }
 $('sm-company-on').addEventListener('change', (e) => {
   const c = $('sm-company'); c.disabled = !e.target.checked;
+  // A field that has just been switched on hasn't been edited yet, so it starts untouched, even after a
+  // submit: it thaws first, and cracks only once it's been left empty or wrong.
+  const f = c.closest('.sm-field'); st.get(f).touched = false; f.querySelector('.sm-msg').textContent = '';
   say.value = e.target.checked ? 'The company field is thawing.' : 'The company field froze over.';
   stage.request();
 });

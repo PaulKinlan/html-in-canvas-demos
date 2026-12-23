@@ -28,3 +28,8 @@ Idea 61 ("Operate through a reflection") in the ambitious experiences list. The 
 
 - A clip around `drawElementImage()` doesn't clip the hit region. (Hit testing)
 - Presses are mapped back through a mirrored (negative scale) draw, including range drags. (Hit testing)
+
+## Fixed after review (2026-12-23)
+
+- A first drag on the slider in the mirror or the map did nothing. The press that moves the hit region already belongs to the canvas, so the range never starts its own drag. The page now sets the slider from the pointer in the copies, mapped back through the copy's matrix (scripted touch: mirror 4 to 8, map 8 to 9, map dragged back 9 to 2).
+- Dragging the loupe down scrolled the page, because the canvas has `touch-action: pan-y`. A touch that starts on the rim, or on the slider in a copy, now cancels its `touchstart` (scripted touch: loupe moved 120 px, page scrolled 0). `pointercancel` ends the drag.

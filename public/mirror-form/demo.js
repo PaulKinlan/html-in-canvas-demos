@@ -117,7 +117,42 @@ stageEl.addEventListener('pointermove', (e) => {
   stage.request();
 });
 stageEl.addEventListener('pointerup', () => { move = null; });
+stageEl.addEventListener('pointercancel', () => { move = null; });
+// The canvas has touch-action: pan-y so the page scrolls over it. A finger that starts on the rim, or on the
+// slider in a copy, cancels its touchstart so the drag isn't taken for a scroll.
+stageEl.addEventListener('touchstart', (e) => {
+  const r = stageEl.getBoundingClientRect(), t = e.touches[0], x = t.clientX - r.left, y = t.clientY - r.top, d = Math.hypot(x - lens.x, y - lens.y);
+  if ((d >= lens.r - 6 && d <= lens.r + 16) || onSlider(x, y)) e.preventDefault();
+}, { passive: false });
 // #endregion lens
+
+// #region slider
+// A press that moves the hit region to another copy already belongs to the canvas, so the slider under it
+// never starts a drag. In the copies the page moves the slider itself: the pointer is mapped back through the
+// copy's matrix into the form, and its x along the slider gives the value. In the mirror that runs backwards.
+const range = $('mf-length');
+function sliderBox() { let x = 0, y = 0, el = range; while (el && el !== form) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x, y, w: range.offsetWidth, h: range.offsetHeight }; }
+function onSlider(x, y) {
+  const view = viewAt(x, y); if (!view || view === 'original') return null;
+  const p = views(stageEl.clientWidth, stageEl.clientHeight)[view].m.inverse().transformPoint(new DOMPoint(x, y)), b = sliderBox();
+  return p.x >= b.x - 6 && p.x <= b.x + b.w + 6 && p.y >= b.y - 8 && p.y <= b.y + b.h + 8 ? { view, p, b } : null;
+}
+function slideTo(view, x, y) {
+  const p = views(stageEl.clientWidth, stageEl.clientHeight)[view].m.inverse().transformPoint(new DOMPoint(x, y)), b = sliderBox();
+  const min = +range.min, max = +range.max, step = +range.step || 1, v = min + Math.round((clamp((p.x - b.x) / b.w, 0, 1) * (max - min)) / step) * step;
+  if (String(v) !== range.value) { range.value = v; range.dispatchEvent(new Event('input', { bubbles: true })); range.dispatchEvent(new Event('change', { bubbles: true })); }
+}
+let slide = null;
+stageEl.addEventListener('pointerdown', (e) => {
+  const [x, y] = local(e), hit = onSlider(x, y); if (!hit) return;
+  e.preventDefault(); e.stopPropagation();
+  slide = { id: e.pointerId, view: hit.view }; stageEl.setPointerCapture(e.pointerId); slideTo(slide.view, x, y);
+}, { capture: true });
+stageEl.addEventListener('pointermove', (e) => { if (slide && e.pointerId === slide.id) slideTo(slide.view, ...local(e)); });
+const endSlide = (e) => { if (slide && e.pointerId === slide.id) slide = null; };
+stageEl.addEventListener('pointerup', endSlide);
+stageEl.addEventListener('pointercancel', endSlide);
+// #endregion slider
 
 // #region form
 form.addEventListener('input', () => { stage.request(); describe(); });

@@ -91,7 +91,9 @@ const stage = mount(table, (ctx, w, h, now) => {
     ctx.fillStyle = s === 'a' ? 'rgba(244,236,220,0.16)' : 'rgba(220,236,244,0.16)';
     ctx.beginPath(); ctx.roundRect(8, 6, w - 16, h / 2 - 12, 14); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '700 11px ui-monospace, Menlo, monospace';
-    ctx.fillText(s === 'a' ? 'YOUR SIDE' : 'THEIR SIDE', 18, h / 2 - 16);
+    // The label runs up the left margin of the half, where nothing else is drawn.
+    ctx.save(); ctx.translate(Math.max(14, (w - list.offsetWidth) / 2 - 10), h / 2 - 14); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'bottom';
+    ctx.fillText(s === 'a' ? 'YOUR SIDE' : 'THEIR SIDE', 0, 0); ctx.restore();
     ctx.restore();
   }
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(10, h / 2); ctx.lineTo(w - 10, h / 2); ctx.stroke(); ctx.setLineDash([]);
@@ -129,12 +131,18 @@ const stage = mount(table, (ctx, w, h, now) => {
 // so both people can add at the same moment; a text field needs focus, and a page has only one.
 function add(side, text) {
   text = text.trim(); if (!text) return;
+  // The list holds six. A new item takes the place of the oldest packed one; with nothing packed, it's refused.
+  let made = '';
+  if (ul.children.length >= 6) {
+    const packed = [...ul.children].find((li) => li.querySelector('input').checked);
+    if (!packed) { say.value = `The list holds six. Tick something as packed to make room for “${text}”.`; return; }
+    made = ` Took packed “${packed.querySelector('span').textContent}” off to make room.`; packed.remove();
+  }
   const li = document.createElement('li');
   li.innerHTML = '<label><input type="checkbox"> <span></span></label><small></small>';
   li.querySelector('span').textContent = text; li.querySelector('small').textContent = side === 'a' ? 'you' : 'them';
   ul.append(li);
-  while (ul.children.length > 6) ul.firstElementChild.remove();
-  say.value = `${side === 'a' ? 'You' : 'They'} added “${text}”.`;
+  say.value = `${side === 'a' ? 'You' : 'They'} added “${text}”.${made}`;
   requestAnimationFrame(() => launch(side, text, li));
   stage.request();
 }

@@ -17,7 +17,8 @@ Idea 67 ("Tabletop for two") in the ambitious experiences list. The question is 
 ## Things that bit
 
 - My first version left two simultaneous taps doing nothing. Chromium makes no `click` for a touch that overlapped another, so a two-person surface needs its own tap handling for that case.
-- The list grows as items are added, and past six items it ran into the seam. It keeps the last six.
+- The list grows as items are added, and past six items it ran into the seam. My first fix dropped the oldest item, packed or not, without saying so (found in a review). Now a seventh item replaces the oldest packed one and says which, and with nothing packed it's refused with a message.
+- The YOUR SIDE and THEIR SIDE labels sat behind the controls. They now run up the left margin of each half.
 
 ## Not verified
 
