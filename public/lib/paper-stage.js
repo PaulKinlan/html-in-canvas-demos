@@ -19,8 +19,10 @@
 // for the back of a sheet that has no picture on its back. hit: true puts the element's hit box there.
 // Items are drawn in the order given, and the hit boxes are stacked in the same order: in Chromium 157
 // the element whose updateElementGeometry() call came last is the one a press finds.
-// A shadow is { el, o, u, v, alpha, soft, clip: [xmin, xmax, zmin, zmax], y }: the sheet's outline
-// thrown along the light onto the plane at height y (0 by default), cut to the clip rectangle.
+// A shadow is { el, o, u, v, alpha, soft, clip, y, plane, onto }: the sheet's outline thrown along the
+// light onto the plane at height y (0 by default), or onto plane { o, n }, cut to clip ([xmin, xmax,
+// zmin, zmax], or [xmin, xmax, ymin, ymax, zmin, zmax]). An item with `stencil: n` marks where it's solid,
+// and a shadow with `onto: n` lands only there. A shadow can also go in `items` with `shadow: true`.
 import { ElementGL, supported } from '/lib/element-gl.js';
 import { geometryUnit } from '/lib/surface.js';
 export { supported };
@@ -60,10 +62,23 @@ function model(o, u, v) {
   const n = unit(cross(u, v));
   return new Float32Array([u[0], u[1], u[2], 0, v[0], v[1], v[2], 0, n[0], n[1], n[2], 0, o[0], o[1], o[2], 1]);
 }
-/** Projection of the world onto the plane y = h along the direction l (towards the light). */
-function flatten(l, h = 0) {
-  const a = l[0] / l[1], c = l[2] / l[1];
-  return new Float32Array([1, 0, 0, 0, -a, 0, -c, 0, 0, 0, 1, 0, a * h, h, c * h, 1]);
+/** Projection of the world onto a plane (a point o on it and its normal n) along the direction l, towards the light. */
+function flatten(l, o = [0, 0, 0], n = [0, 1, 0]) {
+  // p' = p - l (n·(p - o)) / (n·l)
+  const k = 1 / dot(n, l), d = dot(n, o) * k, m = new Float32Array(16);
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) m[c * 4 + r] = (r === c ? 1 : 0) - l[r] * n[c] * k;
+  m[12] = l[0] * d; m[13] = l[1] * d; m[14] = l[2] * d; m[15] = 1;
+  return m;
+}
+
+/** The camera's view and projection for a canvas W by H CSS pixels. */
+export function viewProjection(camera, W, H) {
+  return m4(perspective(camera.fov ?? 38, W / H, camera.near ?? 40, camera.far ?? 4000), lookAt(camera.eye, camera.at, camera.up));
+}
+/** The matrix for updateElementGeometry() that puts an element of w by h CSS pixels where the item is drawn. */
+export function hitMatrix(vp, item, W, H, w, h) {
+  const toPx = new Float32Array([W / 2, 0, 0, 0, 0, -H / 2, 0, 0, 0, 0, 1, 0, W / 2, H / 2, 0, 1]);
+  return m4(m4(toPx, m4(vp, model(item.o, item.u, item.v))), new Float32Array([1 / w, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
 }
 
 // ---------------------------------------------------------------- the shader
@@ -71,7 +86,7 @@ function flatten(l, h = 0) {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uTex; in vec2 vUv; out vec4 outColor;
-uniform vec2 uSize; uniform vec4 uRect; uniform float uMode, uShade, uAlpha, uSoft, uFlipU; uniform vec3 uPaper; uniform vec4 uAO, uClip; uniform mat4 uWorld;
+uniform vec2 uSize; uniform vec4 uRect; uniform float uMode, uShade, uAlpha, uSoft, uFlipU; uniform vec3 uPaper; uniform vec4 uAO; uniform vec3 uClipLo, uClipHi; uniform float uCut; uniform mat4 uWorld;
 // A random number for a place, in whole numbers. The fract(sin()) kind rounds differently on phone GPUs and leaves seams.
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -80,12 +95,13 @@ void main() {
   if (uMode > 1.5) {
     // A shadow: the sheet's outline, blurred by reading a smaller copy, on the table.
     vec3 w = (uWorld * vec4(vUv, 0, 1)).xyz;
-    if (w.x < uClip.x || w.x > uClip.y || w.z < uClip.z || w.z > uClip.w) discard;
+    if (any(lessThan(w, uClipLo)) || any(greaterThan(w, uClipHi))) discard;
     float a = textureLod(uTex, uv, uSoft).a * uAlpha;
     outColor = vec4(0, 0, 0, a);
     return;
   }
   vec4 t = texture(uTex, uv);
+  if (t.a < uCut) discard;
   if (uMode > 0.5) t = vec4(uPaper * t.a, t.a);
   vec2 px = vUv * uSize;
   float grain = 0.955 + 0.05 * noise(px * 0.8) + 0.025 * (noise(px * vec2(2.6, 0.22)) - 0.5) + 0.02 * (hash(floor(px * 1.5)) - 0.5);
@@ -100,7 +116,7 @@ void main() {
 export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, status, name, onPlain = () => {}, clear = [0, 0, 0, 0] }) {
   let gl = null, stage = null, failed = false, visible = false, queued = 0, last = 0, aniso = null;
   let frames = 0, steps = 0, active = 0, script = 0, slowest = 0, reported = false, hitKey = '', geomUnit = 1, unitKey = '';
-  let view = null, proj = null, vp = null, inv = null, size = { W: 0, H: 0 };
+  let vp = null, inv = null, size = { W: 0, H: 0 };
   const sheets = new Set(), placed = new Map(), fresh = new Set();
   const say = (text) => { if (status) status.textContent = text; };
   const api = {
@@ -146,7 +162,7 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
   if (!supported) { plain("This browser has no HTML-in-canvas API for WebGL, so here's the plain HTML."); return api; }
   try {
     stage = new ElementGL(canvas, {
-      fragment: FRAGMENT, attributes: { antialias: true },
+      fragment: FRAGMENT, attributes: { antialias: true, stencil: true },
       onLost: () => { say('The WebGL context was lost. Waiting for the browser to give it back.'); for (const el of sheets) fresh.add(el); },
       onRestored: () => { say(''); setup(); },
     });
@@ -173,6 +189,22 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
   };
   // #endregion upload
 
+  // #region shadows
+  // A shadow is the sheet's outline thrown along the light onto a plane. With `onto`, it only lands where
+  // the sheet drawn with that stencil number is solid, so a shadow on a cut-out layer falls through its holes.
+  const shadow = (s) => {
+    const world = m4(flatten(unit(light), s.plane?.o ?? [0, s.y ?? 0, 0], s.plane?.n ?? [0, 1, 0]), model(s.o, s.u, s.v));
+    stencil(s.onto, 'test');
+    draw({ ...s, alpha: s.alpha ?? 0.3, stencil: undefined }, m4(vp, world), { mode: 2, world });
+  };
+  const stencil = (ref, how) => {
+    if (ref == null) { gl.disable(gl.STENCIL_TEST); return; }
+    gl.enable(gl.STENCIL_TEST);
+    if (how === 'write') { gl.stencilFunc(gl.ALWAYS, ref, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
+    else { gl.stencilFunc(gl.EQUAL, ref, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); }
+  };
+  // #endregion shadows
+
   const draw = (item, mvp, extra) => {
     stage.quad(item.el, mvp, (g, u) => {
       g.uniform1f(u('uMode'), extra?.mode ?? (item.side === 'paper' ? 1 : 0));
@@ -183,7 +215,10 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
       g.uniform3fv(u('uPaper'), item.paper ?? [0.93, 0.9, 0.84]);
       g.uniform4fv(u('uAO'), item.ao ?? [0, 0, 0, 0]);
       g.uniform4fv(u('uRect'), item.rect ?? [0, 0, 1, 1]);
-      g.uniform4fv(u('uClip'), item.clip ?? [-1e9, 1e9, -1e9, 1e9]);
+      const c = item.clip;
+      g.uniform3fv(u('uClipLo'), c ? (c.length === 4 ? [c[0], -1e9, c[2]] : [c[0], c[2], c[4]]) : [-1e9, -1e9, -1e9]);
+      g.uniform3fv(u('uClipHi'), c ? (c.length === 4 ? [c[1], 1e9, c[3]] : [c[1], c[3], c[5]]) : [1e9, 1e9, 1e9]);
+      g.uniform1f(u('uCut'), item.stencil != null ? 0.4 : -1);
       g.uniformMatrix4fv(u('uWorld'), false, extra?.world ?? IDENTITY);
     });
   };
@@ -195,12 +230,10 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
     const unitNow = `${canvas.width}x${canvas.height}/${W}x${H}`;
     const first = items.find((i) => i.hit)?.el;
     if (first && unitKey !== unitNow) { geomUnit = geometryUnit(canvas, first, first.offsetWidth); unitKey = unitNow; }
-    const toPx = new Float32Array([W / 2, 0, 0, 0, 0, -H / 2, 0, 0, 0, 0, 1, 0, W / 2, H / 2, 0, 1]);
     const shown = [], keys = [];
     for (const item of items) {
       if (!item.hit || !api.facing(item)) continue;
-      const w = item.el.offsetWidth || 1, h = item.el.offsetHeight || 1;
-      const m = m4(m4(toPx, m4(vp, model(item.o, item.u, item.v))), new Float32Array([1 / w, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+      const m = hitMatrix(vp, item, W, H, item.el.offsetWidth || 1, item.el.offsetHeight || 1);
       shown.push([item.el, m]);
       keys.push(Array.from(m, (n) => n.toFixed(2)).join(','));
     }
@@ -235,23 +268,23 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
       const W = canvas.clientWidth, H = canvas.clientHeight;
       if (!W || !H) return;
       size = { W, H };
-      proj = perspective(camera.fov ?? 38, W / H, camera.near ?? 40, camera.far ?? 4000);
-      view = lookAt(camera.eye, camera.at, camera.up);
-      vp = m4(proj, view);
+      vp = viewProjection(camera, W, H);
       inv = invert(vp);
       const out = frame({ dt, now, W, H, changed }) ?? {};
       stage.begin(clear);
       const items = out.items ?? [];
       if (!items.includes('shadows')) items.unshift('shadows');
+      gl.clear(gl.STENCIL_BUFFER_BIT);
       for (const item of items) {
-        if (item === 'shadows') {
-          for (const s of out.shadows ?? []) {
-            const world = m4(flatten(unit(light), s.y ?? 0), model(s.o, s.u, s.v));
-            draw({ ...s, alpha: s.alpha ?? 0.3 }, m4(vp, world), { mode: 2, world });
-          }
-        } else draw(item, m4(vp, model(item.o, item.u, item.v)));
+        if (item === 'shadows') for (const s of out.shadows ?? []) shadow(s);
+        else if (item.shadow) shadow(item);
+        else {
+          stencil(item.stencil, 'write');
+          draw(item, m4(vp, model(item.o, item.u, item.v)));
+        }
       }
-      place(items.filter((i) => i !== 'shadows'), W, H);
+      stencil(null);
+      place(items.filter((i) => i !== 'shadows' && !i.shadow), W, H);
       frames++; script += performance.now() - now;
       if (dt) { steps++; active += dt; slowest = Math.max(slowest, dt); }
       if (out.more) api.wake(); else last = 0;
