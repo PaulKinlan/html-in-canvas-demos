@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exploded stacking contexts</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A small app taken apart into the layers the browser paints it in, worked out from computed style. Pull them apart and turn them, and every layer still works.">
+<link rel="canonical" href="https://html-in-canvas.page/stack-explode/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Exploded stacking contexts">
+<meta property="og:description" content="A small app taken apart into the layers the browser paints it in, worked out from computed style. Pull them apart and turn them, and every layer still works.">
+<meta property="og:url" content="https://html-in-canvas.page/stack-explode/">
+<meta property="og:image" content="https://html-in-canvas.page/stack-explode/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Exploded stacking contexts&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Exploded stacking contexts">
+<meta name="twitter:description" content="A small app taken apart into the layers the browser paints it in, worked out from computed style. Pull them apart and turn them, and every layer still works.">
+<meta name="twitter:image" content="https://html-in-canvas.page/stack-explode/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Exploded stacking contexts&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/stack-explode/",
+   "url": "https://html-in-canvas.page/stack-explode/",
+   "mainEntityOfPage": "https://html-in-canvas.page/stack-explode/",
+   "headline": "Exploded stacking contexts",
+   "name": "Exploded stacking contexts",
+   "description": "A small app taken apart into the layers the browser paints it in, worked out from computed style. Pull them apart and turn them, and every layer still works. A z-index: 9999 badge sits under a z-index: 10 header because a transform traps it.",
+   "abstract": "Can the browser\u0027s own layer order be read from the page and drawn apart with hit boxes on every layer?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/stack-explode/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "stacking contexts, z-index, moveBefore, perspective hit boxes, WebGL, ElementGL, texElementSubImage2D\u0028), updateElementGeometry\u0028), moveBefore\u0028), paint, changedElements, requestPaint\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Exploded stacking contexts",
+     "item": "https://html-in-canvas.page/stack-explode/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  .stack { position: relative; display: block; width: 100%; height: 640px; max-height: 86svh; border-radius: 16px; background: #0f0f14; touch-action: pan-y; }
+  /* #region styles */
+  /* One class per rule: a layer that has been lifted out of its parent still matches its own rules. */
+  .app { position: relative; width: 360px; height: 640px; overflow: hidden; background: #e9efe4; color: #1f2a1f; font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .contours { position: absolute; left: -40px; top: 90px; width: 440px; height: 560px; z-index: -1; border-radius: 50%; background: repeating-radial-gradient(circle at 60% 40%, transparent 0 22px, rgba(60, 110, 60, 0.18) 22px 24px); }
+  .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 12px; background: rgba(22, 52, 34, 0.94); color: #eaf4e4; }
+  .brand { margin: 0; font: 800 19px system-ui, sans-serif; letter-spacing: -0.02em; }
+  .find { all: revert; flex: 1; min-width: 0; font: 14px system-ui, sans-serif; padding: 8px 10px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.16); color: #fff; }
+  .sort { all: revert; font: 600 12px system-ui, sans-serif; padding: 8px 10px; border: 0; border-radius: 10px; background: #f2c14e; color: #2a1f00; }
+  .sort-menu { position: absolute; right: 10px; top: 56px; z-index: 20; width: 150px; padding: 6px; border-radius: 12px; background: #fff; color: #1f2a1f; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+  .sort-menu.shut { visibility: hidden; }
+  .sort-item { all: revert; display: block; width: 100%; text-align: left; font: 14px system-ui, sans-serif; padding: 10px; border: 0; border-radius: 8px; background: none; color: inherit; }
+  .list { padding: 14px 14px 0; }
+  .card { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); }
+  .card-title { margin: 0 0 2px; font: 700 16px system-ui, sans-serif; }
+  .card-meta { margin: 0 0 8px; color: #5b6b5b; font-size: 13px; }
+  .save { all: revert; font: 600 13px system-ui, sans-serif; padding: 7px 14px; border: 2px solid #2f6b3f; border-radius: 999px; background: none; color: #2f6b3f; }
+  .tilted { position: relative; transform: rotate(-2.5deg); background: #fff8e2; }
+  .badge { position: absolute; right: -6px; top: -10px; z-index: 9999; padding: 4px 10px; border-radius: 999px; background: #d2462e; color: #fff; font: 800 11px system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
+  .fab { all: revert; position: absolute; right: 16px; bottom: 84px; z-index: 5; width: 56px; height: 56px; border: 0; border-radius: 18px; background: #2f6b3f; color: #fff; font: 300 32px/56px system-ui, sans-serif; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3); }
+  .toast { position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #1d2a22; color: #eaf4e4; opacity: 0.96; }
+  .toast.shut { visibility: hidden; }
+  .toast-text { flex: 1; }
+  .toast-close { all: revert; font: 600 13px system-ui, sans-serif; padding: 6px 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.14); color: #fff; }
+  /* #endregion styles */
+  .stack-bar { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; margin: 10px 0 0; }
+  .stack-bar input { width: 100%; min-height: 44px; }
+  .plain-fallback { padding: 12px; }
+  .layers { font: 12.5px/1.45 var(--mono); padding-left: 2.2em; margin: 0 0 16px; }
+  .layers li { margin: 2px 0; }
+  .layers b { font-weight: 700; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 2.8em; margin: 8px 0; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>Exploded stacking contexts</h1>
+  <p class="lede">
+    This little hiking app is taken apart into the layers the browser paints it in. Slide <b>Spread</b> to pull them apart, then drag sideways anywhere but on a control to turn them. Each layer is numbered in the order it's painted, the list under the canvas says why each one is a layer, and every one still works while it's apart: search, open the sort menu, save a walk, add a trip with the green button.
+  </p>
+  <p id="support"></p>
+
+  <!-- #region markup -->
+  <canvas id="stack" class="stack" content="drawable" layoutsubtree>
+    <div class="app" drawable>
+      <div class="contours"></div>
+      <header class="top">
+        <h2 class="brand">Trailhead</h2>
+        <input class="find" type="search" placeholder="Search walks" aria-label="Search walks">
+        <button type="button" class="sort">Sort</button>
+        <div class="sort-menu shut" role="menu"><button type="button" class="sort-item" role="menuitem">Distance</button><button type="button" class="sort-item" role="menuitem">Climb</button><button type="button" class="sort-item" role="menuitem">Nearest</button></div>
+      </header>
+      <div class="list">
+        <article class="card"><h3 class="card-title">Mill pond loop</h3><p class="card-meta">3.2 km · 40 m climb · easy</p><button type="button" class="save">Save</button></article>
+        <article class="card tilted"><span class="badge">Top pick</span><h3 class="card-title">Ridge to the beacon</h3><p class="card-meta">9.8 km · 410 m climb · hard</p><button type="button" class="save">Save</button></article>
+        <article class="card"><h3 class="card-title">River and woods</h3><p class="card-meta">6.1 km · 120 m climb · moderate</p><button type="button" class="save">Save</button></article>
+        <article class="card"><h3 class="card-title">Church steps and back</h3><p class="card-meta">1.4 km · 65 m climb · easy</p><button type="button" class="save">Save</button></article>
+      </div>
+      <button type="button" class="fab" aria-label="Add a trip">+</button>
+      <div class="toast"><span class="toast-text">Your saved walks work offline</span><button type="button" class="toast-close">Close</button></div>
+    </div>
+  </canvas>
+  <!-- #endregion markup -->
+  <div class="stack-bar"><label for="spread">Spread</label><input type="range" id="spread" min="0" max="100" value="0"></div>
+  <p id="status" aria-live="polite">&nbsp;</p>
+  <ol class="layers" id="layers" aria-label="The layers, bottom first"></ol>
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the contexts, the lift, the camera, the drawing, the hit boxes</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> An ordinary app screen. Nothing in it says what a layer is.</li>
+      <li data-code="#styles"><b>Styles.</b> The z-indexes, the transform and the opacity that make the layers.</li>
+      <li data-code="demo.js#contexts"><b>The contexts.</b> Which elements start a stacking context, and the order the browser paints them in.</li>
+      <li data-code="demo.js#lift"><b>The lift.</b> Each layer's matrix, and moving it out into the canvas with a hole left behind.</li>
+      <li data-code="demo.js#camera"><b>The camera.</b> An orbit that turns as the layers come apart.</li>
+      <li data-code="demo.js#draw"><b>The drawing.</b> The layers back to front, with their edges and labels.</li>
+      <li data-code="demo.js#hits"><b>The hit boxes.</b> Given in the same back to front order, so the nearest layer takes the press.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p><b>Reading the layers from CSS.</b> No script can ask the browser for its stacking contexts, so I work them out from <code>getComputedStyle()</code>: a positioned element with a z-index, anything sticky or fixed, opacity under 1, a transform, a filter, <code>isolation: isolate</code> and the rest of the list. Then I put them in the order the browser paints them: negative z-index first, then the context's own content, then z-index 0 and positioned elements in tree order, then positive z-index. A context inside another one is ordered inside it, whatever its z-index says.</p>
+  <p><b>Lifting them out.</b> Before anything moves, I measure each layer's matrix to the app: its offsets, its own transform about its transform origin, and the transforms of the positioned elements above it. Then each layer is moved into the canvas as a drawable child of its own with <code>transform: none</code>, and an empty box of the same size is left where an in-flow one was, so nothing else on the page moves. What's left of the app is the bottom layer.</p>
+  <p><b>The background comes off.</b> A stacking context paints its own background, then its negative z-index children, then the rest of its content. One picture of the app can't sit both under and over the contour lines, so when a context has negative z-index children its background is copied onto a plain box that becomes a layer of its own, and the app's own background is made transparent.</p>
+  <p><b>The clip stays behind.</b> The contour lines are bigger than the app, and the app's <code>overflow: hidden</code> cut them off. Moved out of the app they aren't cut any more, so I measure the clip of every ancestor before the move and the shader cuts each layer to it again. Once the layers part, what the clip hides shows faintly.</p>
+  <p><b>Putting it back together.</b> At no spread, the layers are drawn in paint order on top of each other, and the page looks as it did. The live check measures how close it is. Spread them and each layer moves out along the view by its place in the order.</p>
+  <p><b>The trap.</b> The "Top pick" badge has <code>z-index: 9999</code>, but it sits inside a card that has a transform, so it can never go above the header's <code>z-index: 10</code>. Pull the layers apart and you can see it sitting under the header's layer.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small 2D canvases, away from the app.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>The browser's layer order can be read back from computed style closely enough to take a page apart and put it back. The live check compares the two pictures.</li>
+    <li>A drawn element's picture includes its own transform, clipped to its untransformed box. So a lifted layer gets <code>transform: none</code> and its transform goes into the matrix that places it.</li>
+    <li>Every layer takes presses at every spread. In WebGL the last element given its geometry wins where hit boxes overlap, so the layers are given theirs back to front along the view.</li>
+    <li>A context's background has to be split from its content to put its negative z-index children between them. Without that the check's page came back with 10.3% of its pixels wrong, because the red box went under the opaque background. With the background on its own layer it was 0.4%, all on the edges of the turned box (Chromium 159, 23 December 2026).</li>
+    <li>An element moved out of a parent with <code>overflow: hidden</code> is drawn uncut, so the clip has to be measured before the move and put back in the shader.</li>
+    <li>Freezing inherited properties on a moved layer has to leave out <code>visibility</code>: frozen as <code>hidden</code> inline, a menu shut with a class could never open again.</li>
+    <li>A layer that has only just been moved into the canvas has no picture yet, and <code>texElementSubImage2D()</code> throws "No cached paint record for element" for it in the first paint event. Those layers wait for the next one.</li>
+    <li>Only the interface is measured once. Anything that changes layout after that, like reordering the list, would leave the layers where they were. The app's buttons only change text and visibility for that reason.</li>
+    <li>I haven't seen it on a phone yet. It sends its speed after two seconds of movement.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
