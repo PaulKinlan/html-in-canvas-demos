@@ -219,7 +219,7 @@ void main() {
 
   float spotDist = length(pCss - uLightPos);
   float spot = exp(-(spotDist * spotDist) / (2.0 * 120.0 * 120.0));
-  float rim = exp(-pow((spotDist - 120.0) / 48.0, 2.0));
+  float rim = exp(-pow(abs((spotDist - 120.0) / 48.0), 2.0));
 
   // Stage paper & Persona 5 / Spider-Verse halftone backdrop.
   float bgGrain = (hash12(floor(pCss * 0.9)) - 0.5) * 0.028;

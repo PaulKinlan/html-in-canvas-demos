@@ -232,7 +232,7 @@ void evalField(vec2 p, out float outH, out vec2 outDisp, out float outDentBowl, 
     vec2 dir = r > 0.001 ? d / r : vec2(0.0);
     float q = r / max(uDentRadius, 1.0);
     float bowl = exp(-q * q * 2.5);
-    float rim = 0.28 * exp(-pow((q - 1.02) / 0.38, 2.0));
+    float rim = 0.28 * exp(-pow(abs((q - 1.02) / 0.38), 2.0));
     dentBowl = uDentDepth * bowl;
     dentRim = uDentDepth * rim;
     h += (-dentBowl + dentRim) * 14.0;

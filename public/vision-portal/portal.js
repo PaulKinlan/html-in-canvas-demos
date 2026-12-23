@@ -484,7 +484,7 @@ void main() {
 
   // Animated pulse wave racing into the room when user clicks "Pulse depth grid".
   float pulseZ = -uPulseAge * 2.1;
-  float pulse = exp(-pow((vWorld.z - pulseZ) * 6.5, 2.0)) * smoothstep(1.2, 0.0, uPulseAge);
+  float pulse = exp(-pow(abs((vWorld.z - pulseZ) * 6.5), 2.0)) * smoothstep(1.2, 0.0, uPulseAge);
 
   // Depth shading + subtle corner vignette.
   float shade = mix(1.0, 0.38, depth);
@@ -516,11 +516,7 @@ uniform float uMirror;
 uniform float uTime;
 out vec4 outColor;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 float finderPattern(vec2 cell, vec2 origin) {
   vec2 d = abs(cell - origin);

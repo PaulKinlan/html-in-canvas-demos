@@ -60,7 +60,7 @@ void main() {
   // The lamp's just under the hub, inside the flower.
   vec3 axis = vec3(0, cos(uTurn), sin(uTurn)), lamp = axis * mix(uCloth * 0.30, uCloth * 0.34, uOpen), to = lamp - vAt, n = normalize(vN); float d = length(to) / uCloth; to = normalize(to); float lit = 0.52 + 0.48 * abs(dot(n, to)), near = 1.0 / (0.62 + 1.15 * d * d);
   float thread = 0.90 + 0.10 * noise(vec2(vA * 210.0, vR * 9.0)) + 0.05 * noise(vec2(vA * 60.0, vR * 130.0)), rib = exp(-sq(sin(vA * 6.0 + uLayer * 1.5708) / 0.030)) * smoothstep(0.1, 0.5, vR), hem = smoothstep(0.972, 0.985, vR);
-  vec3 deep = uSilk * uSilk * vec3(0.95, 0.72, 0.78), c = mix(deep, uSilk, clamp(near * lit * 1.25, 0.0, 1.0)) * (0.26 + 0.98 * near * lit) * thread; c *= 1.0 - 0.13 * rib - 0.18 * hem; c *= mix(1.0, 0.60, uLayer); c += uSilk * 0.10 * pow(1.0 - abs(n.z), 2.0); c += vec3(1.0, 0.93, 0.80) * 0.22 * exp(-vR * vR * 14.0) * uOpen; c *= uLit;
+  vec3 deep = uSilk * uSilk * vec3(0.95, 0.72, 0.78), c = mix(deep, uSilk, clamp(near * lit * 1.25, 0.0, 1.0)) * (0.26 + 0.98 * near * lit) * thread; c *= 1.0 - 0.13 * rib - 0.18 * hem; c *= mix(1.0, 0.60, uLayer); c += uSilk * 0.10 * pow(abs(1.0 - abs(n.z)), 2.0); c += vec3(1.0, 0.93, 0.80) * 0.22 * exp(-vR * vR * 14.0) * uOpen; c *= uLit;
   // The form's ink, dyed into the silk. It's the same place in the cloth whatever shape the cloth is.
   if (uFace > 0.5 && uLayer < 0.5) { vec4 t = texture(uPage, (vPage + vec2(uSize.x * 0.5, 0.35 * uSize.y)) / uSize); c = mix(c, t.rgb / max(t.a, 0.01) * (0.6 + 0.4 * thread), t.a * mix(0.55, 1.0, uOpen)); }
   outColor = vec4(c, 1);

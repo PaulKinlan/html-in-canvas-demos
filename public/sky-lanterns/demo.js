@@ -24,6 +24,7 @@ precision highp float; precision highp int; uniform vec2 uSize; uniform vec4 uAt
 void main() {
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; vec4 at = uAt; vSeed = vec2(uAt.w, uFar);
   if (uCrowd > 0.5) {
+    // gfx-allow: shader-hash one value for each lantern, worked out from its number
     float n = float(gl_InstanceID); vec3 r = fract(sin(vec3(n * 12.9898 + 1.7, n * 78.233 + 4.1, n * 37.719 + 9.2)) * 43758.5453); float deep = pow(r.x, 1.7), t = fract(r.y + uTime * mix(0.0045, 0.016, deep)); float big = mix(2.2, 15.0, deep) * mix(1.0, 0.62, t);
     at = vec4((r.z * 1.3 - 0.15 + 0.035 * sin(uTime * 0.13 + n) + t * 0.10) * uSize.x, uFar - 8.0 - pow(t, 0.85) * (uFar + 30.0), big, n); vSeed = vec2(n, smoothstep(0.0, 0.05, t));
   }

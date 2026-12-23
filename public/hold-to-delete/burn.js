@@ -273,8 +273,8 @@ void main() {
   cardCol += coronaCol * borderGlow * 0.65;
 
   // Incandescent white-gold-orange (or plasma) flame rim right at burnGap = 0
-  float flameCore = exp(-pow(burnGap / 0.014, 2.0));
-  float flameOuter = exp(-pow((burnGap + 0.004) / 0.032, 2.0));
+  float flameCore = exp(-pow(abs(burnGap / 0.014), 2.0));
+  float flameOuter = exp(-pow(abs((burnGap + 0.004) / 0.032), 2.0));
   vec3 flameCol = mix(coronaCol, emberMid, smoothstep(0.15, 0.65, flameOuter));
   flameCol = mix(flameCol, emberHot, smoothstep(0.25, 0.95, flameCore));
 

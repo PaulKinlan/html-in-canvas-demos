@@ -53,7 +53,7 @@ vec3 wool(vec3 dye, vec4 s, vec2 px) {
   vec3 n = normalize(vec3(s.x, s.y * 0.85, 0.55 + s.z)); float light = max(dot(n, normalize(vec3(-0.45, -0.75, 0.75))), 0.0);
   float fibre = noise(px * vec2(1.7, 2.3)) * 0.5 + noise(px * 4.1) * 0.5;
   float shade = (0.30 + 0.85 * light) * mix(0.42, 1.0, smoothstep(0.0, 0.62, s.z)) * (0.86 + 0.16 * s.w) * (0.86 + 0.28 * fibre);
-  return dye * shade * 1.28 + 0.035 * pow(1.0 - s.z, 2.0);
+  return dye * shade * 1.28 + 0.035 * pow(abs(1.0 - s.z), 2.0);
 }
 // #endregion stitch
 // #region ball

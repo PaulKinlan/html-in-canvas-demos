@@ -19,7 +19,7 @@ float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >>
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
 // What hot rock looks like: dark red, then orange, then yellow, then nearly white. 1 is as hot as it gets.
-vec3 glow(float t) { t = max(t, 0.0); return vec3(2.6 * pow(t, 1.7), 1.75 * pow(t, 3.6), 1.05 * pow(t, 8.0)); }
+vec3 glow(float t) { t = max(t, 0.0); return vec3(2.6 * pow(t, 1.7), 1.75 * pow(t, 3.6), 1.05 * pow(abs(t), 8.0)); }
 `;
 // #region crust
 // The crust, worked out once: plates of rock with cracks between them. x is how far it is to the nearest crack,
