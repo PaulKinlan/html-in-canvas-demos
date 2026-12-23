@@ -1,6 +1,6 @@
 # Light slow enough to watch (`/slow-light/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. On the phone (Chrome 161, dpr 3, 2026-12-23) it drew 51 frames a second.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -16,7 +16,6 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 ## Not verified
 
-- Speed on the phone: `slow-light-perf` report after 2.5 seconds.
 - A GPU with no 32 bit float targets. The page shows the plain form by the same route as a missing API, and this was not run.
 
 ## For the index

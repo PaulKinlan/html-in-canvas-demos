@@ -162,10 +162,11 @@ function program(vertex, fragment) {
   return { p, at: (n) => at[n] ??= gl.getUniformLocation(p, n) };
 }
 function setup() {
-  if (kit) sim.free(kit.fine, kit.quick, ...kit.glow);
+  if (kit) sim.free(kit.fine, kit.quick, ...kit.glow, ...(kit.small ? [kit.small] : []));
   const wide = Math.min(1000, Math.round(canvas.width / W * Math.min(W, H * 0.58) * 0.95)), w = Math.round(wide * (1 + 2 * EDGE)), h = Math.round(wide * (DEEP + 2 * EDGE)), gl = stage.gl;
-  kit ??= { glass: new Glass(sim), scene: sim.program(SCENE), blur: sim.program(GLOW), fallP: program(FALL_V, FALL_F), threadP: program(THREAD_V, THREAD_F), none: gl.createVertexArray() };
+  kit ??= { glass: new Glass(sim), scene: sim.program(SCENE), show: sim.program('uniform sampler2D uFrom; void main() { outColor = vec4(texture(uFrom, vUv).rgb, 1); }'), blur: sim.program(GLOW), fallP: program(FALL_V, FALL_F), threadP: program(THREAD_V, THREAD_F), none: gl.createVertexArray() };
   kit.fine = kit.fall = sim.target(w, h, 'rgba16f'); kit.quick = sim.target(Math.round(w * 0.6), Math.round(h * 0.6), 'rgba16f'); kit.glow = [0, 1].map(() => sim.target(w >> 3, h >> 3, 'rgba16f')); drawnKey = '';
+  const by = 1.8 * W / canvas.width; kit.small = by < 0.9 ? sim.target(Math.round(canvas.width * by), Math.round(canvas.height * by), 'rgba8') : null;
 }
 /** Follow the light: every triangle of the grid, once for each colour, added up on the table. */
 function fall(still) {
@@ -220,7 +221,8 @@ function paint(e) {
   const moving = swing(dt), busy = moving || work > 0 || wait > 0, nowKey = [far, rainbow.value, busy].join();
   if (nowKey !== drawnKey) { drawnKey = nowKey; fall(!busy); }
   const view = { uSize: [W, H], uMiddle: cam.mid, uHalf: cam.half, uZoom: cam.zoom, uEye: cam.eye, uRight: cam.right, uUp: cam.up, uAhead: cam.ahead, uUpHigh: HIGH * far };
-  sim.run(kit.scene, null, { uFall: kit.fall, uGlow: kit.glow[0], uP: glass.p.read, ...view });
+  // The room is also drawn smaller while it moves. The last frame gets every pixel.
+  const small = busy && kit.small; sim.run(kit.scene, small || null, { uFall: kit.fall, uGlow: kit.glow[0], uP: glass.p.read, ...view }); if (small) sim.run(kit.show, null, { uFrom: small });
   if (rays.checked) threads(view);
   frames++; script += performance.now() - now;
   if (dt) { steps++; active += dt; slowest = Math.max(slowest, dt); }
