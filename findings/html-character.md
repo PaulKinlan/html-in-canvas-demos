@@ -11,11 +11,14 @@ Moss is a three.js character at a night-market stall. His speech bubble is a dra
 | Does each streamed chunk raise `paint` naming the element? | yes (measured) | 5 of 5 chunks, one frame apart, each raised one `paint` with the element in `changedElements`. |
 | Is a control in a half-streamed reply live? | yes (measured) | A `<select>` with 2 of 3 options streamed was hit by `elementFromPoint` where drawn and changed to its second option; after the rest arrived it had 3 options and kept the value. |
 | Does `moveBefore()` keep a handed-over control's state? | yes (measured) | A focused `<select>` at index 1 moved into another drawable element kept focus and index. |
-| Is a reply button in the 3D bubble hit where it is drawn? | yes (measured) | In the hidden copy of the page, the projected centre (197, 753) hit the button "What do you sell?". |
+| Are the reply buttons and text field in the 3D bubble hit where they are drawn? | yes (measured) | In the hidden copy, with the surfaces' pointer set at each projected centre as a press does: 2 of 2 hit ("What do you sell?" and the text field). With the lamp glow counted as an occluder: 0 of 2. |
 | Does the built-in model write usable HTML for the shop, quest and map? | not verified | The test browser reports `LanguageModel.availability()` as `downloadable`. |
 | Graphics budget | measured | One WebGL context, 15.5 MB and 0.88 MP of canvas at 412 px and scale 2.625 (`npm run check:jank`). |
 
 ## Things that bit
+
+- The glow sprites round the lamps had no `noOcclude`, so `HTMLSurfaces` counted the lamp's glow as covering the bubble and parked its hit box at every press: on a phone no reply button or the text field worked, only the Say button below the glow. The first version of the hit check projected the button but never set the surfaces' pointer, so the occlusion raycast never ran and the check passed. It now presses every control the way a finger does (pointer set, then `elementFromPoint()`), and fails with the glow put back. Found by a review from another thread on 2026-12-23.
+- A held card went behind the bubble at phone width. The bubble now steps aside while a card is held.
 
 - `form.elements.item` is the collection's own `item()` method, so a `<select name="item">` can't be read that way. The shop's select is named `goods`.
 - A live check clicked a `<button>` inside a fixture `<form>` and submitted it, which navigated the page to `?i=A` and left the checks waiting for a tap. Fixture forms need a `submit` listener that calls `preventDefault()`.

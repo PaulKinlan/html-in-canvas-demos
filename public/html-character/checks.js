@@ -127,27 +127,34 @@ export function checks(scene) {
       },
     },
     {
-      name: 'A reply button in the 3D bubble is hit where it is drawn',
-      why: 'In a hidden copy of the page (the test stage would cover the scene here), projects the centre of the first reply button through the bubble plane to the screen and asks elementFromPoint what is there.',
+      name: 'Every reply button and the text field in the 3D bubble are hit where they are drawn',
+      why: 'In a hidden copy of the page, projects the centre of each control in the bubble to the screen, puts the pointer there as a press would (so anything in front gets its say), and asks elementFromPoint what is there.',
       apart: true,
       timeout: 15000,
       run: async () => {
         const mesh = scene.bubbleMesh, camera = scene.camera;
         if (!mesh) throw new Error('the 3D scene is not running in this browser');
-        let btn;
-        for (let i = 0; i < 40 && !(btn = scene.bubble.querySelector('button[data-say]')); i++) await frames(3);
-        if (!btn) throw new Error('no reply button streamed yet');
+        for (let i = 0; i < 40 && !scene.bubble.querySelector('button[data-say]'); i++) await frames(3);
+        const controls = [...scene.bubble.querySelectorAll('button[data-say], input[name="line"]')];
+        if (!controls.length) throw new Error('no reply button streamed yet');
         await frames(3);
-        let x = 0, y = 0;
-        for (let n = btn; n && n !== scene.bubble; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
-        const u = (x + btn.offsetWidth / 2) / scene.bubble.offsetWidth, v = (y + btn.offsetHeight / 2) / scene.bubble.offsetHeight;
-        const p = new THREE.Vector3(u - 0.5, 0.5 - v, 0).applyMatrix4(mesh.matrixWorld).project(camera);
         const r = scene.canvas.getBoundingClientRect();
-        const cx = r.left + (p.x * 0.5 + 0.5) * r.width, cy = r.top + (0.5 - p.y * 0.5) * r.height;
-        const inView = cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight;
-        if (!inView) return need(false, `the button is drawn at ${cx.toFixed(0)}, ${cy.toFixed(0)}, outside the window: scroll the stage into view and run again`);
-        const hit = document.elementFromPoint(cx, cy);
-        return need(btn.contains(hit), `at ${cx.toFixed(0)}, ${cy.toFixed(0)}: ${hit === btn || btn.contains(hit) ? `the button "${btn.textContent}"` : `<${hit?.localName}>`}`);
+        const results = [];
+        for (const el of controls) {
+          let x = 0, y = 0;
+          for (let n = el; n && n !== scene.bubble; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+          const u = (x + el.offsetWidth / 2) / scene.bubble.offsetWidth, v = (y + el.offsetHeight / 2) / scene.bubble.offsetHeight;
+          const p = new THREE.Vector3(u - 0.5, 0.5 - v, 0).applyMatrix4(mesh.matrixWorld).project(camera);
+          const cx = r.left + (p.x * 0.5 + 0.5) * r.width, cy = r.top + (0.5 - p.y * 0.5) * r.height;
+          scene.surfaces.pointer = { x: cx, y: cy, type: 'touch' };
+          scene.surfaces.update();
+          el.toggleAttribute('data-probe');
+          const hit = document.elementFromPoint(cx, cy);
+          results.push({ name: el.textContent.trim() || el.name, ok: el === hit || el.contains(hit), got: hit?.localName });
+        }
+        scene.surfaces.pointer = null;
+        const bad = results.filter((x) => !x.ok);
+        return need(!bad.length, `${results.length - bad.length} of ${results.length} hit${bad.length ? `; missed: ${bad.map((b) => `"${b.name}" got <${b.got}>`).join(', ')}` : ''}`);
       },
     },
     {

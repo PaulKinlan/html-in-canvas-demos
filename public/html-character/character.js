@@ -112,6 +112,7 @@ function buildScene() {
   const lampHalo = new THREE.Sprite(haloMat(0xffc070));
   lampHalo.scale.setScalar(1.1);
   lampHalo.position.copy(lamp.position);
+  lampHalo.userData.noOcclude = true; // a glow must not count as covering the bubble
   scene.add(lampHalo);
 
   // String lights over the lane behind: the quest lights them.
@@ -139,6 +140,7 @@ function buildScene() {
     const halo = new THREE.Sprite(haloMat(glow[i % 4]));
     halo.scale.setScalar(0.6);
     halo.position.copy(l.position);
+    halo.userData.noOcclude = true;
     scene.add(halo);
   }
   for (let i = 0; i < 4; i++) {
@@ -423,6 +425,10 @@ function cardFor(kind) {
     card.held = !card.held;
     for (const other of cards.values()) if (other !== card && other.held) { other.held = false; label(other); }
     label(card);
+    // A held card is read on its own: the bubble steps aside so it can't cover the card.
+    const anyHeld = [...cards.values()].some((c) => c.held);
+    bubbleMesh.visible = tail.visible = !anyHeld;
+    for (const c of cards.values()) { c.mesh.material.depthTest = !c.held; c.mesh.renderOrder = c.held ? 12 : 0; }
     placeCards(true);
   });
   new ResizeObserver(() => placeCards(false)).observe(el);
@@ -648,7 +654,7 @@ async function init() {
     layout();
     new IntersectionObserver(([en]) => { state.onScreen = en.isIntersecting; if (state.onScreen) start(); }, { rootMargin: '100px' }).observe(stageEl);
     start();
-    hud.textContent = 'Tap a reply in the bubble, or type below.';
+    hud.textContent = 'Tap a reply in the bubble, or type in its box.';
   }
   showPurse();
   showSource();
@@ -685,4 +691,4 @@ function offerDownload() {
 init();
 window.__character = { state, cards, get bubbleMesh() { return bubbleMesh; }, get surfaces() { return surfaces; }, get camera() { return camera; } };
 
-runTests($('tests'), checks({ bubble, canvas, get bubbleMesh() { return bubbleMesh; }, get camera() { return camera; } }));
+runTests($('tests'), checks({ bubble, canvas, get bubbleMesh() { return bubbleMesh; }, get camera() { return camera; }, get surfaces() { return surfaces; } }));
