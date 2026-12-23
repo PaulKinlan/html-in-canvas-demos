@@ -1,13 +1,13 @@
 # Little people in the page (`/little-people/`)
 
-Results measured in headless Chromium 157 (C157) in the cloud container on 2026-12-23. Nothing here has been run on the phone yet.
+Results measured in headless Chromium 159.0.8154 (C159) in the cloud container on 2026-12-23. Nothing here has been run on the phone yet.
 
 ## Questions and results
 
 | Question | Result | How it was found |
 |---|---|---|
 | Does `Range.getClientRects()` on one character give a usable box inside a drawable canvas? | Yes. Each character gets its own box at its layout position, relative to the drawable element. | Live check 1, measured |
-| How long does a per-character map of the page take? | About 1 ms for 411 characters (average of 10 runs). It runs only after a `paint` event names the page, a resize or a font load. | Measured with `performance.now()` in C157 |
+| How long does a per-character map of the page take? | About 1 ms for 411 characters (average of 10 runs). It runs only after a `paint` event names the page, a resize or a font load. | Measured with `performance.now()` in C159 |
 | Can each letter's ink height come from `measureText()`? | Yes. `actualBoundingBoxAscent` gave 18.0 px for "h" and 14.0 px for "o" at 24 px. With the font box from `getClientRects()` that gives the top of each letter's ink in page coordinates. | Live check 2, measured |
 | Can a person keep their place in text that is being edited? | Yes, with a live Range ending just after the letter under them. Five letters typed in front moved offset 3 to 8. Letters typed exactly at the boundary did not move it, which is why the boundary goes after the letter and not before it. | Live check 3, measured |
 | Does typing in the drawn paragraph carry people along? | Yes. After `insertData(0, 'Look: ')` the two people on that paragraph moved right by 30 and 69 px (the second one's line rewrapped). | Measured with a Playwright script |
