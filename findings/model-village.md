@@ -11,7 +11,7 @@ Results measured in headless Chromium 157 (C157) in the cloud container on 2026-
 | Does drawing a piece of an element move its hit region? | Yes, the whole element's hit region moves to the piece (the copy of the focused control in the wagon). | Live check 2, measured |
 | Can it be put back? | Yes. Drawing the section again, whole, into an empty clip puts the hit region back on the building and draws nothing. | Live check 3, measured |
 | Does focusing a drawn control scroll the page by itself? | Not at any of five scroll positions tried (0, 900, 1,500, 2,100 and 2,700 px). The control's hit region was on screen each time because the canvas sticks, so the case where it isn't wasn't tested. | Measured with a Playwright script, with the page's own focus handler stopped |
-| Can focus drive the scroll instead? | Yes. On `focusin` the page scrolls to the point on the loop nearest the control's building, and the train goes there. Typing in the postcard field showed the text in the wagon. | Built and tried with Tab and typing in C157 |
+| Can focus drive the scroll instead? | Yes. On `focusin` the page scrolls to the point on the loop nearest the control's building, and the train goes there. Focusing the postcard field moved the page and the train to the post office, and the text typed there showed in the wagon's copy. Focus was set with `focus()` and the typing was real key presses; Tab itself wasn't tried. | Playwright script and a screenshot |
 | Does `ctx.filter` blur a plain copy? | Yes. The tilt-shift bands are a half-size plain copy drawn back with `blur(1.2px)` and `blur(3px)`. | Live check 4, measured |
 
 ## Things that bit
