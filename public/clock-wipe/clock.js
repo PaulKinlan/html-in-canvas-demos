@@ -213,20 +213,20 @@ void main() {
   vec3 col = mix(colA, colB, reveal);
 
   float shimmer = uReduced > 0.5 ? 0.65 : 1.0;
-  float shoulder = exp(-pow((abs(u) - 0.52) / 0.28, 2.0)) * radialMask;
+  float shoulder = exp(-pow(abs((abs(u) - 0.52) / 0.28), 2.0)) * radialMask;
   vec3 prismCol = mix(vec3(0.22, 0.78, 1.0), vec3(1.0, 0.54, 0.18), smoothstep(-0.6, 0.6, u));
   col += prismCol * shoulder * (0.28 + 0.34 * clamp(uRefract, 0.0, 2.0)) * shimmer;
 
-  float core = exp(-pow(leadPx / 2.2, 2.0)) * radialMask;
-  float outerGlow = exp(-pow(leadPx / 6.5, 2.0)) * radialMask;
+  float core = exp(-pow(abs(leadPx / 2.2), 2.0)) * radialMask;
+  float outerGlow = exp(-pow(abs(leadPx / 6.5), 2.0)) * radialMask;
   col = mix(col, vec3(0.98, 0.99, 1.0), clamp(core * (0.85 + 0.15 * shimmer), 0.0, 1.0));
   col += vec3(0.45, 0.85, 1.0) * outerGlow * 0.28 * shimmer;
 
-  float origLine = exp(-pow(origPx / 1.35, 2.0)) * radialMask;
+  float origLine = exp(-pow(abs(origPx / 1.35), 2.0)) * radialMask;
   col = mix(col, vec3(0.76, 0.88, 1.0), origLine * 0.45);
 
   float hubOuter = 1.0 - smoothstep(13.5, 16.0, r);
-  float hubRing = exp(-pow((r - 13.5) / 1.5, 2.0));
+  float hubRing = exp(-pow(abs((r - 13.5) / 1.5), 2.0));
   float hubGlass = 1.0 - smoothstep(9.0, 12.5, r);
   vec3 hubTint = mix(vec3(0.08, 0.13, 0.22), vec3(0.55, 0.85, 1.0), 0.28 * hubGlass);
   col = mix(col, hubTint, hubOuter * 0.88);

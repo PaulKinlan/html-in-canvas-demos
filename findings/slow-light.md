@@ -14,6 +14,11 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 - The film of where the light has been is far brighter at the lamp than anywhere else. It is drawn on a log scale.
 
+## Found in the review of 2026-12-23
+
+- The dither used the old `fract(p * vec2(123.34, 456.21))` hash, missed by the fix that went round the other pages. Neighbouring cells can round it differently on a phone GPU, which showed as a line down the page on /aurora-type/. It uses the whole-number hash now. Not yet looked at on the phone.
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Not verified
 
 - A GPU with no 32 bit float targets. The page shows the plain form by the same route as a missing API, and this was not run.

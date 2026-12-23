@@ -21,14 +21,14 @@ defineEffect('voice', {
       if (c.z < 0.0 || c.z > 2.0) continue;
       vec2 v = p - c.xy;
       float r = length(v), front = c.z * 420.0;
-      float w = exp(-pow((r - front) / 30.0, 2.0)) * exp(-c.z * 1.6);
+      float w = exp(-pow(abs((r - front) / 30.0), 2.0)) * exp(-c.z * 1.6);
       d += normalize(v + 1e-4) * sin((r - front) * 0.22) * w * 18.0;
       ring += w;
     }
     vec4 col = tex(p - d);
     // The ring is lit in amber; the listening band in cyan.
     col.rgb += col.a * ring * vec3(1.0, 0.72, 0.25) * 0.55;
-    float band = exp(-pow((p.x - fract(u_time * 0.35) * (u_size.x + 240.0) + 120.0) / 60.0, 2.0));
+    float band = exp(-pow(abs((p.x - fract(u_time * 0.35) * (u_size.x + 240.0) + 120.0) / 60.0), 2.0));
     col.rgb += col.a * band * u_progress * vec3(0.25, 0.75, 1.0) * 0.35;
     return col;
   }`,
@@ -40,13 +40,13 @@ defineEffect('voice', {
       if (c.z < 0.0 || c.z > 2.0) { continue; }
       let v = p - c.xy;
       let r = length(v); let front = c.z * 420.0;
-      let w = exp(-pow((r - front) / 30.0, 2.0)) * exp(-c.z * 1.6);
+      let w = exp(-pow(abs((r - front) / 30.0), 2.0)) * exp(-c.z * 1.6);
       d += normalize(v + 1e-4) * sin((r - front) * 0.22) * w * 18.0;
       ring += w;
     }
     let col = tex(p - d);
     var rgb = col.rgb + col.a * ring * vec3f(1.0, 0.72, 0.25) * 0.55;
-    let band = exp(-pow((p.x - fract(u.time * 0.35) * (u.size.x + 240.0) + 120.0) / 60.0, 2.0));
+    let band = exp(-pow(abs((p.x - fract(u.time * 0.35) * (u.size.x + 240.0) + 120.0) / 60.0), 2.0));
     rgb += col.a * band * u.progress * vec3f(0.25, 0.75, 1.0) * 0.35;
     return vec4f(rgb, col.a);
   }`,

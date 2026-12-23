@@ -2,6 +2,7 @@
 // to hang in the air. Nothing on this page flashes: it only draws what you'd see. Put a finger in the water and it stops it.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,8 @@ const REST = 20, STEP = 1 / 60, WALL = 424, TOP = 18, LEAD = 200, ROWS = 6.4, CO
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 const float WALL = ${WALL}.0, TOP = ${TOP}.0;
@@ -42,9 +45,9 @@ void main() {
     // Is this drop part of a word? While the words are falling, look back to where the drop was when they were let go.
     vec2 home = vec2(at.x, at.y); float word = 0.0, tall = when(WALL) - when(0.0); if (uGo <= 0.0) word = ink(vec2(at.x, at.y + TOP)); else { float a = when(at.y) - uGo * tall, b = when(at.y) + (1.0 - uGo) * tall; if (a > when(0.0)) word = ink(vec2(at.x, where1(a) + TOP)); if (b < when(WALL)) word = max(word, ink(vec2(at.x, where1(b) + TOP))); }
     word = smoothstep(0.25, 0.65, word); float on = max(word, step(0.30, id) * 0.85) * (1.0 - smoothstep(0.3, 0.7, dry)) * step(0.0, at.y); float size = gap * mix(0.27, 0.60, word) * (0.92 + 0.16 * id); vec2 q = (vec2(p.x, y) - at) / vec2(size, size * (1.0 + 0.34 * low)); float r = length(q);
-    if (on > 0.01) { float soft = smoothstep(1.0, 0.80, r), z = sqrt(max(1.0 - r * r, 0.0)); vec3 body = lamp * (0.32 + 0.85 * smoothstep(-0.5, 1.0, q.y)) + vec3(0.80, 0.93, 1.0) * (0.20 + 0.55 * smoothstep(0.35, -0.9, q.y)) * mix(0.35, 1.0, word); body += vec3(1.3) * exp(-dot(q - vec2(-0.30, -0.38), q - vec2(-0.30, -0.38)) * 14.0) * mix(0.4, 1.0, word) + lamp * 0.5 * pow(r, 4.0); c = mix(c, body * mix(0.50 + 0.45 * low, 1.12, word), soft * on); }
+    if (on > 0.01) { float soft = smoothstep(1.0, 0.80, r), z = sqrt(max(1.0 - r * r, 0.0)); vec3 body = lamp * (0.32 + 0.85 * smoothstep(-0.5, 1.0, q.y)) + vec3(0.80, 0.93, 1.0) * (0.20 + 0.55 * smoothstep(0.35, -0.9, q.y)) * mix(0.35, 1.0, word); body += vec3(1.3) * exp(-dot(q - vec2(-0.30, -0.38), q - vec2(-0.30, -0.38)) * 14.0) * mix(0.4, 1.0, word) + lamp * 0.5 * pow(abs(r), 4.0); c = mix(c, body * mix(0.50 + 0.45 * low, 1.12, word), soft * on); }
     // A finger in the water throws some of it out sideways.
-    if (uFinger.z > 0.5) { vec2 f = p - uFinger.xy; float d = length(f), ang = atan(f.x, -f.y), ring = floor(ang * 9.0), life = fract(uClock * 1.5 + hash(vec2(ring, 5.0))), far = 27.0 + 34.0 * life * (0.5 + hash(vec2(ring, 9.0))); vec2 s = vec2(sin((ring + 0.5) / 9.0), -cos((ring + 0.5) / 9.0)) * far + vec2(0, 60.0 * life * life); if (abs(ang) < 1.9) c += mix(lamp, vec3(1), 0.6) * smoothstep(3.4, 1.4, length(f - s)) * (1.0 - life) * 1.4; c += mix(lamp, vec3(1), 0.4) * 0.8 * exp(-pow((d - 28.0) / 2.2, 2.0)) * smoothstep(0.4, -0.8, f.y / d); }
+    if (uFinger.z > 0.5) { vec2 f = p - uFinger.xy; float d = length(f), ang = atan(f.x, -f.y), ring = floor(ang * 9.0), life = fract(uClock * 1.5 + hash(vec2(ring, 5.0))), far = 27.0 + 34.0 * life * (0.5 + hash(vec2(ring, 9.0))); vec2 s = vec2(sin((ring + 0.5) / 9.0), -cos((ring + 0.5) / 9.0)) * far + vec2(0, 60.0 * life * life); if (abs(ang) < 1.9) c += mix(lamp, vec3(1), 0.6) * smoothstep(3.4, 1.4, length(f - s)) * (1.0 - life) * 1.4; c += mix(lamp, vec3(1), 0.4) * 0.8 * exp(-sq((d - 28.0) / 2.2)) * smoothstep(0.4, -0.8, f.y / d); }
   } else { float gap = uSize.x / 84.0; c = mix(vec3(0.34, 0.38, 0.44), vec3(0.09, 0.10, 0.13), smoothstep(-TOP, 0.0, y)) * (0.8 + 0.4 * noise(vec2(p.x * 0.02, p.y * 2.0))); c = mix(c, vec3(0.01), smoothstep(0.32, 0.2, abs(fract(p.x / gap) - 0.5)) * step(-4.0, y)); }
   outColor = vec4(c, 1);
 }`;
@@ -86,6 +89,7 @@ const scene = pageScene(canvas, page, {
 // #region hand
 const wake = () => { calm = 0; scene.wake(); };
 const spot = (e, on) => { const r = canvas.getBoundingClientRect(); finger = [e.clientX - r.left, e.clientY - r.top, on]; wake(); };
+dragDraws(canvas);
 canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('label, button')) spot(e, 1); });
 addEventListener('pointermove', (e) => { if (finger[2]) spot(e, 1); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (finger[2]) { finger = [finger[0], finger[1], 0]; wake(); } });

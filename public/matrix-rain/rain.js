@@ -69,11 +69,7 @@ float hash11(float p) {
   return fract(p);
 }
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 vec2 hash22(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -144,7 +140,7 @@ RainSample evalRainLayer(vec2 p, float colW, float rowH, float rainTime, float s
   float smoothDist = mod(headPos - grid.y, period);
   float isHead = cellDist < 0.5 ? 1.0 : 0.0;
   float trailEnv = cellDist < trailLen ? exp(-cellDist / (trailLen * 0.38)) : 0.0;
-  float dropRipple = exp(-pow(smoothDist / 1.35, 2.0));
+  float dropRipple = exp(-pow(abs(smoothDist / 1.35), 2.0));
 
   float mutFreq = isHead > 0.5 ? 8.5 : 2.1;
   float mutTick = reduced > 0.5 ? 0.0 : floor(rainTime * mutFreq + hash21(vec2(col, row + seed * 31.0)) * 24.0);
@@ -214,7 +210,7 @@ void main() {
     float dist = length(p - uPulseOrigin);
     float rad = uPulseAge * 360.0;
     float fade = 1.0 - smoothstep(0.95, 1.6, uPulseAge);
-    pulseRing = exp(-pow((dist - rad) / 22.0, 2.0)) * fade;
+    pulseRing = exp(-pow(abs((dist - rad) / 22.0), 2.0)) * fade;
     pulseFill = smoothstep(rad + 14.0, rad - 26.0, dist) * fade * 0.55;
   }
 
@@ -242,7 +238,7 @@ void main() {
   } else if (uMode == 2) {
     // Decode trace: horizontal neon scanner sweep illuminates DOM edges and cipher streams
     float scanY = uReduced > 0.5 ? uSize.y * 0.44 : mod(uRainTime * 96.0, uSize.y + 44.0) - 22.0;
-    float scanBand = exp(-pow((p.y - scanY) / 14.0, 2.0));
+    float scanBand = exp(-pow(abs((p.y - scanY) / 14.0), 2.0));
     float decodedZone = smoothstep(scanY + 18.0, scanY - 22.0, p.y);
     float domReveal = clamp(0.42 + 0.58 * max(decodedZone, pulseFill) + 0.44 * uReduced, 0.0, 1.0);
     vec3 domLayer = domRgb * domReveal;

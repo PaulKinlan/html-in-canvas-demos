@@ -354,7 +354,7 @@ void main() {
 
     // Subtle sculpted theatre stage horizon sheen under the poster.
     float floorBand = smoothstep(0.62, 0.98, uv.y);
-    float floorSpot = exp(-pow((uv.x - 0.5 - uLight.x * 0.12) / 0.36, 2.0));
+    float floorSpot = exp(-pow(abs((uv.x - 0.5 - uLight.x * 0.12) / 0.36), 2.0));
     bg += mix(vec3(0.04, 0.05, 0.09), uAccent * 0.16, 0.4) * floorBand * floorSpot * 0.55;
 
     // Grounded soft poster shadow onto the theatre backdrop opposite the light.
@@ -405,8 +405,8 @@ void main() {
   vec2 lightSpot = 0.5 + uLight * 0.34;
   vec2 spotDelta = (vUv - lightSpot) * vec2(1.0, 1.15);
   float cornerGlow = exp(-dot(spotDelta, spotDelta) * 5.2);
-  float primaryStreak = exp(-pow(dDiag / 0.15, 2.0));
-  float secondaryStreak = exp(-pow((dDiag + 0.26) / 0.06, 2.0)) * 0.38;
+  float primaryStreak = exp(-pow(abs(dDiag / 0.15), 2.0));
+  float secondaryStreak = exp(-pow(abs((dDiag + 0.26) / 0.06), 2.0)) * 0.38;
   float crossFade = smoothstep(0.95, 0.08, length(vUv - lightSpot));
   float sheenBand = primaryStreak * (0.45 + 0.55 * crossFade) + secondaryStreak * crossFade;
 
@@ -416,7 +416,7 @@ void main() {
     col.rgb += specCol * specAmt * col.a;
 
     // Beveled squircle specular rim edge toward pointer light.
-    float rim = exp(-pow((cardD + 1.1) / 1.35, 2.0));
+    float rim = exp(-pow(abs((cardD + 1.1) / 1.35), 2.0));
     vec2 edgeNorm = normalize(pLocal + vec2(1e-4));
     float rimFacing = 0.24 + 0.76 * max(0.0, dot(edgeNorm, normalize(uLight + vec2(-0.08, -0.14))));
     col.rgb += mix(vec3(0.74, 0.84, 1.0), uAccent, 0.44) * rim * rimFacing * 0.44 * col.a;
