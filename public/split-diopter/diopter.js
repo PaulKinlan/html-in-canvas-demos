@@ -174,7 +174,7 @@ void main() {
   } else {
     float halfB = smoothstep(-uSoftness, uSoftness, signedDist);
     inBand = smoothstep(uSoftness, 0.0, abs(signedDist));
-    bandPeak = exp(-pow(signedDist / max(uSoftness * 0.42, 1.5), 2.0)) * inBand;
+    bandPeak = exp(-pow(abs(signedDist / max(uSoftness * 0.42, 1.5)), 2.0)) * inBand;
     fgBlurAmt = clamp(max(halfB, bandPeak * 0.55), 0.0, 1.0);
     bgBlurAmt = clamp(max(1.0 - halfB, bandPeak * 0.55), 0.0, 1.0);
   }
@@ -200,8 +200,8 @@ void main() {
 
   // Translucent half-diopter glass bevel highlight along the optical boundary
   if (uLensMode == 0 && inBand > 0.001) {
-    float bevel = exp(-pow(signedDist / max(uSoftness * 0.22, 1.2), 2.0)) * inBand;
-    float edgeLine = exp(-pow((signedDist - 1.2) / 1.15, 2.0)) * inBand;
+    float bevel = exp(-pow(abs(signedDist / max(uSoftness * 0.22, 1.2)), 2.0)) * inBand;
+    float edgeLine = exp(-pow(abs((signedDist - 1.2) / 1.15), 2.0)) * inBand;
     float sheenScale = uReduced > 0.5 ? 0.55 : 1.0;
     col = mix(col, col * 1.05 + vec3(0.72, 0.85, 1.0) * 0.14, bevel * 0.65 * sheenScale);
     col += vec3(0.88, 0.94, 1.0) * edgeLine * 0.18 * sheenScale;

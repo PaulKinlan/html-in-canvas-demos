@@ -492,6 +492,7 @@ void main() {
       vec3 matte = vec3(0.89, 0.87, 0.83);
       vec3 unpremul = tex.rgb / max(tex.a, 0.01);
       vec3 paper = mix(matte, unpremul * 0.68 + matte * 0.32, 0.16);
+      // gfx-allow: shader-hash one value for each cell, and nothing blends two cells
       float grain = (fract(sin(dot(floor(vUv * uSize * 0.65), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.03;
       float diff = 0.64 + 0.36 * ndotl;
       float creaseSpec = pow(clamp(vCrest, 0.0, 1.0), 2.0) * 0.48;

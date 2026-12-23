@@ -73,7 +73,7 @@ void main() {
   vec3 L = normalize(vec3(-0.4, -0.6, 0.7));
   float diffuse = 0.55 + 0.45 * max(dot(n, L), 0.0);
   float sheen = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 22.0);
-  float rim = pow(1.0 - n.z, 2.0);
+  float rim = pow(abs(1.0 - n.z), 2.0);
   vec3 c = colourAt(0.5 * h + 0.18 * n.x + vUv.x * 0.35 + uTime * uFlow * 0.03) * diffuse;
   c += vec3(1.0, 0.95, 0.9) * (0.65 * sheen + 0.25 * rim);
   outColor = vec4(c * s, s) + plain;

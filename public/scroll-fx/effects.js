@@ -134,7 +134,7 @@ vec4 fx(vec2 p) {
   float arc = R * (PI - asin(d));
   vec4 wound = tex(vec2(p.x, clamp(a + arc, 0.5, u_size.y - 18.0)));
   float left = clamp((u_size.y - a) / (2.0 * R), 0.0, 1.0);
-  float light = 0.6 + 0.4 * sqrt(1.0 - d * d) + 0.25 * exp(-pow((d + 0.35) / 0.18, 2.0));
+  float light = 0.6 + 0.4 * sqrt(1.0 - d * d) + 0.25 * exp(-pow(abs((d + 0.35) / 0.18), 2.0));
   vec3 back = mix(wound.rgb, vec3(wound.a) * 0.9, 0.72) * min(light, 1.08);
   return vec4(back, wound.a) * left;
 }`,
@@ -155,7 +155,7 @@ fn fx(p: vec2f) -> vec4f {
     return flat_;
   }
   let left = clamp((u.size.y - a) / (2.0 * R), 0.0, 1.0);
-  let light = 0.6 + 0.4 * sqrt(1.0 - dd * dd) + 0.25 * exp(-pow((dd + 0.35) / 0.18, 2.0));
+  let light = 0.6 + 0.4 * sqrt(1.0 - dd * dd) + 0.25 * exp(-pow(abs((dd + 0.35) / 0.18), 2.0));
   let back = mix(wound.rgb, vec3f(wound.a) * 0.9, 0.72) * min(light, 1.08);
   return vec4f(back, wound.a) * left;
 }`,
@@ -173,7 +173,7 @@ vec4 fx(vec2 p) {
   vec2 v = p - u_size * 0.5;
   float r = length(v);
   float front = q * length(u_size) * 0.62;
-  float w = exp(-pow((r - front) / 38.0, 2.0)) * (1.0 - q);
+  float w = exp(-pow(abs((r - front) / 38.0), 2.0)) * (1.0 - q);
   vec4 col = tex(p - normalize(v + 1e-4) * w * 30.0);
   col.rgb += col.a * w * 0.7 * vec3(0.45, 0.8, 1.0);
   return col * (1.0 - smoothstep(front - 8.0, front + 26.0, r)) * step(0.001, q);
@@ -185,7 +185,7 @@ fn fx(p: vec2f) -> vec4f {
   let v = p - u.size * 0.5;
   let r = length(v);
   let front = q * length(u.size) * 0.62;
-  let w = exp(-pow((r - front) / 38.0, 2.0)) * (1.0 - q);
+  let w = exp(-pow(abs((r - front) / 38.0), 2.0)) * (1.0 - q);
   var col = tex(p - normalize(v + 1e-4) * w * 30.0);
   col = vec4f(col.rgb + col.a * w * 0.7 * vec3f(0.45, 0.8, 1.0), col.a);
   return col * (1.0 - smoothstep(front - 8.0, front + 26.0, r)) * step(0.001, q);
@@ -239,7 +239,7 @@ vec4 fx(vec2 p) {
   float wave = (sin(p.x * 0.045 + u_time * 2.2) + sin(p.x * 0.019 - u_time * 1.4)) * 3.2 + 8.0;
   float edge = u_size.y + wave * s;
   vec4 col = p.y <= u_size.y - 1.0 ? tex(p) : tex(vec2(p.x, u_size.y - 1.5)) * (1.0 - smoothstep(edge - 1.0, edge + 0.5, p.y));
-  float sheen = exp(-pow((p.x - fract(u_time * 0.25) * (u_size.x + 240.0) + 120.0 + p.y) / 30.0, 2.0)) * 0.16 * s;
+  float sheen = exp(-pow(abs((p.x - fract(u_time * 0.25) * (u_size.x + 240.0) + 120.0 + p.y) / 30.0), 2.0)) * 0.16 * s;
   col.rgb += col.a * sheen;
   float line = (1.0 - smoothstep(1.2, 2.6, abs(p.y - edge + 1.5))) * step(p.x, u_progress * u_size.x) * step(0.0, p.x);
   return mix(col, vec4(1.0, 0.82, 0.35, 1.0), line);
@@ -251,7 +251,7 @@ fn fx(p: vec2f) -> vec4f {
   let edge = u.size.y + wave * s;
   var col = tex(p);
   if (p.y > u.size.y - 1.0) { col = tex(vec2f(p.x, u.size.y - 1.5)) * (1.0 - smoothstep(edge - 1.0, edge + 0.5, p.y)); }
-  let sheen = exp(-pow((p.x - fract(u.time * 0.25) * (u.size.x + 240.0) + 120.0 + p.y) / 30.0, 2.0)) * 0.16 * s;
+  let sheen = exp(-pow(abs((p.x - fract(u.time * 0.25) * (u.size.x + 240.0) + 120.0 + p.y) / 30.0), 2.0)) * 0.16 * s;
   col = vec4f(col.rgb + col.a * sheen, col.a);
   let line = (1.0 - smoothstep(1.2, 2.6, abs(p.y - edge + 1.5))) * step(p.x, u.progress * u.size.x) * step(0.0, p.x);
   return mix(col, vec4f(1.0, 0.82, 0.35, 1.0), line);

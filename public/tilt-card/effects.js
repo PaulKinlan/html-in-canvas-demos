@@ -69,7 +69,7 @@ vec4 fx(vec2 p) {
   vec2 uv = s / u_size.x;
   float t = dot(uv, vec2(0.9, 0.5)) * 2.2 + fbm(uv * 7.0) * 0.9 + dot(u_xy, vec2(1.1, 0.8)) * 1.6;
   float dark = 1.0 - dot(col.rgb, W);
-  float band = exp(-pow((dot(uv, vec2(0.8, 0.6)) - 0.55 - u_xy.x * 0.7 - u_xy.y * 0.4) / 0.13, 2.0));
+  float band = exp(-pow(abs((dot(uv, vec2(0.8, 0.6)) - 0.55 - u_xy.x * 0.7 - u_xy.y * 0.4) / 0.13), 2.0));
   float g = glint(s);
   vec3 foil = col.rgb + col.a * (rainbow(t) * 0.24 * dark + band * 0.26 + g * 0.5 * dark);
   vec2 ring = fract(s / 26.0) - 0.5;
@@ -83,7 +83,7 @@ fn fx(p: vec2f) -> vec4f {
   let uv = s / u.size.x;
   let t = dot(uv, vec2f(0.9, 0.5)) * 2.2 + fbm(uv * 7.0) * 0.9 + dot(u.xy, vec2f(1.1, 0.8)) * 1.6;
   let dark = 1.0 - dot(col.rgb, W);
-  let band = exp(-pow((dot(uv, vec2f(0.8, 0.6)) - 0.55 - u.xy.x * 0.7 - u.xy.y * 0.4) / 0.13, 2.0));
+  let band = exp(-pow(abs((dot(uv, vec2f(0.8, 0.6)) - 0.55 - u.xy.x * 0.7 - u.xy.y * 0.4) / 0.13), 2.0));
   let g = glint(s);
   let foil = col.rgb + col.a * (rainbow(t) * 0.24 * dark + band * 0.26 + g * 0.5 * dark);
   let ring = fract(s / 26.0) - 0.5;
@@ -111,7 +111,7 @@ vec4 fx(vec2 p) {
   float right = smoothstep(-0.1, 0.5, u_xy.x);
   float left = 1.0 - smoothstep(-0.5, 0.1, u_xy.x);
   vec3 holo = iris * (0.3 + 0.7 * (star * right + rings * left)) + glint(s) * 0.6;
-  float band = exp(-pow((s.x / u_size.x - 0.5 - u_xy.x * 0.8) / 0.12, 2.0));
+  float band = exp(-pow(abs((s.x / u_size.x - 0.5 - u_xy.x * 0.8) / 0.12), 2.0));
   vec3 rest = col.rgb + col.a * (band * 0.2 + iris * 0.08);
   return vec4(mix(rest, holo * col.a, keyed(col)), col.a);
 }`,
@@ -126,7 +126,7 @@ fn fx(p: vec2f) -> vec4f {
   let right = smoothstep(-0.1, 0.5, u.xy.x);
   let left = 1.0 - smoothstep(-0.5, 0.1, u.xy.x);
   let holo = iris * (0.3 + 0.7 * (star * right + rings * left)) + glint(s) * 0.6;
-  let band = exp(-pow((s.x / u.size.x - 0.5 - u.xy.x * 0.8) / 0.12, 2.0));
+  let band = exp(-pow(abs((s.x / u.size.x - 0.5 - u.xy.x * 0.8) / 0.12), 2.0));
   let rest = col.rgb + col.a * (band * 0.2 + iris * 0.08);
   return vec4f(mix(rest, holo * col.a, keyed(col)), col.a);
 }`,
@@ -146,7 +146,7 @@ vec4 fx(vec2 p) {
   float phase = s.x / 6.0 * 6.2832;
   vec4 col = card(s + vec2(sin(phase) * 0.9, 0.0));
   float rib = 0.5 + 0.5 * cos(phase - u_xy.x * 3.0);
-  col.rgb = col.rgb * (0.86 + 0.18 * rib) + col.a * pow(rib, 8.0) * 0.12;
+  col.rgb = col.rgb * (0.86 + 0.18 * rib) + col.a * pow(abs(rib), 8.0) * 0.12;
   return col;
 }`,
   wgsl: WGSL + `
@@ -155,7 +155,7 @@ fn fx(p: vec2f) -> vec4f {
   let phase = s.x / 6.0 * 6.2832;
   let col = card(s + vec2f(sin(phase) * 0.9, 0.0));
   let rib = 0.5 + 0.5 * cos(phase - u.xy.x * 3.0);
-  return vec4f(col.rgb * (0.86 + 0.18 * rib) + col.a * pow(rib, 8.0) * 0.12, col.a);
+  return vec4f(col.rgb * (0.86 + 0.18 * rib) + col.a * pow(abs(rib), 8.0) * 0.12, col.a);
 }`,
 });
 // #endregion lenticular

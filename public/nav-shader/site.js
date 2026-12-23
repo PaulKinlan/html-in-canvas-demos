@@ -25,7 +25,7 @@ export const support = {
 // function in GLSL (WebGL) and WGSL (WebGPU). `origin` is the clicked link.
 LiveTransition.shaders.ink = {
   glsl: `
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -36,14 +36,14 @@ vec4 transition(vec2 uv) {
   float rag = (vnoise(vec2(uv.x * ratio, uv.y) * 9.0) - 0.5) * 0.24 * (1.0 - progress);
   float front = progress * 2.1 - 0.14 + rag;
   float inside = 1.0 - smoothstep(front - 0.015, front + 0.015, dist);
-  float band = exp(-pow((dist - front) / 0.06, 2.0)) * (1.0 - progress);
+  float band = exp(-pow(abs((dist - front) / 0.06), 2.0)) * (1.0 - progress);
   vec2 push = normalize(d + 1e-5) * band * 0.04; push.x /= ratio;
   vec4 c = mix(getFromColor(uv - push), getToColor(uv + push * 0.5), inside);
   c.rgb += band * vec3(1.0, 0.55, 0.18) * 0.7;
   return c;
 }`,
   wgsl: `
-fn h21(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn h21(p: vec2f) -> f32 { var q = bitcast<vec2u>(p + 8192.0); q = (q ^ (q >> vec2u(11u))) * vec2u(1597334673u, 3812015801u); var h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return f32(h >> 8u) / 16777216.0; }
 fn vnoise(p: vec2f) -> f32 {
   let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2f(1.0, 0.0)), f.x), mix(h21(i + vec2f(0.0, 1.0)), h21(i + vec2f(1.0, 1.0)), f.x), f.y);
@@ -54,7 +54,7 @@ fn transition(uv: vec2f) -> vec4f {
   let rag = (vnoise(vec2f(uv.x * t.ratio, uv.y) * 9.0) - 0.5) * 0.24 * (1.0 - t.progress);
   let front = t.progress * 2.1 - 0.14 + rag;
   let inside = 1.0 - smoothstep(front - 0.015, front + 0.015, dist);
-  let band = exp(-pow((dist - front) / 0.06, 2.0)) * (1.0 - t.progress);
+  let band = exp(-pow(abs((dist - front) / 0.06), 2.0)) * (1.0 - t.progress);
   var push = normalize(d + 1e-5) * band * 0.04; push.x /= t.ratio;
   let c = mix(getFromColor(uv - push), getToColor(uv + push * 0.5), inside);
   return vec4f(c.rgb + band * vec3f(1.0, 0.55, 0.18) * 0.7, c.a);

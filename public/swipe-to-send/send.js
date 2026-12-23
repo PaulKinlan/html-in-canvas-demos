@@ -348,7 +348,7 @@ void main() {
   if (chargeActive > 0.002 && uSentState < 0.5) {
     float colGlow = exp(-abs(pCss.x - uThumbCss.x) / 28.0) * smoothstep(uCardRect.y + cardSize.y, uThumbCss.y - 24.0, pCss.y);
     float thumbHalo = exp(-rThumb / (26.0 + 36.0 * uCharge));
-    float caustic = exp(-pow((rThumb - (20.0 + 10.0 * uCharge)) / 7.5, 2.0)) * (0.78 + 0.22 * sin(uTime * 6.0 * motionScale - rThumb * 0.14));
+    float caustic = exp(-pow(abs((rThumb - (20.0 + 10.0 * uCharge)) / 7.5), 2.0)) * (0.78 + 0.22 * sin(uTime * 6.0 * motionScale - rThumb * 0.14));
     float energyInt = (thumbHalo * 0.26 + caustic * 0.34 + colGlow * 0.14) * uCharge * chargeActive * bleedMask;
     outCol = overPremul(outCol, energyRgb, energyInt);
 
@@ -370,7 +370,7 @@ void main() {
     float badgeHalo = exp(-length(bDist) / 14.0);
     float sweepPos = mix(-0.3, 1.3, 1.0 - uSentFlash);
     float diag = ((pCss.x - uCardRect.x) / cardSize.x) * 0.65 + ((pCss.y - uCardRect.y) / cardSize.y) * 0.35;
-    float shimmerBand = exp(-pow((diag - sweepPos) / 0.14, 2.0)) * uSentFlash * outCol.a;
+    float shimmerBand = exp(-pow(abs((diag - sweepPos) / 0.14), 2.0)) * uSentFlash * outCol.a;
     vec3 shimmerRgb = mix(vec3(0.22, 0.92, 0.66), vec3(0.98, 0.80, 0.30), 0.42);
     outCol = overPremul(outCol, shimmerRgb, shimmerBand * 0.30 + badgeHalo * uSentFlash * 0.28);
 

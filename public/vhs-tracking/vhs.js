@@ -137,7 +137,7 @@ void main() {
   float trkActive = smoothstep(0.04, 0.20, trkAbs);
   float bandY = clamp(0.50 + uTracking * 0.38, 0.08, 0.87);
   float bandHalf = 0.028 + 0.020 * trkAbs;
-  float bandEnv = exp(-pow((vUv.y - bandY) / max(bandHalf, 0.001), 2.0)) * trkActive;
+  float bandEnv = exp(-pow(abs((vUv.y - bandY) / max(bandHalf, 0.001)), 2.0)) * trkActive;
 
   float lineRnd = hash12(vec2(lineIdx, frameTick * 0.73 + 3.1)) * 2.0 - 1.0;
   float lineWave = sin(vUv.y * 145.0 + t * 18.0 * (uTracking >= 0.0 ? 1.0 : -1.0));
@@ -149,14 +149,14 @@ void main() {
   float ffShear = 0.0;
   if (isFF) {
     float scrollPhase = fract(vUv.y * 3.0 - scanDir * t * 1.35);
-    ffBar = exp(-pow((scrollPhase - 0.5) / 0.14, 2.0));
+    ffBar = exp(-pow(abs((scrollPhase - 0.5) / 0.14), 2.0));
     ffShear = ffBar * (hash12(vec2(lineIdx, frameTick + 19.0)) - 0.5) * 0.082;
   }
 
   float pauseBar = 0.0;
   float pauseShear = 0.0;
   if (isPause) {
-    pauseBar = exp(-pow((vUv.y - 0.77) / 0.036, 2.0));
+    pauseBar = exp(-pow(abs((vUv.y - 0.77) / 0.036), 2.0));
     pauseShear = pauseBar * (hash12(vec2(lineIdx, frameTick + 29.0)) - 0.5) * (0.028 + 0.042 * uWear);
   }
 

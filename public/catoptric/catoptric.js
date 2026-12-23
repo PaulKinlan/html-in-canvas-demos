@@ -172,11 +172,7 @@ TableUV solveTableUV(vec2 q) {
 }
 // #endregion alhazen-catoptric
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 vec3 studioEnv(vec3 dir) {
   float elev = clamp(dir.y, -1.0, 1.0);
@@ -184,8 +180,8 @@ vec3 studioEnv(vec3 dir) {
   float az = atan(dir.x, dir.z);
 
   // Two crisp vertical studio softboxes positioned along the cylinder shoulders
-  float sbLeft = exp(-pow((az + 1.48) * 3.6, 2.0)) * smoothstep(-0.08, 0.25, elev) * smoothstep(0.95, 0.45, elev);
-  float sbRight = exp(-pow((az - 1.52) * 4.2, 2.0)) * smoothstep(-0.05, 0.28, elev) * smoothstep(0.95, 0.42, elev);
+  float sbLeft = exp(-pow(abs((az + 1.48) * 3.6), 2.0)) * smoothstep(-0.08, 0.25, elev) * smoothstep(0.95, 0.45, elev);
+  float sbRight = exp(-pow(abs((az - 1.52) * 4.2), 2.0)) * smoothstep(-0.05, 0.28, elev) * smoothstep(0.95, 0.42, elev);
   float overhead = smoothstep(0.55, 0.96, elev) * 0.52;
 
   vec3 col = wall;
@@ -404,7 +400,7 @@ void main() {
 
     // Physical chrome Fresnel + subtle shoulder softbox gleam outside the card zone
     float ndotv = max(dot(-D, N), 0.0);
-    float fresnel = pow(1.0 - ndotv, 4.0);
+    float fresnel = pow(abs(1.0 - ndotv), 4.0);
     vec3 chrome = reflected * vec3(0.955, 0.965, 0.98);
     chrome = mix(chrome, envCol * 1.08 + vec3(0.06, 0.07, 0.08), fresnel * 0.42);
     chrome = mix(chrome, envCol * 1.25 + vec3(0.14), max(topBevel, botBevel) * 0.72);

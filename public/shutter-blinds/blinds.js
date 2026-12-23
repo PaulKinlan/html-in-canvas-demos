@@ -144,8 +144,8 @@ vec3 darkCavity(vec2 localXY, vec2 tanAxis) {
   float tanCoord = dot(localXY, tanAxis);
   float tanSpan = max(1.0, uCanvasSize.x * abs(tanAxis.x) + uCanvasSize.y * abs(tanAxis.y));
   float uTan = tanCoord / tanSpan + 0.5;
-  float cordL = exp(-pow((uTan - 0.20) * tanSpan / 1.4, 2.0));
-  float cordR = exp(-pow((uTan - 0.80) * tanSpan / 1.4, 2.0));
+  float cordL = exp(-pow(abs((uTan - 0.20) * tanSpan / 1.4), 2.0));
+  float cordR = exp(-pow(abs((uTan - 0.80) * tanSpan / 1.4), 2.0));
   base += vec3(0.07, 0.09, 0.13) * max(cordL, cordR);
   return base;
 }

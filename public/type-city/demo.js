@@ -41,7 +41,7 @@ void main() {
 const CITY = `
 uniform sampler2D uMap; uniform vec2 uSize, uMiddle; uniform float uHalf, uZoom, uTime, uRush, uWake; uniform vec3 uEye, uRight, uUp, uAhead;
 const vec2 PAGE = vec2(${PW}, ${PH}); const float TOP = 82.0; const vec3 HAZE = vec3(0.150, 0.058, 0.125);
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 // The distance to the nearest wall, less than 0 inside a building. The page's own city in the middle, and
 // plain blocks from there to the horizon.
 float walls(vec2 p, out vec3 neon) {
@@ -108,14 +108,14 @@ void main() {
       }
     }
   } else t = 3000.0;
-  float fog = ray.y < 0.0 || hit ? 1.0 - exp(-pow(t * flat1 / 1500.0, 2.0)) : 0.0;
+  float fog = ray.y < 0.0 || hit ? 1.0 - exp(-pow(abs(t * flat1 / 1500.0), 2.0)) : 0.0;
   col = mix(col, HAZE, clamp(fog, 0.0, 1.0) * step(t, 5000.0));
   outColor = vec4(col, 1);
 }`;
 // #endregion city
 const LOOK = `
 uniform sampler2D uCity, uGlow; uniform vec2 uSize;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 void main() {
   vec3 c = texture(uCity, vUv).rgb + texture(uGlow, vUv).rgb * 0.85;
   c = c * (1.0 + c * 0.15) / (1.0 + c * 0.55); c *= 1.0 - 0.35 * pow(length(vUv - 0.5) * 1.25, 3.0);
