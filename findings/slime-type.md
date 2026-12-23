@@ -27,7 +27,7 @@ What the simulation needed, each measured the same way:
 
 ## Not verified
 
-- Speed on a phone. The page sends `slime-type-perf` after 2.5 seconds.
+- Touch on a phone, beyond opening the page. The speed is known: 56 paints a second on my phone (Chrome 161, Android, 2026-12-23).
 
 ## Open ideas
 
