@@ -1,6 +1,6 @@
 # A dark page you find by its echoes (`/sonar-page/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -15,9 +15,12 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 - A button with a border is a sealed box. A wave that started in the middle of it never got out, so its main wave starts just above it.
 - Sharp corners on a coarse grid leave combs of short waves. A little viscosity between neighbouring cells removes them.
 
+## Speed
+
+- 57 frames a second on the phone (Chrome 161, dpr 3, 2026-12-22), slowest frame 56 ms.
+
 ## Not verified
 
-- Speed on the phone: `sonar-page-perf` report after 2.5 seconds of waves. The test browser draws about 8 frames a second.
 - What it sounds like.
 
 ## For the index

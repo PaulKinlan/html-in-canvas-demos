@@ -1,6 +1,6 @@
 # A page as a city at night (`/type-city/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -9,6 +9,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Is one flat hit box enough for things that stand up? | no | The slider thumb is drawn up to 66 px above its place. The press is traced down through the floors, and the whole form is put at the floor it meets. |
 | Does an edit rebuild the city? | yes | The distance map is made again on the frame after a `paint` event that names the form: 13 small passes. |
 | Is the text readable? | the heading from most heights, the labels only from higher up | The camera looks straight down while the heading has the focus. |
+
+## Speed
+
+- 41 frames a second on the phone (Chrome 161, dpr 3, 2026-12-22), slowest frame 141 ms. After that the city was made to draw itself smaller when it runs below about 50. That change has not been measured on the phone.
 
 ## Not verified
 

@@ -1,6 +1,6 @@
 # A page knitted from one length of yarn (`/loom/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -15,9 +15,9 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 - The edit effect restarted on every change, so a slider that was still moving never showed its new place. Each frame now changes a random share of the stitches.
 - A page that fits its content only just will overflow with a different font. The heading wrapped at 112 px and pushed the checkbox off the bottom.
 
-## Not verified
+## Speed
 
-- Speed on the phone: `loom-perf` report after 2.5 seconds of movement.
+- 57 frames a second on the phone (Chrome 161, dpr 3, 2026-12-22), slowest frame 41 ms.
 
 ## For the index
 

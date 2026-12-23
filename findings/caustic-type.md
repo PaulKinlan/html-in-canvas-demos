@@ -1,6 +1,6 @@
 # Glass that focuses light into a page (`/caustic-type/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -15,6 +15,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 - Half float textures can't hold the surface: neighbouring heights differ by far less than their size.
 - A caret blink is an edit, so the surface is corrected again at each blink.
 - Three colours for the rainbow showed as three separate copies of each letter. Six colours that add up to white look continuous.
+
+## Speed
+
+- 35 frames a second while it moves on the phone (Chrome 161, dpr 3, 2026-12-22), slowest frame 100 ms. After that the light was made to land on a smaller target while it moves. That change has not been measured on the phone.
 
 ## Not verified
 

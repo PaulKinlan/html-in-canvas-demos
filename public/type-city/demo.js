@@ -186,7 +186,7 @@ for (const t of ['input', 'change', 'focusin', 'focusout']) page.addEventListene
 // #endregion press
 
 // #region run
-let mapped = false;
+let mapped = false, pace = 0, seen = 0;
 const scene = pageScene(canvas, page, {
   name: 'type-city', status: $('status'), geometry: ({ W, H }) => onRoofs(camera(W, H)),
   setup({ sim, W, w, h }) {
@@ -204,6 +204,8 @@ const scene = pageScene(canvas, page, {
       sim.run(k.map, k.plan, { uFrom: k.flood.read, uPage: tex, uUnit: 1 / 1.6 });
     }
     fly(dt);
+    // Still slower than about 50 frames a second after 30 of them? Draw the city a little smaller, but never below 1.2 pixels for each CSS pixel.
+    if (dt && dt < 0.2) { pace += (dt - pace) / ++seen; if (seen === 30) { if (pace > 0.0205 && k.view.w * 0.86 > W * 1.2) { const { w, h } = k.view; sim.free(k.view); k.view = sim.target(Math.round(w * 0.86), Math.round(h * 0.86), 'rgba16f'); } pace = seen = 0; } }
     const c = camera(W, H);
     sim.run(k.city, k.view, { uMap: k.plan, uSize: [W, H], uMiddle: c.mid, uHalf: c.half, uZoom: c.zoom, uEye: c.eye, uRight: c.right, uUp: c.up, uAhead: c.ahead, uTime: reduced.matches ? 0 : clock, uRush: rush.checked ? 1 : 0, uWake: reduced.matches ? 1 : Math.min(1, 0.05 + clock / 2.2) ** 0.6 });
     sim.run(k.blur, k.glow[1], { uFrom: k.view, uStep: [1 / k.glow[1].w, 0], uCut: 0.25 }); sim.run(k.blur, k.glow[0], { uFrom: k.glow[1], uStep: [0, 1 / k.glow[1].h], uCut: 0 });
