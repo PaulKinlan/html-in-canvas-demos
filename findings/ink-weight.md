@@ -34,3 +34,4 @@ The pages are read only after an edit or a scroll, at most every 150 ms, never i
 ## Fixed after review (2026-12-23)
 
 - With one page empty the book leaned so far on a 412 px screen that the other page went off the canvas. The book is now drawn smaller where it has to be, so it can lean 0.22 radians and stay on the canvas, and the lean is capped at what fits (scripted at 412 px with the left page empty: angle 0.220, whole book visible).
+- With Tilt on, "No tilt readings came from this device." could stay after readings arrived. The first reading now replaces it.

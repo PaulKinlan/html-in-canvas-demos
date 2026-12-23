@@ -39,3 +39,11 @@ Idea 60 ("Physical verbs") in the ambitious experiences list. The question is wh
 
 - A `captureElementImage()` picture is a still of the element as it was, so it can show an earlier version of a form next to the live one. (Snapshots)
 - `inert` on a drawn element takes it out of hit testing at once. (Hit testing)
+
+## Fixed after review (2026-12-23)
+
+- A touch the browser cancelled did the verb, because `pointercancel` shared the `pointerup` code. A cancel now springs the paper back.
+- There was no way to send without dragging. The form now has a Send button, which also makes Enter send.
+- Typing and binning within 600 ms left a pending save that added a blank entry after the bin, so the peel restored a blank form. The save timer is cleared on a bin and a send (scripted: type "X", bin at once, peel: "X" came back).
+- Unticking Approved left the red stamp on the form. It now takes the ink off.
+- A peel dropped a history entry without closing its picture. It now calls `close()`.

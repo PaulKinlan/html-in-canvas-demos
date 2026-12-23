@@ -37,6 +37,7 @@ form.addEventListener('change', () => stage.request());
 const g = { fold: 0, peel: 0, crumple: 0, stamp: null, held: null, ink: [], bin: 0, fresh: 0 };
 let drag = null;
 function finishFold() {
+  clearTimeout(saveTimer);
   if (form.checkValidity()) {
     say.value = `Folded and sent: ${new FormData(form).get('what') || 'a claim'} for £${Number(new FormData(form).get('amount')).toFixed(2)}${form.elements.approved.checked ? ', approved' : ', not approved'}.`;
     g.sent = performance.now();
@@ -49,6 +50,7 @@ function finishFold() {
   }
 }
 function binIt() {
+  clearTimeout(saveTimer);
   remember();
   form.reset(); form.elements.approved.checked = false; g.ink = [];
   g.fresh = performance.now();
@@ -58,7 +60,7 @@ function binIt() {
 function peelBack() {
   const prev = history.at(-2) ?? history.at(-1);
   if (!prev) { say.value = 'Nothing to undo yet.'; return; }
-  history.pop(); restore(prev.v);
+  history.pop()?.pic?.close?.(); restore(prev.v);
   g.ink = form.elements.approved.checked ? g.ink : [];
   say.value = 'Peeled back to how it was before.';
 }
@@ -198,6 +200,8 @@ desk.addEventListener('pointermove', (e) => {
 });
 const end = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
+  // A touch the browser cancels (a scroll, a system gesture) does no verb: the paper springs back.
+  if (e.type === 'pointercancel') { drag = null; form.inert = false; g.held = null; stage.request(); return; }
   const P = places(desk.clientWidth, desk.clientHeight), c = P.card, d = drag; drag = null; form.inert = false; g.held = null;
   if (d.verb === 'fold') { if (g.fold > 0.6) finishFold(); }
   if (d.verb === 'peel') { if (g.peel > 0.55) peelBack(); }
@@ -213,9 +217,11 @@ const end = (e) => {
 desk.addEventListener('pointerup', end);
 desk.addEventListener('pointercancel', end);
 form.addEventListener('submit', (e) => { e.preventDefault(); finishFold(); });
+// Unticking Approved by hand takes the stamp's ink off, so the picture and the box agree.
+form.elements.approved.addEventListener('change', (e) => { if (!e.target.checked) { g.ink = []; say.value = 'Approval taken off.'; } stage.request(); });
 // #endregion input
 
-if (stage.plain) status.textContent = 'Without the API the form is plain HTML: use its own buttons.';
+if (stage.plain) status.textContent = 'Without the API the form is plain HTML: fill it in and press Send.';
 window.__verbs = { g, places, history, form };
 
 // ---------------------------------------------------------------- live checks, on their own fixtures

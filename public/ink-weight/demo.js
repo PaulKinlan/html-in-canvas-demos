@@ -132,13 +132,15 @@ for (const b of document.querySelectorAll('[data-bold]')) b.addEventListener('cl
 let tiltOn = false, rest = null;
 $('iw-tilt').addEventListener('click', async () => {
   if (!tiltOn && typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission().catch(() => {});
-  tiltOn = !tiltOn; rest = null; tiltG = 0;
+  tiltOn = !tiltOn; rest = null; tiltG = 0; gotTilt = false;
   $('iw-tilt').setAttribute('aria-pressed', tiltOn);
-  if (tiltOn) setTimeout(() => { if (rest === null) say.value = 'No tilt readings came from this device.'; }, 1500);
+  if (tiltOn) setTimeout(() => { if (!gotTilt) say.value = 'No tilt readings came from this device.'; }, 1500);
   stage.request();
 });
+let gotTilt = false;
 addEventListener('deviceorientation', (e) => {
   if (!tiltOn || e.gamma == null) return;
+  if (!gotTilt) { gotTilt = true; say.value = 'Tilt readings are coming in: roll the phone and the book stays level with the ground.'; }
   rest ??= e.beta;
   tiltG = clamp((e.gamma * Math.PI) / 180, -0.6, 0.6);
   const dy = clamp(e.beta - rest, -30, 30);
