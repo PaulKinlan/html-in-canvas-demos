@@ -33,3 +33,8 @@ Idea 64 ("Words as objects") in the ambitious experiences list. The question is 
 
 - Range rectangles inside a drawn element give a word's place in the canvas's picture, so its pixels can be copied with `drawImage()` and carried. (Text)
 - A typed input refuses a value in the wrong form when it's set, so a page that drops text into one converts it first. (Forms)
+
+## Fixed after review (2026-12-23)
+
+- Tap a word, then tap the Date or Time field: the tap's click went through, which on Android would open the date picker over the word as it landed (read in the code, not seen). The click is now cancelled with `preventDefault()`.
+- The bottom of the form was cut off at 412 px. The canvas is 560 px tall instead of 520.

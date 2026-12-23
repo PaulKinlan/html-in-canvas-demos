@@ -189,10 +189,13 @@ desk.addEventListener('pointerdown', (e) => {
     desk.setPointerCapture(e.pointerId); stage.request();
   } else if (pending && fields.includes(e.target)) {
     // Second half of tap, tap: the word goes into the field that was tapped.
-    const chip = pending; pending = null; const size = grab(chip);
+    // The tap's own click is cancelled, so a date or time field doesn't open its picker over the word.
+    const chip = pending; pending = null; const size = grab(chip); swallow = e.target;
     deliver(chip, e.target, size.home, size);
   }
 }, { capture: true });
+let swallow = null;
+desk.addEventListener('click', (e) => { if (swallow && e.target === swallow) { e.preventDefault(); swallow = null; } }, { capture: true });
 desk.addEventListener('pointermove', (e) => {
   const c = carry; if (!c || e.pointerId !== c.id) return;
   const p = pt(e);
