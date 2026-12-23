@@ -14,7 +14,11 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can the machine's keys type with the phone's keyboard closed? | Touch taps on the keys typed with focus still on `<body>`, so nothing asks for a keyboard |
 | Cost of striking every letter every frame | About 600 draws a frame with 24 lines on the sheet. Striking a line once and copying it to a plain canvas brought a carriage move to 37 draws a frame |
 | Margin | Typing past column 64 is cancelled in `beforeinput`. `insertCompositionText` can't be cancelled, so a composed word runs past and the line is broken at `compositionend` |
-| Jank | `check:jank` passes (13.8 MB in both canvases, no GL context) |
+| Jank | `check:jank` passes (22 MB in all canvases, one GL context that is used once for each size and then retired) |
+
+## The look
+
+Redrawn on 2026-12-23 after Paul said it needed to look a lot better. `art.js` works out the body and the carriage as a relief in a fragment shader (rounded edges, 16 shadow steps, 16 occlusion samples, a reflected window), and copies the result to plain 2D canvases. The keys are still buttons with CSS gradients, drawn over it. All 33 keys answer a press where they're drawn.
 
 ## Things that bit
 

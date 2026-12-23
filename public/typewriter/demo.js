@@ -2,6 +2,7 @@
 // and a little faint, and the carriage follows the caret. The machine's own keys are buttons that type without focus.
 import { banner, runTests, testStage } from '/shared/support.js';
 import { mount, fixtureCanvas, reducedMotion } from '/lib/stage-2d.js';
+import { bake } from './art.js';
 import { need, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -72,9 +73,12 @@ function drawSheet(ctx, bottom) {
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, canvas.clientWidth, bottom); ctx.clip();
   ctx.translate(ox, oy); ctx.scale(s, s);
-  // The sheet itself, with a soft edge and a little grain.
-  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 18; ctx.fillStyle = '#f8f4ea'; ctx.fillRect(0, 0, w, h); ctx.shadowColor = 'transparent';
+  // The sheet, standing away from the wall, with the light from the window falling across it.
+  ctx.shadowColor = 'rgba(10,8,4,0.55)'; ctx.shadowBlur = 34 * dpr; ctx.shadowOffsetX = 12 * dpr; ctx.shadowOffsetY = 14 * dpr; ctx.fillStyle = '#f9f5ea'; ctx.fillRect(0, 0, w, h); ctx.shadowColor = 'transparent';
+  const sun = ctx.createLinearGradient(-ox / s, 0, (canvas.clientWidth - ox) / s, 0); sun.addColorStop(0, '#fffdf6'); sun.addColorStop(0.55, '#f8f2e4'); sun.addColorStop(1, '#e3d9c5'); ctx.fillStyle = sun; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = grain(ctx); ctx.fillRect(0, 0, w, h);
+  // The top edge curls back a little.
+  const curl = ctx.createLinearGradient(0, 0, 0, 34); curl.addColorStop(0, 'rgba(95,75,45,0.20)'); curl.addColorStop(0.3, 'rgba(95,75,45,0.06)'); curl.addColorStop(0.6, 'rgba(255,255,255,0.18)'); curl.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = curl; ctx.fillRect(0, 0, w, 34);
   // Selected cells, behind the letters.
   const [a, b] = [paper.selectionStart, paper.selectionEnd];
   if (b > a) {
@@ -83,6 +87,9 @@ function drawSheet(ctx, bottom) {
   }
   // The struck letters, from the copy that typeset() keeps.
   ctx.drawImage(ink, 0, 0, ink.width / (s * dpr), ink.height / (s * dpr));
+  // It lies round the roller at the bottom, so it bends away from the light there.
+  const y0 = (bottom - oy) / s, bend = ctx.createLinearGradient(0, y0 - 62 * unit / s, 0, y0); for (const [o, c] of [[0, 'rgba(60,40,20,0)'], [0.22, 'rgba(60,40,20,0.05)'], [0.45, 'rgba(60,40,20,0.03)'], [0.66, 'rgba(50,34,18,0.12)'], [0.86, 'rgba(36,24,12,0.42)'], [1, 'rgba(20,12,6,0.80)']]) bend.addColorStop(o, c);
+  ctx.fillStyle = bend; ctx.fillRect(0, y0 - 62 * unit / s, w, 64 * unit / s);
   // Draw the whole textarea once more with nothing showing. Its hit box is then the whole sheet again,
   // so a tap anywhere on it puts the caret there. (A draw with a source rectangle leaves a hit box the size of the piece.)
   ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip();
@@ -103,49 +110,79 @@ function grain(ctx) {
 // #region machine
 let col = 0, row = 0, shake = 0, last = 0;
 const strikes = [];                              // { bar, t }: a typebar on its way to the paper
-const BARS = 34;
+const BARS = 30;
+let unit = 1, art = null, artKey = '';             // the pictures from art.js, made again when the size changes
 const stage = mount(canvas, (ctx, W, H, now) => {
   const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now; missed = false;
   const [tr, c] = at(paper.value, paper.selectionDirection === 'backward' ? paper.selectionStart : paper.selectionEnd), tc = cells(paper.value.split('\n')[tr], c);
   const k = reducedMotion() ? 1 : Math.min(1, dt * 16);
   col += (tc - col) * k; row += (tr - row) * k; shake = Math.max(0, shake - dt * 3);
   if (Math.abs(tc - col) < 0.004) col = tc; if (Math.abs(tr - row) < 0.004) row = tr;
-  s = Math.max(0.62, Math.min(1, W / 560)); const printX = W / 2, platen = Math.round(H * 0.47), wob = Math.sin(now / 18) * 5 * shake;
+  s = Math.max(0.66, Math.min(1, W / 560)); const printX = W / 2, platen = Math.round(H * 0.437), wob = Math.sin(now / 18) * 5 * shake; unit = Math.min(W / 388, H * 0.54 / 312);
   ox = printX - (PADX + col * cw + cw / 2) * s + wob; oy = platen - 7 - (PADY + (row + 1) * LH) * s;
+  const top = platen + 17 * unit, axis = platen - 9 * unit;
 
   typeset(ctx, W, H);
-  drawSheet(ctx, platen + 8);
-  const pw = paper.offsetWidth * s, left = ox - 26, right = ox + pw + 26;
-  // The roller and its knobs, which turn as the paper feeds.
-  const roll = ctx.createLinearGradient(0, platen - 4, 0, platen + 30); roll.addColorStop(0, '#2a2a2a'); roll.addColorStop(0.3, '#555'); roll.addColorStop(0.55, '#111'); roll.addColorStop(1, '#050505');
-  ctx.fillStyle = roll; ctx.fillRect(left, platen - 4, right - left, 34);
-  for (const x of [left - 18, right + 4]) { const g = ctx.createLinearGradient(x, 0, x + 14, 0); g.addColorStop(0, '#888'); g.addColorStop(0.5, '#eee'); g.addColorStop(1, '#777'); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, platen - 12, 14, 50, 4); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; for (let i = 0; i < 6; i++) { const y = platen - 12 + ((i * 9 + row * 22) % 50 + 50) % 50; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14, y); ctx.stroke(); } }
-  // The carriage return lever, on the left end.
-  ctx.strokeStyle = '#d9d4c7'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(left - 10, platen - 6); ctx.quadraticCurveTo(left - 50, platen - 40, left - 86, platen - 30); ctx.stroke();
-  // The body, in black enamel, with a gold line.
-  const top = platen + 30, body = ctx.createLinearGradient(0, top, 0, H); body.addColorStop(0, '#2b2f2c'); body.addColorStop(0.2, '#121513'); body.addColorStop(1, '#050605');
-  ctx.fillStyle = body; ctx.beginPath(); const half = Math.min(W / 2, 300); ctx.moveTo(printX - half, H); ctx.lineTo(printX - half * 0.86, top); ctx.lineTo(printX + half * 0.86, top); ctx.lineTo(printX + half, H); ctx.fill();
-  ctx.strokeStyle = '#b8954a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(printX - half * 0.8, top + 10); ctx.lineTo(printX + half * 0.8, top + 10); ctx.stroke();
-  // The type guide over the paper, with its mark at the type point.
-  ctx.fillStyle = '#cfc9bb'; ctx.beginPath(); ctx.moveTo(printX - 30, platen + 2); ctx.lineTo(printX + 30, platen + 2); ctx.lineTo(printX + 20, platen + 14); ctx.lineTo(printX - 20, platen + 14); ctx.fill();
-  ctx.fillStyle = '#b3261e'; ctx.fillRect(printX - 1, platen + 2, 2, 9);
-  // The typebars, resting in a fan, and any that are on their way to the paper.
-  const hub = [printX, top + 46], rad = Math.min(W * 0.36, 150);
-  for (let i = 0; i < BARS; i++) { const a = Math.PI * (0.08 + 0.84 * i / (BARS - 1)), x = hub[0] - Math.cos(a) * rad, y = hub[1] - Math.sin(a) * rad * 0.28; ctx.strokeStyle = '#6d6a63'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(hub[0] - Math.cos(a) * rad * 0.55, hub[1] - Math.sin(a) * rad * 0.16); ctx.stroke(); }
+  const long = paper.offsetWidth * s / unit, key = [W, H, dpr, Math.round(long)].join(); if (artKey !== key) { artKey = key; art = bake({ W, H, unit, long, dpr }); }
+  if (art) ctx.drawImage(art.wall.c, 0, 0, W, H);
+  // The carriage: the roller, its two knobs and the plate behind. It slides, and the knobs turn as the paper feeds.
+  if (art) { ctx.save(); ctx.shadowColor = 'rgba(8,6,3,0.6)'; ctx.shadowBlur = 22 * dpr; ctx.shadowOffsetX = 9 * dpr; ctx.shadowOffsetY = 12 * dpr; ctx.drawImage(art.carriage.c, ox - 90 * unit, axis - 80 * unit, art.carriage.w, art.carriage.h); ctx.restore(); }
+  else { ctx.fillStyle = '#1c1c1c'; ctx.fillRect(ox - 20, axis - 25 * unit, paper.offsetWidth * s + 40, 50 * unit); }
+  if (row !== tr) for (const x of [ox - 48 * unit, ox + (long + 26) * unit]) for (let i = 0; i < 7; i++) { const a = ((i / 7 + row * 0.9) % 1 + 1) % 1 * Math.PI - Math.PI / 2; ctx.strokeStyle = `rgba(255,255,255,${0.35 * Math.cos(a)})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x, axis + Math.sin(a) * 21 * unit); ctx.lineTo(x + 22 * unit, axis + Math.sin(a) * 21 * unit); ctx.stroke(); }
+  drawSheet(ctx, top + 5);
+  lever(ctx, ox - 18 * unit, axis - 22 * unit);
+  ribbon(ctx, printX, platen, top);
+  if (art) ctx.drawImage(art.body.c, printX - art.body.w / 2, top, art.body.w, art.body.h);
+  else { ctx.fillStyle = '#17514d'; ctx.beginPath(); ctx.roundRect(printX - 190 * unit, top, 380 * unit, H, 30); ctx.fill(); }
+  plate(ctx, printX, top + 91 * unit);
+  // The type. Each bar lies in the opening with its head at the edge, and swings up to one place on the paper.
+  const rest = (i) => { const a = Math.PI * (0.10 + 0.80 * i / (BARS - 1)); return [printX - Math.cos(a) * 84 * unit, top + (-6 + Math.sin(a) * 66) * unit, printX - Math.cos(a) * 26 * unit, top + (2 + Math.sin(a) * 18) * unit, a]; };
+  for (let i = 0; i < BARS; i++) if (!strikes.some((q) => q.bar === i)) bar(ctx, ...rest(i), 0);
   for (let i = strikes.length - 1; i >= 0; i--) {
     const st = strikes[i], t = (now - st.t) / 110; if (t > 1) { strikes.splice(i, 1); continue; }
-    const up = Math.sin(Math.min(1, t) * Math.PI), a = Math.PI * (0.08 + 0.84 * st.bar / (BARS - 1)), x0 = hub[0] - Math.cos(a) * rad, y0 = hub[1] - Math.sin(a) * rad * 0.28;
-    ctx.strokeStyle = '#e8e2d2'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + (printX - x0) * up, y0 + (platen - 4 - y0) * up); ctx.stroke();
-    // The ribbon jumps up in front of the type point at the same moment.
-    ctx.fillStyle = '#151515'; ctx.fillRect(printX - 14, platen - 4 - 10 * up, 28, 7); ctx.fillStyle = '#9c1c1c'; ctx.fillRect(printX - 14, platen + 3 - 10 * up, 28, 4);
+    const up = Math.sin(Math.min(1, t) * Math.PI), [x0, y0, x1, y1, a] = rest(st.bar);
+    // The ribbon jumps up in front of the paper at the same moment.
+    ctx.fillStyle = '#121113'; ctx.fillRect(printX - 17 * unit, platen + (6 - 21 * up) * unit, 34 * unit, 8 * unit); ctx.fillStyle = '#a3201c'; ctx.fillRect(printX - 17 * unit, platen + (14 - 21 * up) * unit, 34 * unit, 4 * unit);
+    bar(ctx, x0 + (printX - x0) * up, y0 + (platen + 3 - y0) * up, x1, y1, a, up);
   }
   // An empty box over the machine takes taps meant for the part of the sheet behind the roller.
-  ctx.save(); ctx.globalAlpha = 0; try { ctx.drawElementImage(shield, 0, platen + 30, W, H - platen - 30); } catch {} ctx.restore();
+  ctx.save(); ctx.globalAlpha = 0; try { ctx.drawElementImage(shield, 0, top + 6, W, H - top - 6); } catch {} ctx.restore();
   drawKeys(ctx, W, H, top);
   const moving = col !== tc || row !== tr || strikes.length > 0 || shake > 0 || missed;
   if (moving) canvas.toggleAttribute('data-moved');
   return moving;
 });
+/** A polished stroke: a dark edge, the metal, and a bright line along the side nearest the window. */
+function rod(ctx, path, w, light = '#f4f6f7', mid = '#9aa1a6') {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [c, k, dx, dy] of [['#23282b', 1.25, 0.4, 0.8], [mid, 1, 0, 0], [light, 0.34, -w * 0.12, -w * 0.18]]) { ctx.save(); ctx.translate(dx, dy); ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.stroke(path); ctx.restore(); }
+}
+function lever(ctx, x, y) {
+  const u = unit, p = new Path2D(); p.moveTo(x, y); p.bezierCurveTo(x - 16 * u, y - 30 * u, x - 34 * u, y - 44 * u, x - 66 * u, y - 40 * u);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 9 * dpr; ctx.shadowOffsetX = 5 * dpr; ctx.shadowOffsetY = 8 * dpr; ctx.strokeStyle = '#555'; ctx.lineWidth = 7 * u; ctx.lineCap = 'round'; ctx.stroke(p); ctx.restore(); rod(ctx, p, 7 * u);
+  const g = ctx.createRadialGradient(x - 68 * u, y - 44 * u, 1, x - 66 * u, y - 40 * u, 10 * u); g.addColorStop(0, '#fffdf2'); g.addColorStop(0.35, '#eadfc4'); g.addColorStop(1, '#8c7d5e'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x - 66 * u, y - 40 * u, 11 * u, 8 * u, 0.1, 0, 7); ctx.fill();
+  const s = ctx.createRadialGradient(x - 2 * u, y - 3 * u, 0, x, y, 8 * u); s.addColorStop(0, '#fff'); s.addColorStop(0.5, '#aab0b4'); s.addColorStop(1, '#3a4044'); ctx.fillStyle = s; ctx.beginPath(); ctx.arc(x, y, 7.5 * u, 0, 7); ctx.fill();
+}
+/** The ribbon comes up from a spool on each side, and a clear plastic guide holds the paper on both sides of the type. */
+function ribbon(ctx, x, y, top) {
+  const u = unit; for (const d of [-1, 1]) {
+    for (const [c, w, o] of [['#0f0e10', 9, 0], ['#8e1d1a', 3.4, 6]]) { ctx.strokeStyle = c; ctx.lineWidth = w * u; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(x + d * 16 * u, y + (10 + o * 0.7) * u); ctx.lineTo(x + d * 96 * u, top + (22 + o) * u); ctx.stroke(); }
+    ctx.save(); ctx.translate(x + d * 40 * u, y + 5 * u); ctx.fillStyle = 'rgba(235,248,250,0.26)'; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.roundRect(-22 * u, -7 * u, 44 * u, 19 * u, 3 * u); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.moveTo(-15 * u, -6 * u); ctx.lineTo(-7 * u, -6 * u); ctx.lineTo(-15 * u, 11 * u); ctx.lineTo(-21 * u, 11 * u); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,40,40,0.55)'; ctx.lineWidth = 0.7; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * cw * s, -7 * u); ctx.lineTo(i * cw * s, (i ? -4 : -2) * u); ctx.stroke(); } ctx.restore();
+    const f = new Path2D(); f.moveTo(x + d * 15 * u, top + 8 * u); f.lineTo(x + d * 15 * u, y + 6 * u); rod(ctx, f, 3.6 * u);
+  }
+}
+function plate(ctx, x, y) {
+  const u = unit, g = ctx.createLinearGradient(x - 60 * u, y - 7 * u, x + 60 * u, y + 7 * u); g.addColorStop(0, '#f6f2e6'); g.addColorStop(0.45, '#b9b6ac'); g.addColorStop(0.55, '#efeadb'); g.addColorStop(1, '#8f8c83');
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 3 * dpr; ctx.shadowOffsetY = 1.5 * dpr; ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - 43 * u, y - 5.5 * u, 86 * u, 11 * u, 5.5 * u); ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#17403d'; ctx.font = `italic 700 ${8.6 * u}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Sixty-Four', x, y + 0.6 * u);
+}
+/** One typebar, from its head to its hinge. The head is a block with the letter cut into it. */
+function bar(ctx, x0, y0, x1, y1, a, up) {
+  const u = unit, w = (2.1 + up * 1.4) * u; ctx.lineCap = 'butt';
+  for (const [c, k, o] of [['#0b0d0e', 1.9, 0.7], [up ? '#c9ced1' : '#767d81', 1, 0], [up ? '#fff' : '#c4cacd', 0.35, -0.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.beginPath(); ctx.moveTo(x0 + o * u, y0 + o * u); ctx.lineTo(x1 + o * u, y1 + o * u); ctx.stroke(); }
+  ctx.save(); ctx.translate(x0, y0); ctx.rotate(Math.atan2(y0 - y1, x0 - x1) + Math.PI / 2); const k = u * (1 + up * 0.6), g = ctx.createLinearGradient(-3 * k, 0, 3 * k, 0); g.addColorStop(0, '#f7f9fa'); g.addColorStop(0.4, '#a3aaae'); g.addColorStop(1, '#454b4f'); ctx.fillStyle = '#0b0d0e'; ctx.fillRect(-3.4 * k, -4.4 * k, 7.4 * k, 10 * k); ctx.fillStyle = g; ctx.fillRect(-3 * k, -5 * k, 6 * k, 9 * k); ctx.fillStyle = 'rgba(20,24,26,0.6)'; ctx.fillRect(-1.6 * k, -3.6 * k, 3.2 * k, 1 * k); ctx.fillRect(-1.6 * k, 0.4 * k, 3.2 * k, 1 * k); ctx.restore();
+}
 // #endregion machine
 
 // #region keys
@@ -164,18 +201,19 @@ function key(value, label, r, kind = '') {
   return { b, r, value };
 }
 function drawKeys(ctx, W, H, top) {
-  const size = Math.min(46, (W - 12) / 11.5), gap = size * 0.08, rowH = size * 1.04, y0 = top + Math.max(60, (H - top - 4 * rowH) * 0.62);
-  const stagger = [0, 0.35, 0.7, 0];
+  const u = unit, pitch = 33.3 * u, size = 31.8 * u, rowH = 43 * u, y0 = top + 121 * u, stagger = [0, 0.35, 0.7];
   let i = 0;
-  for (const r of [0, 1, 2]) for (let c = 0; c < 10; c++) { const { b } = keyEls[i++]; place(ctx, b, W / 2 - 5.35 * (size + gap) + gap / 2 + (c + stagger[r]) * (size + gap), y0 + r * rowH, size, size); }
-  const unit = size / 46;
-  let x = W / 2 - (96 + 246 + 96 + 8) * unit / 2;
-  for (const { b } of keyEls.slice(30)) { const w = b.offsetWidth * unit; place(ctx, b, x, y0 + 3 * rowH, w, size); x += w + 4 * unit; }
+  for (const r of [0, 1, 2]) for (let c = 0; c < 10; c++) place(ctx, keyEls[i++].b, W / 2 - 5.35 * pitch + (pitch - size) / 2 + (c + stagger[r]) * pitch, y0 + r * rowH, size, size, true);
+  const k = 32.4 / 46 * u; let x = W / 2 - (96 + 270 + 96 + 12) * k / 2;
+  for (const { b } of keyEls.slice(30)) { const w = b.offsetWidth * k; place(ctx, b, x, y0 + 3 * rowH + 2 * u, w, size, false); x += w + 6 * k; }
 }
-function place(ctx, b, x, y, w, h) {
-  const down = b.classList.contains('down') || b.matches(':active') ? 3 : 0;
-  ctx.strokeStyle = '#3d3b37'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w / 2, y + h * 0.7 + down); ctx.lineTo(x + w / 2, y + h + 14); ctx.stroke();
-  ctx.save(); ctx.translate(x, y + down); ctx.scale(1, 0.86); try { ctx.drawElementImage(b, 0, 0, w, h); } catch { missed = true; } ctx.restore();
+/** A key: its arm and shadow in the well, the metal side of it, and then the button on top. A pressed key is closer to its shadow. */
+function place(ctx, b, x, y, w, h, round) {
+  const u = unit, down = b.classList.contains('down') || b.matches(':active') ? 4.5 * u : 0, r = h / 2, cy = y + r;
+  if (round) { const arm = new Path2D(); arm.moveTo(x + w / 2, cy + 6 * u); arm.lineTo(x + w / 2, cy + 34 * u); ctx.globalAlpha = 0.55; rod(ctx, arm, 3 * u, '#aeb6ba', '#5d666a'); ctx.globalAlpha = 1; }
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = (9 - down) * dpr; ctx.shadowOffsetX = (6 * u - down) * 0.7 * dpr; ctx.shadowOffsetY = (11 * u - down * 1.6) * dpr;
+  const side = ctx.createLinearGradient(x, 0, x + w, 0); side.addColorStop(0, '#dfe4e6'); side.addColorStop(0.25, '#7c8589'); side.addColorStop(0.7, '#2f373a'); side.addColorStop(1, '#596266'); ctx.fillStyle = side; ctx.beginPath(); ctx.roundRect(x, y + down + 4 * u, w, h, r); ctx.fill(); ctx.restore();
+  try { ctx.drawElementImage(b, x, y + down, w, h); } catch { missed = true; }
 }
 
 // Typing: by the keyboard into the textarea, or by the machine's keys. Both go through strike().
