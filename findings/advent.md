@@ -12,6 +12,7 @@ Measured in the test browser, headless Chromium 159.0.8154.112 with software ren
 | Which hit box wins where a swung door lies over the next cell? | The door, which comes later in the DOM than the form and than the door to its left |
 | Does a 2D canvas need the `canvasTransform` dictionary? | Yes. `updateElementGeometry(el, matrix)` with a bare DOMMatrix put the box at the element's layout box. `{ canvasTransform: matrix }` placed it |
 | Does it hold still while it loads and its checks run? | Yes. `check:jank`: cls 0, scroll 0, focus 0, 1 GL context, 15.8 MB, 1.81 MP. `draw-size` audit: 0 wrong sizes |
+| How fast is it on the phone? | Reported by Paul's phone (Android, Chrome 161, 23 Dec): 38 paints a second, 1.3 ms of script each, canvas 1248 by 2070 |
 
 ## Things that bit
 
@@ -25,7 +26,6 @@ Measured in the test browser, headless Chromium 159.0.8154.112 with software ren
 
 ## Not verified
 
-- Speed on a phone. The page sends `advent-perf` after 2.5 seconds of doors moving.
 - Pulling a door open by touch while the page still scrolls vertically (`touch-action: pan-y` on each door).
 - The bell sound behind door 17.
 - Screen reader output for the doors (`aria-expanded`, the locked doors' labels).
