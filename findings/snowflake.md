@@ -18,6 +18,8 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Things that bit
 
+- A tap in a hole still sent the form when the text field had focus. Making the form `inert` takes the focus away, that repaints the form, and the end of my paint handler took `inert` off again before the click. The page now remembers that a press in a hole is under way (3 of 3 taps sent the form before, 0 of 3 after, 2026-12-23, C159, touch emulation).
+- A second finger down while cutting joined its points to the first finger's, and the cut came out as a zigzag between the two. Only the first finger cuts now.
 - The shared style sheet gives this canvas 12 px of padding and a border. The canvas grid starts inside the padding, and my mapping from the pointer used the border box, so presses landed on the wrong control in most copies. `padding: 0; border: 0` on the stage fixed it.
 - Each hole has to be clipped out on its own (one `clip(path, 'evenodd')` per hole, with a big rectangle around it). One path with all the holes in it fills again where two holes overlap.
 - No shader on this page, so the whole-number hash from PR 190 doesn't apply. The paper grain is random numbers made once in script.

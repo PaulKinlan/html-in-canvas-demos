@@ -142,18 +142,23 @@ function inHole(x, y) {
   return cuts.some((pts) => { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside; } return inside; });
 }
 const local = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-let stopped = null;
+let stopped = null, blocked = false;
 function aim(e, pressing) {
   const hit = pieceAt(...local(e));
   if (hit && !hit.hole) {
+    if (pressing && blocked) { clearTimeout(stopped); blocked = false; card.inert = false; }
     if (hit.k !== live) { live = hit.k; drawNow(); }
     if (pressing) status.textContent = `Copy ${hit.k + 1} of 12 took the press${hit.k % 2 ? ', a mirror image of the form' : ''}.`;
   } else if (pressing) {
     // The clip made a hole in the picture, not in the hit box. Stop the form taking this press.
-    card.inert = true; clearTimeout(stopped); stopped = setTimeout(() => { card.inert = progress !== 0; }, 700);
+    // It takes focus away from the form, which repaints it, so settle() has to know not to put the form back yet.
+    blocked = true; card.inert = true; clearTimeout(stopped);
     status.textContent = hit ? `That's a hole in copy ${hit.k + 1}. The form didn't get the press.` : ' ';
   }
 }
+const release = () => { blocked = false; card.inert = progress !== 0; };
+// However long the finger stays down, the form stays out of the way until the click that follows the lift has gone.
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { if (blocked) { clearTimeout(stopped); stopped = setTimeout(release, 300); } }, true);
 canvas.addEventListener('pointerdown', (e) => { if (progress === 0 && target === 0) aim(e, true); }, { capture: true });
 canvas.addEventListener('pointermove', (e) => { if (progress === 0 && target === 0 && e.pointerType === 'mouse' && !e.buttons) aim(e, false); });
 let sent = 0;
@@ -161,30 +166,31 @@ card.addEventListener('submit', (e) => { e.preventDefault(); $('sent').value = `
 // #endregion press
 
 // #region cut
+let cutter = null;
 const toTop = (e) => { const [x, y] = local(e), q = view(canvas.clientWidth, canvas.clientHeight).inverse().transformPoint({ x, y }); return [q.x, q.y]; };
 canvas.addEventListener('pointerdown', (e) => {
-  if (progress !== 5 || target !== 5) return;
-  cutting = [toTop(e)]; canvas.setPointerCapture(e.pointerId); e.preventDefault(); stage.request();
+  if (progress !== 5 || target !== 5 || cutting) return;    // one finger cuts; a second one is ignored
+  cutting = [toTop(e)]; cutter = e.pointerId; canvas.setPointerCapture(e.pointerId); e.preventDefault(); stage.request();
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!cutting) return;
+  if (!cutting || e.pointerId !== cutter) return;
   // A quick stroke can start and end between two frames, so take every point the browser has.
   for (const c of e.getCoalescedEvents?.() ?? [e]) { const p = toTop(c), q = cutting.at(-1); if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 3) cutting.push(p); }
   stage.request();
 });
-const finish = () => {
-  if (!cutting) return;
+const finish = (e) => {
+  if (!cutting || e.pointerId !== cutter) return;
   let area = 0; for (let i = 0, j = cutting.length - 1; i < cutting.length; j = i++) area += (cutting[j][0] + cutting[i][0]) * (cutting[j][1] - cutting[i][1]);
   if (cutting.length > 2 && Math.abs(area / 2) > 60) { cuts.push(cutting); rebuildClips(); status.textContent = `${cuts.length} cut${cuts.length > 1 ? 's' : ''}. Each one goes through all twelve layers.`; }
   cutting = null; stage.request();
 };
-canvas.addEventListener('pointerup', finish); canvas.addEventListener('pointercancel', () => { cutting = null; stage.request(); });
+canvas.addEventListener('pointerup', finish); canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === cutter) { cutting = null; stage.request(); } });
 // #endregion cut
 
 /** After a fold or unfold finishes: the form is live only when the sheet is open, and the paper takes a finger only when folded. */
 function settle() {
   const open = progress === 0, folded = progress === 5;
-  card.inert = !open; canvas.classList.toggle('cutting', folded);
+  card.inert = !open || blocked; canvas.classList.toggle('cutting', folded);
   foldBtn.textContent = folded || target === 5 ? 'Unfold it' : 'Fold it';
   if (folded && !cuts.length && !cutting) status.textContent = 'Draw round a shape with your finger to cut it out. Start and end off the paper to cut into an edge.';
 }
