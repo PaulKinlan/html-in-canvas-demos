@@ -112,7 +112,7 @@ void main() {
     vec2 c = floor(q.xz / CELL), m = (c + 0.5) * CELL; vec3 l3; float i3; vec2 z = things(vec3(q.x, 3.0, q.z), l3, i3); if (i3 > 0.88 && z.x > 2.5) col += vec3(1.0, 0.60, 0.22) * exp(-max(length(l3.xz) - 6.0, 0.0) / 4.5) * max(n, k * 0.5) * 1.1;
   }
   // Air: the edge of the planet fades into the sky.
-  if (hit || ground > 0.0) { float rim = pow(1.0 - max(dot(up, -d), 0.0), 4.0); vec3 air = mix(mix(vec3(0.74, 0.90, 0.98), vec3(1.0, 0.58, 0.34), k), vec3(0.12, 0.20, 0.42), n); col = mix(col, air, rim * 0.72); }
+  if (hit || ground > 0.0) { float rim = pow(abs(1.0 - max(dot(up, -d), 0.0)), 4.0); vec3 air = mix(mix(vec3(0.74, 0.90, 0.98), vec3(1.0, 0.58, 0.34), k), vec3(0.12, 0.20, 0.42), n); col = mix(col, air, rim * 0.72); }
   outColor = vec4(col, prop);
 }`;
 // #endregion planet
@@ -130,7 +130,7 @@ void main() {
     vec3 sunny = mix(vec3(1.0, 0.97, 0.90), vec3(1.0, 0.72, 0.52), k), paper = mix(vec3(0.965, 0.935, 0.86), vec3(0.96, 0.975, 1.0), uWinter) * (0.965 + 0.05 * noise(g * 0.8)) * sunny; paper = mix(paper, vec3(0.055, 0.075, 0.150), n * 0.97) * (1.0 - 0.10 * smoothstep(${WIDE / 2 - 6}.0, ${WIDE / 2 + 9}.0, side));
     vec3 ink = s.rgb / max(s.a, 0.01); float grey = 1.0 - smoothstep(0.05, 0.3, max(ink.r, max(ink.g, ink.b)) - min(ink.r, min(ink.g, ink.b)));
     vec3 lit = mix(ink * 1.25 + 0.12, vec3(1.0, 0.90, 0.68), grey); ink = mix(ink, lit, n);
-    vec3 road = mix(paper, ink, s.a); float rim = pow(1.0 - max(dot(up, -d), 0.0), 4.0); road = mix(road, mix(mix(vec3(0.74, 0.90, 0.98), vec3(1.0, 0.58, 0.34), k), vec3(0.12, 0.20, 0.42), n), rim * 0.72);
+    vec3 road = mix(paper, ink, s.a); float rim = pow(abs(1.0 - max(dot(up, -d), 0.0)), 4.0); road = mix(road, mix(mix(vec3(0.74, 0.90, 0.98), vec3(1.0, 0.58, 0.34), k), vec3(0.12, 0.20, 0.42), n), rim * 0.72);
     c = mix(c, road, path);
   }
   // The sun or the moon, and snow.

@@ -105,11 +105,7 @@ uniform float uReduced;       // 1.0 when reduced motion is active
 in vec2 vUv;
 out vec4 outColor;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 float valueNoise(vec2 p) {
   vec2 i = floor(p);
@@ -223,7 +219,7 @@ void main() {
   vec3 baseRgb = mix(srcDampened, dstRgb, reveal);
 
   // Dark wet sumi-indigo capillary pigment rim, strictly darker than both Scene A and Scene B
-  float rimMask = exp(-pow((signedFront - rimCenter) / max(0.006, rimHalf), 2.0)) * activeEnv;
+  float rimMask = exp(-pow(abs((signedFront - rimCenter) / max(0.006, rimHalf)), 2.0)) * activeEnv;
   vec3 wetPigment = vec3(0.008, 0.012, 0.020);
   float pigmentAlpha = clamp(rimMask * 0.97, 0.0, 0.97);
   vec3 finalRgb = mix(baseRgb, wetPigment, pigmentAlpha);

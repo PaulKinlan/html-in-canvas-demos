@@ -312,7 +312,7 @@ void main() {
     col = mix(col, winInterior, inWin);
 
     // Diagonal sunlit shaft across the plaster and slats.
-    float shaft = exp(-pow((p.x - p.y * 0.65 - 0.04) * 2.5, 2.0)) * smoothstep(0.12, 0.85, uv.y);
+    float shaft = exp(-pow(abs((p.x - p.y * 0.65 - 0.04) * 2.5), 2.0)) * smoothstep(0.12, 0.85, uv.y);
     col += vec3(0.28, 0.22, 0.14) * shaft * (1.0 - inWin * 0.7);
 
     // Architectural studio pendant silhouette on upper right.
@@ -343,7 +343,7 @@ void main() {
     float dLoft = sdRoundBox(loftWin, vec2(0.32 * aspect, 0.38), 0.02);
     float inLoft = 1.0 - smoothstep(-0.008, 0.008, dLoft);
     vec3 dusk = mix(vec3(0.06, 0.10, 0.22), vec3(0.18, 0.30, 0.54), smoothstep(-0.35, 0.35, loftWin.y));
-    dusk += vec3(0.45, 0.24, 0.16) * exp(-pow((loftWin.y + 0.18) * 5.0, 2.0)) * 0.45;
+    dusk += vec3(0.45, 0.24, 0.16) * exp(-pow(abs((loftWin.y + 0.18) * 5.0), 2.0)) * 0.45;
 
     // City bokeh lights inside the loft window (crossing behind the spatial glass).
     for (int i = 0; i < 6; i++) {
@@ -538,7 +538,7 @@ void main() {
   glassCol += vec3(0.95, 0.98, 1.0) * faceSheen * (0.03 + 0.16 * tiltMag);
 
   // Sharp 1-2 px directional specular bevel highlight tracked to uLight + chromatic edge tint.
-  float bevelBand = exp(-pow((depthIn - 1.15) / 0.95, 2.0));
+  float bevelBand = exp(-pow(abs((depthIn - 1.15) / 0.95), 2.0));
   float innerShoulder = exp(-depthIn * 0.30) * 0.10;
   float facing = dot(grad2, uLight);
   float specMain = pow(clamp(facing, 0.0, 1.0), 3.2);

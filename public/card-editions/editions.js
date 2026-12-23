@@ -319,8 +319,8 @@ vec3 applyFoil(vec3 base, vec2 uv, vec2 tilt) {
   vec2 rot = vec2(centered.x * 0.84 - centered.y * 0.54, centered.x * 0.54 + centered.y * 0.84);
   float brush = 0.86 + 0.14 * sin(rot.x * 320.0 + sin(rot.y * 42.0) * 1.4);
   float angleCoord = dot(centered, vec2(0.84, 0.54)) - dot(tilt, vec2(1.15, 0.82));
-  float lobe1 = exp(-pow(angleCoord * 3.8, 2.0));
-  float lobe2 = exp(-pow((angleCoord - 0.24) * 11.5, 2.0));
+  float lobe1 = exp(-pow(abs(angleCoord * 3.8), 2.0));
+  float lobe2 = exp(-pow(abs((angleCoord - 0.24) * 11.5), 2.0));
   float sheen = lobe1 * 0.88 + lobe2 * 0.68;
 
   float lum = dot(base, vec3(0.299, 0.587, 0.114));
@@ -343,7 +343,7 @@ vec3 applyHolo(vec3 base, vec2 uv, vec2 tilt) {
 
   float specPhase = (uv.x * 2.3 - uv.y * 0.85) * 3.14159 + tiltPhase;
   vec3 spectrum = 0.5 + 0.5 * cos(specPhase + vec3(0.0, 2.0944, 4.1888));
-  float spot = exp(-pow((dot(centered, vec2(0.92, -0.38)) - tilt.x * 0.9) * 3.1, 2.0));
+  float spot = exp(-pow(abs((dot(centered, vec2(0.92, -0.38)) - tilt.x * 0.9) * 3.1), 2.0));
 
   float lum = dot(base, vec3(0.299, 0.587, 0.114));
   float holoWeight = (0.24 + 0.58 * spot) * (0.28 + 0.60 * smoothstep(0.18, 0.92, lum));

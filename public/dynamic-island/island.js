@@ -143,7 +143,7 @@ void main() {
   }
 
   // Glossy obsidian body + directional OLED specular rim.
-  float rimBand = exp(-pow((d + 0.95) / 1.15, 2.0));
+  float rimBand = exp(-pow(abs((d + 0.95) / 1.15), 2.0));
   float lightBias = 0.38 + 0.62 * clamp(dot(grad, normalize(vec2(-0.34, -0.94))), 0.0, 1.0);
   vec3 rimCol = mix(vec3(0.26, 0.34, 0.48), vec3(0.76, 0.86, 1.0), lightBias);
   float topSheen = exp(-max(-d, 0.0) * 0.13) * max(0.0, -grad.y * 0.65 + 0.25);
