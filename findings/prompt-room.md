@@ -20,6 +20,8 @@ A small bookshop page is split into eight parts (title, three links, article, si
 - At 1.1 m the article in the book was 6.8 px on a phone. The book and the tablet are bigger now (0.9 by 0.62 m and 0.8 by 0.56 m).
 - Text size was first worked out from a 16 px body size for every part, which marked the title's 18 px tagline too small in one room and not another. The checks now use each part's smallest computed font size.
 
+- In review by touch, changing the room kept the camera where it was in the last room, so you could end up facing the side of the café's counter with the caption still naming the desk. A room change now starts at the new room's view. Applying `null` as a plan broke the next room change; a plan must now be a JSON object.
+
 ## Not verified
 
 - The built-in model's plans, how often it picks the hidden frame, and whether the repairs fix what it gets wrong. Run "The built-in model" on a device where `LanguageModel` is available, and the last check.

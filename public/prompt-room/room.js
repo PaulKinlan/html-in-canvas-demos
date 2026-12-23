@@ -58,7 +58,11 @@ function useRoom(key) {
   }
   roomGroup = buildRoom(key);
   scene.add(roomGroup);
-  state.at = null;
+  // A new room starts at its own room view, not where you stood in the last one.
+  state.at = null; state.fly = null; state.yaw = 0;
+  if (camera) { camera.position.copy(ROOMS[key].view.pos); state.look = ROOMS[key].view.look.clone(); }
+  $('pr-back').hidden = true;
+  hud.textContent = 'Tap a slot to walk up to it. Drag to look round.';
   applyPlan(state.plan);
 }
 
@@ -224,8 +228,12 @@ $('pr-rules').addEventListener('click', planRules);
 $('pr-ask').addEventListener('click', planModel);
 $('pr-bad').addEventListener('click', () => { state.reasons = {}; applyPlan({ ...BAD_PLAN }); say('Put in a plan that breaks the rules on purpose.'); });
 $('pr-apply').addEventListener('click', () => {
-  try { state.reasons = {}; applyPlan(JSON.parse(planBox.value)); say('Applied your plan.'); }
-  catch (err) { say(`That plan isn't JSON: ${err.message}`); }
+  let plan;
+  try { plan = JSON.parse(planBox.value); } catch (err) { say(`That plan isn't JSON: ${err.message}`); return; }
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) { say('A plan is a JSON object of part ids and slot names, like {"pr-form": "desk"}.'); return; }
+  state.reasons = {};
+  applyPlan(plan);
+  say('Applied your plan.');
 });
 document.querySelectorAll('input[name="pr-room"]').forEach((r) => r.addEventListener('change', () => { useRoom(r.value); say(`Moved to the ${ROOMS[r.value].name.toLowerCase()}, same plan.`); }));
 
