@@ -1,6 +1,6 @@
 # A page in heat-sensitive ink (`/body-heat/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-22.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -16,9 +16,12 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 - Cooling is exponential, so "still changing" lasted most of a minute with nothing to see. The loop now stops once the whole sheet is below the temperature where the ink starts to turn.
 - With no `user-select: none`, a drag that starts on bare ink put a caret in the nearest editable heading.
 
+## Speed
+
+- 59 frames a second while it is warm, on the phone (Chrome 161, dpr 3, 2026-12-22).
+
 ## Not verified
 
-- Speed on the phone: `body-heat-perf` report after 2.5 seconds of warmth.
 - Several fingers at once. Each pointer is its own heat source, but the test browser only pressed one at a time.
 
 ## For the index

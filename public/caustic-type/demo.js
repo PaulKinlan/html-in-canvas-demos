@@ -162,14 +162,15 @@ function program(vertex, fragment) {
   return { p, at: (n) => at[n] ??= gl.getUniformLocation(p, n) };
 }
 function setup() {
-  if (kit) sim.free(kit.fall, ...kit.glow);
+  if (kit) sim.free(kit.fine, kit.quick, ...kit.glow);
   const wide = Math.min(1000, Math.round(canvas.width / W * Math.min(W, H * 0.58) * 0.95)), w = Math.round(wide * (1 + 2 * EDGE)), h = Math.round(wide * (DEEP + 2 * EDGE)), gl = stage.gl;
   kit ??= { glass: new Glass(sim), scene: sim.program(SCENE), blur: sim.program(GLOW), fallP: program(FALL_V, FALL_F), threadP: program(THREAD_V, THREAD_F), none: gl.createVertexArray() };
-  kit.fall = sim.target(w, h, 'rgba16f'); kit.glow = [0, 1].map(() => sim.target(w >> 3, h >> 3, 'rgba16f')); drawnKey = '';
+  kit.fine = kit.fall = sim.target(w, h, 'rgba16f'); kit.quick = sim.target(Math.round(w * 0.6), Math.round(h * 0.6), 'rgba16f'); kit.glow = [0, 1].map(() => sim.target(w >> 3, h >> 3, 'rgba16f')); drawnKey = '';
 }
 /** Follow the light: every triangle of the grid, once for each colour, added up on the table. */
 function fall(still) {
-  const gl = stage.gl, { fallP, fall: to, glass } = kit, skip = still || canvas.width < 700 ? 1 : 2, { w, h } = glass;
+  // While it moves the light lands on a smaller target, and the last frame is drawn again at full size.
+  const to = kit.fall = still ? kit.fine : kit.quick, gl = stage.gl, { fallP, glass } = kit, skip = still || canvas.width < 700 ? 1 : 2, { w, h } = glass;
   gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo); gl.viewport(0, 0, to.w, to.h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(fallP.p); gl.bindVertexArray(kit.none); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, glass.mean.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glass.p.read.tex);
