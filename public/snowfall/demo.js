@@ -26,7 +26,7 @@ void main() {                          // the page's own alpha says what's solid
 // The first frame starts with snow already on the letters and in the air, so nothing has to be hurried.
 const SEED = `
 uniform sampler2D uSolid; uniform vec2 uGrid;
-float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float rnd(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float lump(float x) { float i = floor(x), f = fract(x); return mix(rnd(vec2(i, 3.0)), rnd(vec2(i + 1.0, 3.0)), f * f * (3.0 - 2.0 * f)); }
 bool solid(ivec2 c) { return c.y >= int(uGrid.y) || (c.x >= 0 && c.x < int(uGrid.x) && c.y >= 0 && texelFetch(uSolid, c, 0).r > 0.5); }
 void main() {
@@ -136,7 +136,7 @@ void main() {
 const LOOK = `
 uniform sampler2D uPage, uState, uSoft, uGlow, uSolid;
 uniform vec2 uSize, uGrid; uniform float uTime, uShake, uWarm;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float flakes(vec2 p, float size, float speed) {          // far snow, for depth only
   p.y -= uTime * speed; p.x += sin(p.y * 0.02 + size) * 8.0;
   vec2 i = floor(p / size), f = fract(p / size) - 0.5;

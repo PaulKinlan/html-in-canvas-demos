@@ -128,6 +128,8 @@ void main() {
 const NOISE = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }`;
 const WALL = NOISE + `
@@ -140,7 +142,7 @@ void main() {
   vec3 stone = vec3(0.60, 0.53, 0.46) * (0.80 + 0.30 * noise(p / vec2(12.0, 5.0)) + 0.12 * fine); c = mix(c, stone * (1.08 - 0.010 * g), smoothstep(-0.6, 0.6, g));
   // The pot.
   vec2 q = p - vec2(${TRUNK}.0 + 9.0, uSize.y - ${FLOOR}.0); float w = 27.0 - q.y * 0.26, pot = max(abs(q.x) - w, max(-q.y - 14.0, q.y - 20.0)), rim = max(abs(q.x) - 33.0, abs(q.y + 19.0) - 6.0), d = min(pot, rim);
-  c *= 1.0 - 0.42 * smoothstep(16.0, -4.0, length(max(abs(q - vec2(10.0, 20.0)) - vec2(24.0, 1.0), 0.0))); float n = q.x / (d == rim ? 33.0 : w), lit = 0.62 + 0.52 * exp(-pow((n + 0.40) * 1.7, 2.0)) - 0.25 * smoothstep(0.3, 1.0, n); vec3 clay = vec3(0.80, 0.40, 0.25) * lit * (0.93 + 0.12 * fine); clay *= 1.0 - 0.35 * step(pot, 0.0) * smoothstep(9.0, 0.0, q.y + 13.0) * step(0.0, rim);
+  c *= 1.0 - 0.42 * smoothstep(16.0, -4.0, length(max(abs(q - vec2(10.0, 20.0)) - vec2(24.0, 1.0), 0.0))); float n = q.x / (d == rim ? 33.0 : w), lit = 0.62 + 0.52 * exp(-sq((n + 0.40) * 1.7)) - 0.25 * smoothstep(0.3, 1.0, n); vec3 clay = vec3(0.80, 0.40, 0.25) * lit * (0.93 + 0.12 * fine); clay *= 1.0 - 0.35 * step(pot, 0.0) * smoothstep(9.0, 0.0, q.y + 13.0) * step(0.0, rim);
   c = mix(c, clay, smoothstep(0.6, -0.6, d)); outColor = vec4(c, 1);
 }`;
 // The page is painted on the wall between the stems behind it and the stems in front.

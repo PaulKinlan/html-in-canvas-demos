@@ -186,11 +186,7 @@ uniform vec4 uRippleMeta[4];    // x = ageSec, y = seed, z = colorIdx, w = fade 
 in vec2 vUv;
 out vec4 outColor;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 vec2 hash22(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -312,10 +308,10 @@ void main() {
     float edgeSoft = (uMode == 2) ? 2.0 : 18.0;
     float discMask = 1.0 - smoothstep(radius - edgeSoft, radius + 2.5, noisyDist);
     float ringW = (uMode == 2) ? 3.5 : (14.0 + 16.0 * p);
-    float crest = exp(-pow((noisyDist - radius * 0.93) / max(ringW, 1.0), 2.0));
+    float crest = exp(-pow(abs((noisyDist - radius * 0.93) / max(ringW, 1.0)), 2.0));
     float innerRing = (uMode == 2 || uReduced > 0.5)
       ? 0.0
-      : 0.42 * exp(-pow((noisyDist - radius * 0.64) / max(ringW * 0.85, 1.0), 2.0));
+      : 0.42 * exp(-pow(abs((noisyDist - radius * 0.64) / max(ringW * 0.85, 1.0)), 2.0));
 
     vec3 cA, cB, cWarm;
     paletteColors(colorIdx, cA, cB, cWarm);

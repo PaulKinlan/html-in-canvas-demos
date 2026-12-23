@@ -206,7 +206,7 @@ void main() {
   vec3 H = normalize(L + V);
 
   float sweepCoord = dot(aspectPos, vec2(0.82, 0.57)) - dot(uLightPos, vec2(0.75, 0.55)) - dot(uTiltRad, vec2(1.15, 0.85));
-  float sweepBand = exp(-pow(sweepCoord * 3.1, 2.0));
+  float sweepBand = exp(-pow(abs(sweepCoord * 3.1), 2.0));
 
   vec3 col = base;
 
@@ -235,6 +235,7 @@ void main() {
     vec3 T_aniso = normalize(T * 0.985 + B * 0.17);
     vec3 B_aniso = normalize(cross(N, T_aniso));
     float groove = 0.5 + 0.5 * sin(vUv.y * 460.0 + sin(vUv.x * 38.0) * 1.2);
+    // gfx-allow: shader-hash one value for each cell, and nothing blends two cells
     float microStreak = fract(sin(floor(vUv.y * 290.0) * 91.7 + floor(vUv.x * 32.0) * 213.3) * 43758.5453);
     float brushTex = mix(0.84, 1.16, 0.55 * groove + 0.45 * microStreak);
 

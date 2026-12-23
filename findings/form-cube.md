@@ -19,6 +19,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Things that bit
 
+- "Put it back" pressed while a mix was still running didn't put it back. The rest of the mix ran first, so the undo moves no longer matched (17 moves left in the history after pressing it at 0.6 s). It now drops the moves that are waiting. The undo button does nothing until a mix has finished, for the same reason (2026-12-23, C159).
 - Painter's order while a layer turns: sort the small cubes first by which side of the turning plane they're on, as seen from the camera, then by depth. Depth alone is wrong for the middle of a turn.
 - A drag that ends on a button also clicks it. The canvas swallows that click in the capture phase.
 - "Mono" at 30 px didn't fit an 80 px button. The style and moves labels are 24 px.

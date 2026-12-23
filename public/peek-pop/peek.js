@@ -124,7 +124,7 @@ void main() {
   if (uActive > 0.5 && uLift > 0.02) {
     vec2 centered = vUv - 0.5;
     float sweep = dot(centered, normalize(vec2(0.75, -0.66) + uTilt * 0.6)) - dot(uTilt, vec2(0.45, 0.35));
-    float sheen = exp(-pow(sweep * 5.2, 2.0)) * 0.10 * sin(3.14159265 * clamp(uLift, 0.0, 1.0));
+    float sheen = exp(-pow(abs(sweep * 5.2), 2.0)) * 0.10 * sin(3.14159265 * clamp(uLift, 0.0, 1.0));
     float d = sdRoundBox(px, halfBox - vec2(1.0), radius);
     float rim = (1.0 - smoothstep(0.0, 2.0, abs(d))) * 0.18 * uLift;
     rgb += vec3(1.0, 0.98, 0.94) * (sheen + rim) * a;

@@ -33,7 +33,7 @@ var<private> fragCoord: vec2f;
 fn src(q: vec2f) -> vec4f { return textureSample(tex, smp, q / u.reach * 0.5 + 0.5); }
 fn srcLod(q: vec2f, lod: f32) -> vec4f { return textureSampleLevel(tex, smp, q / u.reach * 0.5 + 0.5, lod); }
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
-fn hash(p0: vec2f) -> f32 { var p = fract(p0 * vec2f(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+fn hash(p0: vec2f) -> f32 { var q = bitcast<vec2u>(p0 + 8192.0); q = (q ^ (q >> vec2u(11u))) * vec2u(1597334673u, 3812015801u); var h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return f32(h >> 8u) / 16777216.0; }
 fn inside(p: vec2f) -> f32 { return (1.0 - length(p)) * u.px / u.css; }
 fn disc(p: vec2f, grow: f32) -> f32 { let w = 1.0 / u.css; return smoothstep(-grow - w, -grow, inside(p)); }
 fn ring(c: vec3f, p: vec2f, edge: vec3f) -> vec4f {
@@ -228,7 +228,7 @@ fn lens(p: vec2f) -> vec4f {
   let shadow = te * 0.52;
   let a = atan2(p.y, p.x);
   let swirl = 0.6 + 0.4 * sin(a * 3.0 - u.time * 1.6 + 6.0 / (th + 0.2));
-  let ringGlow = exp(-pow((th - shadow * 1.18) / (shadow * 0.16), 2.0)) * (0.7 + 0.3 * sin(a - u.time * 0.8));
+  let ringGlow = exp(-pow(abs((th - shadow * 1.18) / (shadow * 0.16)), 2.0)) * (0.7 + 0.3 * sin(a - u.time * 0.8));
   let halo = exp(-(th - shadow) / (te * 0.55)) * step(shadow, th) * swirl * 0.5;
   col = mix(col, vec3f(0.0), smoothstep(shadow * 1.06, shadow * 0.94, th));
   col += vec3f(1.0, 0.62, 0.25) * (ringGlow + halo * fade);
@@ -258,11 +258,11 @@ fn eyeball(p: vec2f, t: f32) -> vec4f {
   let iris = (0.3 + 1.2 * streak * streak) * (1.25 - er * 1.1);
   let flames = clamp(f * 2.2 - (er - R0) * 2.1, 0.0, 1.0) * (0.45 + f);
   var heat = mix(iris, flames, smoothstep(R0 - 0.1, R0 + 0.06, er));
-  heat *= 1.0 - 0.45 * exp(-pow((er - R0 + 0.04) * 14.0, 2.0));
+  heat *= 1.0 - 0.45 * exp(-pow(abs((er - R0 + 0.04) * 14.0), 2.0));
   var q = (p - c) / vec2f(0.17 + 0.025 * sin(t * 1.7), 0.56);
   q.x /= 1.0 - 0.75 * q.y * q.y;
   let pd = length(q);
-  heat += exp(-pow((pd - 1.0) * 3.0, 2.0)) * 0.35 * step(1.0, pd);
+  heat += exp(-pow(abs((pd - 1.0) * 3.0), 2.0)) * 0.35 * step(1.0, pd);
   var col = fire(heat);
   col = mix(col, vec3f(0.03, 0.0, 0.0), smoothstep(1.05, 0.9, pd));
   let cover = max(clamp(heat * 1.8, 0.0, 1.0), smoothstep(1.05, 0.9, pd)) * smoothstep(1.25, 0.95, r);
@@ -295,14 +295,14 @@ fn lens(p: vec2f) -> vec4f {
   col += vec3f(1.0, 0.42, 0.08) * max(halo * 1.6 - ink, 0.0) * (0.25 + burn) * 1.3;
   col += fire(0.35 + trail * 1.2) * trail * 1.5;
   col *= 1.0 - 0.9 * smoothstep(0.15, 0.02, d);
-  col += fire(0.72 + 0.28 * sin(t * 3.0 + n1 * 25.0)) * exp(-pow(d / 0.022, 2.0)) * 1.5;
+  col += fire(0.72 + 0.28 * sin(t * 3.0 + n1 * 25.0)) * exp(-pow(abs(d / 0.022), 2.0)) * 1.5;
   let sp = clamp(pow(vnoise(p * 60.0 - dir * t * 3.2 + 3.0), 34.0) * 6000.0, 0.0, 1.0) * smoothstep(0.5, 0.9, r) * (0.5 + 0.5 * sin(t * 9.0 + n1 * 40.0));
   col += vec3f(1.0, 0.72, 0.3) * sp;
   let eye = eyeball(p / 0.4, t);
   col = mix(col, eye.rgb, eye.a);
   let a = smoothstep(0.0, 0.012, d);
   let scorch = 0.7 * smoothstep(-0.07, 0.0, d) + sp;
-  let outside = mix(vec3f(0.16, 0.06, 0.02), vec3f(1.0, 0.6, 0.15), max(sp, exp(-pow(d / 0.022, 2.0))));
+  let outside = mix(vec3f(0.16, 0.06, 0.02), vec3f(1.0, 0.6, 0.15), max(sp, exp(-pow(abs(d / 0.022), 2.0))));
   let alpha = max(a, clamp(scorch, 0.0, 1.0) * (1.0 - a));
   return vec4f(mix(outside, col, a), alpha * disc(p, 0.0));
 }`,

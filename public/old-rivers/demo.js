@@ -2,6 +2,7 @@
 // the map in the colour of its time, the way Harold Fisk drew the Mississippi in 1944.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, namedBy, frame as tick } from '/lib/check-kit.js';
 import { Ground, even, wander } from './river.js';
 banner();
@@ -108,6 +109,7 @@ function nextAge() { aged = 0; age++; const li = document.createElement('li'); l
 // #region hand
 const wake = () => { calm = 0; scene.wake(); };
 const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+dragDraws(canvas, (at) => !at.closest('h2, .plate'));
 canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.plate')) pull = at(e); wake(); });
 addEventListener('pointermove', (e) => { if (pull) { pull = at(e); wake(); } }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { pull = null; });
 page.addEventListener('input', () => { dirty = true; wake(); });

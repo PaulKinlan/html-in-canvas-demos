@@ -9,7 +9,7 @@ const canvas = $('table'), form = $('coin'), amount = $('amount'), pay = $('pay'
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const FAR = 900, LEAN = 0.34, THICK = 22;          // how far away the camera is, how far it leans back, and how thick the coin is, in CSS pixels
 
-const COMMON = 'float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\nfloat inkOf(vec4 t) { return max(t.r, max(t.g, t.b)); }\n';
+const COMMON = 'float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }\nfloat inkOf(vec4 t) { return max(t.r, max(t.g, t.b)); }\n';
 // #region strike
 // The die. x is how high the metal is and y is how frosted it is. A little blur gives the letters sloping sides.
 const STRIKE = COMMON + `

@@ -11,6 +11,10 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does the form still work? | Yes: typing, the range and the button. The controls are drawn unbent, below the hole |
 | Does it stop? | Yes, 24 s after the last input. 0 frames drawn at rest. With reduced motion the form is either there or gone |
 
+## Found in the review of 2026-12-23
+
+- With the hole dragged as low as it goes, taps on the Mass slider near it did nothing: the page cancelled every touch within 80 px of the hole, controls included. Reproduced and fixed with simulated touch in headless Chromium 159 (2026-12-23).
+
 ## Facts for the index
 
 - For a form that's pulled apart, look up where each point came from (radius squared plus a constant, and a turn that's larger near the middle). The area is kept, so letters turn into streams with no particles.
