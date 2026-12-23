@@ -189,7 +189,12 @@ canvas.addEventListener('pointermove', (e) => {
   angle = drag.a + (e.clientX - drag.x) * 0.8;
   stage.request();
 });
-for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => { if (drag?.id !== e.pointerId) return; vel = Math.max(-1400, Math.min(1400, drag.v)); drag = null; stage.request(); });
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => {
+  if (drag?.id !== e.pointerId) return;
+  // A finger that stopped before letting go gives no speed: only a release within 90 ms of the last move flicks.
+  vel = performance.now() - drag.t > 90 ? 0 : Math.max(-1400, Math.min(1400, drag.v));
+  drag = null; stage.request();
+});
 form.addEventListener('submit', (e) => { e.preventDefault(); dirty = true; form.classList.add('sent'); form.style.setProperty('--stamp', '1'); setTimeout(() => form.classList.remove('sent'), 1600); });
 
 let lastCounts = '';

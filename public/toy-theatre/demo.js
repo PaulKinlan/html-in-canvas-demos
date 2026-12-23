@@ -207,7 +207,7 @@ addEventListener('deviceorientation', (e) => {
 canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest('a, button')) drag = { x: e.clientX, from: yawTo, id: e.pointerId }; });
 canvas.addEventListener('pointermove', (e) => { if (drag?.id === e.pointerId) { yawTo = Math.max(-16, Math.min(16, drag.from - (e.clientX - drag.x) * 0.12)); stage.wake(); } });
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => { if (drag?.id === e.pointerId) drag = null; });
-$('support').textContent = supported ? '' : 'This browser has no HTML-in-canvas API for WebGL, so the theatre is shown as plain HTML.';
+if (!supported) $('support').textContent = 'This browser has no HTML-in-canvas API for WebGL, so the theatre is shown as plain HTML.';
 window.__theatre = { stage, pose, go, get scene() { return cur; }, get change() { return change; }, get raise() { return raise; }, set raise(v) { raise = v; raising = true; stage.wake(); }, set yaw(v) { yaw = yawTo = v; stage.wake(); }, set dur(v) { DUR = v; } };
 
 // ---------------------------------------------------------------- live checks

@@ -133,6 +133,8 @@ addEventListener('deviceorientation', (e) => {
 const pies = $('pies');
 const pieSum = () => { const n = Math.max(0, Math.min(24, pies.valueAsNumber || 0)); $('pieCost').value = n * 40 >= 100 ? `£${(n * 0.4).toFixed(2)}` : `${n * 40}p`; };
 pies.addEventListener('input', pieSum);
+// Out of range or not a number: put the box back to what's charged for.
+pies.addEventListener('change', () => { const n = Math.max(0, Math.min(24, Math.round(pies.valueAsNumber || 0))); if (String(n) !== pies.value) pies.value = n; pieSum(); });
 $('pieBtn').addEventListener('click', () => { pies.value = Math.min(24, (pies.valueAsNumber || 0) + 1); pieSum(); });
 $('letter').addEventListener('input', (e) => { $('left').value = 120 - e.target.value.length; });
 const glide = $('glide');
@@ -154,7 +156,7 @@ const clock = () => {
 };
 clock();
 new IntersectionObserver(([e]) => { clearInterval(ticking); if (e.isIntersecting) ticking = setInterval(clock, 1000); }).observe(canvas);
-$('support').textContent = supported ? '' : 'This browser has no HTML-in-canvas API for WebGL, so the star is shown as plain HTML.';
+if (!supported) $('support').textContent = 'This browser has no HTML-in-canvas API for WebGL, so the star is shown as plain HTML.';
 window.__star = { stage, select, order, get active() { return active; }, get spin() { return spin; }, set spin(v) { spin = spinTo = v; stage.wake(); }, set yaw(v) { yaw = yawTo = v; stage.wake(); } };
 
 // ---------------------------------------------------------------- live checks
