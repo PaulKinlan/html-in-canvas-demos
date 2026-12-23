@@ -10,6 +10,15 @@ Idea 36 of the "Ambitious HTML-in-canvas experiences" list. Measured in headless
 | Does the picture update? | yes | Live check: `click()` on a drawn checkbox raises a paint event that names its label. |
 | Can MediaPipe's hand landmarker run beside the page's one WebGL context? | it adds one | With `delegate: 'CPU'` it still made a 640 by 480 WebGL context: the context guard counted 2 active after the camera started. The page's drawing uses one. Loading took the bundle (168 KB), the wasm (13.8 MB) and the model (7.8 MB) from jsDelivr and Google storage. |
 
+## Second version (23 December, after Paul tried it)
+
+Paul, on his computer: "the pinch doesn't actually press the button, the shaddow comes up... I think it could also look a lot better". The reports from his visit: `hands-in-air-perf` 50 frames a second with the tracker at 20 ms a frame (Chrome 159), and `timed-readback`: 104 GPU readbacks on a timer, from MediaPipe's own WebGL context.
+
+- Cause of the missing press: `click()` went to the point between the fingertips on the frame they parted, and that point jumps off the button as the first finger lifts. The press now lands where the fingers last were together. A live check opens a pinch so its middle leaves the button and still counts one click (it fails on the old code).
+- The pinch test uses the larger of the palm's length and the knuckles' width (a hand turned to the camera keeps one), measures in 3D with MediaPipe's depth, and with the camera a change has to hold for two frames.
+- The tracker runs in a classic worker (`hand-worker.js`, MediaPipe's IIFE bundle), fed one `ImageBitmap` at a time. Measured headless with the fake camera: it started on the GPU route in the worker, ran 143 frames in 30 s at about 168 ms a frame on SwiftShader, and the page's guard counted 1 WebGL context and no readbacks.
+- The look: a kitchen in one shader (tiled wall, oak worktop with flour), the recipe on a tablet through a homography that is also its `canvasTransform`, the hand drawn see-through and flour-dusted over its shadow, glowing fingertips, floury fingerprints left by each press, and the camera's view with the tracked points in a corner.
+
 ## Things that bit
 
 - The first hand shadow was blurred by up to 28 px, which turned the fingers into faint lines and lost the palm. The blur now goes from 1.5 to 10.5 px with the hand's height.
@@ -19,7 +28,7 @@ Idea 36 of the "Ambitious HTML-in-canvas experiences" list. Measured in headless
 ## Not verified
 
 - Everything with a real hand: how well the landmarker sees a hand held up to the front camera in a kitchen, the tracker's time per frame on the phone (`hands-in-air-perf` reports it after three seconds), and whether pinch is a comfortable gesture at arm's length.
-- Whether the second WebGL context costs anything on the phone, where the limit is 8 a tab.
+- The tracker's speed in the worker with a real GPU, on the computer and on the phone (`hands-in-air-perf` reports it with the route).
 - A route with no library. I didn't build my own hand tracker; MediaPipe's is the one tried.
 
 ## For the index
