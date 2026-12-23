@@ -42,10 +42,10 @@ paintCamp();
 
 // ---------------------------------------------------------------- items
 const ITEMS = [
-  ['potion', 'Red tonic', 4, 'Brings back 30 HP. Tastes of rust and honey.', 30],
-  ['ether', 'Blue tonic', 2, 'Brings back 15 MP.', 0],
-  ['herb', 'Marsh herb', 7, 'Cures a fever. Brings back 8 HP.', 8],
-  ['bread', 'Hard bread', 3, 'Brings back 12 HP. It was soft on Tuesday.', 12],
+  ['potion', 'Red tonic', 4, 'Brings back 30 HP. Tastes of rust and honey.', 30, 'HP'],
+  ['ether', 'Blue tonic', 2, 'Brings back 15 MP.', 15, 'MP'],
+  ['herb', 'Marsh herb', 7, 'Cures a fever. Brings back 8 HP.', 8, 'HP'],
+  ['bread', 'Hard bread', 3, 'Brings back 12 HP. It was soft on Tuesday.', 12, 'HP'],
   ['key', 'Ferry key', 1, "Wren's spare. It opens the boathouse, probably.", 0],
   ['map', 'River map', 1, 'Shows the fords. The far bank is mostly blank.', 0],
   ['feather', 'Heron quill', 1, 'Good for writing. Possibly for other things.', 0],
@@ -59,15 +59,15 @@ grid.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-item]');
   if (!b) return;
   const i = +b.dataset.item, it = ITEMS[i];
-  if (picked === i && it[4] && it[2] > 0) {                   // a second press uses it on whoever is lowest
-    const hp = [0, 1, 2].map((k) => $(`hp${k}`)).sort((a, c) => a.value / a.max - c.value / c.max)[0];
-    hp.value = Math.min(hp.max, hp.value + it[4]); it[2]--;
-    b.querySelector('small').textContent = `×${it[2]}`;
-    $('item-about').textContent = `Used ${it[1]}. ${hp.closest('.member').querySelector('b').textContent} now has ${hp.value} HP.`;
-    return;
-  }
-  picked = i;
-  $('item-about').textContent = `${it[1]}. ${it[3]}${it[4] ? ' Press again to use it.' : ''}`;
+  const [, name, , about, gain, kind] = it, say = (t) => { $('item-about').textContent = t; };
+  if (picked !== i || !gain) { picked = i; say(`${name}. ${about}${!gain ? '' : it[2] ? ' Press again to use it.' : ' None left.'}`); return; }
+  if (!it[2]) { say(`${name}. None left.`); return; }
+  // A second press uses it on whoever is lowest. Each member's first meter is HP and the second is MP.
+  const low = [...document.querySelectorAll('#p-party .member')].map((m) => ({ m, bar: m.querySelectorAll('meter')[kind === 'HP' ? 0 : 1] })).sort((x, y) => x.bar.value / x.bar.max - y.bar.value / y.bar.max)[0];
+  if (low.bar.value >= low.bar.max) { say(`Everyone has full ${kind}, so nobody needs one.`); return; }
+  low.bar.value = Math.min(low.bar.max, low.bar.value + gain); it[2]--;
+  b.querySelector('small').textContent = `×${it[2]}`; b.setAttribute('aria-label', `${name}, ${it[2]}`);
+  say(`Used ${name}. ${low.m.querySelector('b').textContent} now has ${low.bar.value} ${kind}.${it[2] ? '' : ' That was the last one.'}`);
 });
 
 // ---------------------------------------------------------------- equipment
