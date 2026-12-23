@@ -324,12 +324,12 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () =>
 // #region app
 // The app itself: a sort menu, saves, a button that adds a trip and a toast that says so. None of them change
 // the layout, because the layers were measured once.
-const menu = app.querySelector('.menu'), sortBtn = app.querySelector('.sort'), toast = app.querySelector('.toast');
+const menu = app.querySelector('.sort-menu'), sortBtn = app.querySelector('.sort'), toast = app.querySelector('.toast');
 let saved = 0;
 canvas.addEventListener('click', (e) => {
   const t = e.target;
   if (t.closest?.('.sort')) { menu.classList.toggle('shut'); }
-  else if (t.closest?.('.menu-item')) { sortBtn.textContent = `Sort: ${t.textContent}`; menu.classList.add('shut'); }
+  else if (t.closest?.('.sort-item')) { sortBtn.textContent = `Sort: ${t.textContent}`; menu.classList.add('shut'); }
   else if (t.closest?.('.save')) { const b = t.closest('.save'); b.textContent = b.textContent === 'Save' ? 'Saved' : 'Save'; }
   else if (t.closest?.('.fab')) { saved++; toast.querySelector('.toast-text').textContent = `Added trip ${saved} to your list`; toast.classList.remove('shut'); }
   else if (t.closest?.('.toast-close')) { toast.classList.add('shut'); }

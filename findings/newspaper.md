@@ -1,6 +1,6 @@
 # A newspaper that folds (`/newspaper/`)
 
-Idea 34 ("Living newspaper") of the "Ambitious HTML-in-canvas experiences" list. Measured in Chromium 157 (headless shell, software rendering, 412 px wide, touch through CDP) on 2026-12-23. Not yet run on the phone.
+Idea 34 ("Living newspaper") of the "Ambitious HTML-in-canvas experiences" list. Measured in Chromium 157 (headless shell, software rendering, 412 px wide, touch through CDP) on 2026-12-23. One speed report came from a phone (below).
 
 | Question | Result | Notes |
 |---|---|---|
@@ -23,7 +23,7 @@ Idea 34 ("Living newspaper") of the "Ambitious HTML-in-canvas experiences" list.
 
 ## Not verified
 
-- Speed on the phone: `newspaper-perf` report after two seconds of folding. The video keeps it drawing at 24 frames a second even when nothing is folding.
+- How it reads and handles on the phone. Speed is measured: a `newspaper-perf` report from Android Chrome 161 on the preview, 23 December, said 60 paints a second while folding, with a 1248 by 1800 canvas.
 - Hardware video decoding into the texture on Android.
 
 ## For the index
@@ -35,3 +35,8 @@ Idea 34 ("Living newspaper") of the "Ambitious HTML-in-canvas experiences" list.
 
 - Drag a corner to fold, with the crease following the finger, instead of a button.
 - Pages two and three as real elements on the back, so turning the sheet over shows live content too.
+
+## Fixed after review (23 December)
+
+- The poll's `.bar` rule also matched the site menu's `<div class="bar">` and squashed it into a red block. The poll bars are `.vote-bar` now.
+- Backspace in an empty crossword square did nothing, because a letter had already moved focus on. It now goes back one square and clears it.

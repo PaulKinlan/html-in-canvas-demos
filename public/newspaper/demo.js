@@ -300,6 +300,11 @@ video.addEventListener('click', () => (video.paused ? video.play() : video.pause
 // The crossword: a letter moves you on, Check counts what's right.
 const cells = [...canvas.querySelectorAll('.cell')];
 cells.forEach((c, i) => c.addEventListener('input', () => { c.value = c.value.slice(-1).toUpperCase(); if (c.value && cells[i + 1]) cells[i + 1].focus({ preventScroll: true }); }));
+// Backspace in an empty square goes back one and clears that one, as crossword apps do.
+cells.forEach((c, i) => c.addEventListener('keydown', (e) => {
+  if (e.key !== 'Backspace' || c.value || !cells[i - 1]) return;
+  e.preventDefault(); cells[i - 1].value = ''; cells[i - 1].focus({ preventScroll: true });
+}));
 const ANSWER = 'CAREAREAREAREARN';
 addEventListener('submit', (e) => {
   const f = e.target;
@@ -309,7 +314,7 @@ addEventListener('submit', (e) => {
     $('score').textContent = right === 16 ? 'All 16 right. Well done.' : `${right} of 16 right.`;
   } else if (f.classList?.contains('vote')) {
     e.preventDefault();
-    const pick = new FormData(f).get('sunday'), bars = f.querySelectorAll('.bar');
+    const pick = new FormData(f).get('sunday'), bars = f.querySelectorAll('.vote-bar');
     const votes = [41, 27, 32].map((v, i) => v + (['yes', 'no', 'xmas'][i] === pick ? 1 : 0)), all = votes.reduce((a, b) => a + b);
     bars.forEach((b, i) => { b.style.width = `${(100 * votes[i] / all).toFixed(0)}%`; b.textContent = `${(100 * votes[i] / all).toFixed(0)}%`; });
     f.querySelector('.vote-btn').textContent = 'Thanks';
