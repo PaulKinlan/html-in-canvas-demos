@@ -15,9 +15,17 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 - A focused element's caret is in its picture. The skaters carved it until the ink map left out its colour (also on `/fairy-lights/`).
 
+## On a phone
+
+- `ice-rink-perf` from Android Chrome 161, 2026-12-23, on the preview of PR 198: 59.8 paints a second with 6 skaters, canvas 416 by 490 CSS px.
+
+## Second check, 2026-12-23
+
+By simulated touch at 412 px in headless Chromium 159: a sentence of 57 words, a 34-letter word, two lines, an empty rink, more skaters while they rest, "Clear the ice" pressed twice, and an edit while the machine was running. No faults found.
+
 ## Not verified
 
-- Speed on a phone. The page sends `ice-rink-perf` after four seconds of skating.
+- The words typed with a phone's own keyboard.
 
 ## Open ideas
 
