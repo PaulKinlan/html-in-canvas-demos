@@ -42,7 +42,7 @@ void main() {
   if (uEdit > 0.5) {
     float d = p.y > ${WOOD - 14}.0 ? 99.0 : texture(uInk, vUv).x + 1.6 * (noise(p * 0.35) - 0.5); want = dig(d, p.y); bool again = uFresh > 0.5;
     // If the words are different here, or close by, dig it out from the start.
-    for (int i = 0; i < 5; i++) { vec2 n = (p + (i == 0 ? vec2(0) : i == 1 ? vec2(7, 0) : i == 2 ? vec2(-7, 0) : i == 3 ? vec2(0, 7) : vec2(0, -7))) / uSize; if (n.y < ${WOOD - 14}.0 / uSize.y && abs(dig(texture(uInk, n).x, n.y * uSize.y) - texture(uOld, n).z) > 0.20) again = true; } if (again) high = want;
+    for (int i = 0; i < 5; i++) { vec2 n = (p + (i == 0 ? vec2(0) : i == 1 ? vec2(7, 0) : i == 2 ? vec2(-7, 0) : i == 3 ? vec2(0, 7) : vec2(0, -7))) / uSize; if (n.y < ${WOOD - 14}.0 / uSize.y && abs(dig(texture(uInk, n).x, n.y * uSize.y) - texture(uOld, n).z) > 0.08) again = true; } if (again) high = want;
   }
   if (uDraw > 0.5) { vec2 ab = uHand2 - uHand, ap = p - uHand; float along = clamp(dot(ap, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0), l = length(ap - ab * along) + 1.4 * (noise(p * 0.4) - 0.5); high = min(high, mix(high, -0.95, smoothstep(8.0, 3.0, l))); if (high > -0.25) high = max(high, 0.24 * exp(-sq((l - 10.0) / 2.6))); }
   // Water smooths the sand, most of all near the front where it's going fastest. Then it dries.

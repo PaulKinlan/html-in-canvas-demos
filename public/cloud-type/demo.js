@@ -36,9 +36,10 @@ vec2 lumps(vec3 p) { p = fract(p) * 64.0; float z = p.z - 0.5, i = floor(z); ret
 
 // Eases from the last map of the words to the new one, and keeps the gaps that a finger blew.
 const EASE = `
-uniform sampler2D uOld, uNew; uniform vec2 uSize, uHand, uHand2; uniform float uBy, uFill, uBlow;
+uniform sampler2D uOld, uNew; uniform vec2 uSize, uHand, uHand2; uniform float uBy, uFill, uBlow, uThin;
 void main() {
-  vec2 p = vUv * uSize; vec4 o = texture(uOld, vUv); float d = min(texture(uNew, vUv).x, 60.0); if (p.y > ${LAND + 50}.0) d = 60.0;
+  vec2 p = vUv * uSize; vec4 o = texture(uOld, vUv); float d = min(texture(uNew, vUv).x + uThin, 60.0);     // small letters get less cloud, so their holes stay open
+  if (p.y > ${LAND + 50}.0) d = 60.0;
   vec2 ab = uHand2 - uHand, ap = p - uHand; float along = clamp(dot(ap, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0), l = length(ap - ab * along), gap = max(o.y * uFill, uBlow * exp(-l * l / 520.0)); outColor = vec4(mix(o.x, d, uBy), gap, 0, 1);
 }`;
 // #region cloud
@@ -123,7 +124,7 @@ const scene = pageScene(canvas, page, {
     const still = reduced.matches, uSize = [W, H]; calm += dt; if (!still) clock += dt; if (changed || first) { k.ink.update(tex); easing = 3; }
     const goal = raining ? 1 : 0; wet += (goal - wet) * (still ? 1 : 1 - Math.exp(-dt * 1.6)); if (Math.abs(goal - wet) < 0.004) wet = goal; const to = hour.valueAsNumber / 100; sunAt += (to - sunAt) * (still ? 1 : 1 - Math.exp(-dt * 7));
     easing = Math.max(0, easing - dt); gaps = blow > 0 ? 6 : Math.max(0, gaps - dt); const h = hand ?? [-999, -999, -999, -999];
-    if (easing > 0 || gaps > 0 || first) { sim.run(k.ease, k.map.write, { uOld: k.map.read, uNew: k.ink.map, uSize, uHand: [h[0], h[1]], uHand2: [h[2], h[3]], uBy: first || still ? 1 : 1 - Math.exp(-dt * 3.2), uFill: Math.exp(-dt * 0.75), uBlow: blow }); k.map.swap(); } first = false; blow = 0; if (hand) hand = [h[2], h[3], h[2], h[3]];
+    if (easing > 0 || gaps > 0 || first) { sim.run(k.ease, k.map.write, { uOld: k.map.read, uNew: k.ink.map, uSize, uHand: [h[0], h[1]], uHand2: [h[2], h[3]], uBy: first || still ? 1 : 1 - Math.exp(-dt * 3.2), uFill: Math.exp(-dt * 0.75), uBlow: blow, uThin: 8 * (1 - parseFloat(getComputedStyle($('words')).fontSize) / 128) }); k.map.swap(); } first = false; blow = 0; if (hand) hand = [h[2], h[3], h[2], h[3]];
     const l = light(sunAt, W), all = { uSize, uMap: k.map.read, uSun: l.sun, uWarm: l.warm, uSky: l.sky, uLow: l.horizon, uUp: l.up, uClock: clock, uWet: wet };
     sim.run(k.cloud, k.out, { ...all, uLumps: k.lumps }); sim.run(k.wisp, k.wisps, { uSize, uClock: clock }); sim.run(k.look, null, { ...all, uFields: k.fields, uWisps: k.wisps, uPage: tex, uCloud: k.out });
     return (!still && calm < REST) || easing > 0 && !still || gaps > 0 || wet !== goal || Math.abs(to - sunAt) > 0.001;
