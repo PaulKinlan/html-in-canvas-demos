@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<title>The DOM as the level</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors.">
+<link rel="canonical" href="https://html-in-canvas.page/dom-level/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="The DOM as the level">
+<meta property="og:description" content="An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors.">
+<meta property="og:url" content="https://html-in-canvas.page/dom-level/">
+<meta property="og:image" content="https://html-in-canvas.page/dom-level/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;The DOM as the level&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="The DOM as the level">
+<meta name="twitter:description" content="An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors.">
+<meta name="twitter:image" content="https://html-in-canvas.page/dom-level/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;The DOM as the level&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/dom-level/",
+   "url": "https://html-in-canvas.page/dom-level/",
+   "mainEntityOfPage": "https://html-in-canvas.page/dom-level/",
+   "headline": "The DOM as the level",
+   "name": "The DOM as the level",
+   "description": "An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors. The page\u0027s own elements hang on the walls and still work, and the same page reads as a text adventure.",
+   "abstract": "Can one HTML document be a 3D game level and a text adventure at once, with its own links, headings and forms working in both?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/dom-level/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "game, 3D, WebGL, ElementGL, accessibility, forms, text adventure, texElementSubImage2D\u0028), updateElementGeometry\u0028), paint, changedElements, requestPaint\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "The DOM as the level",
+     "item": "https://html-in-canvas.page/dom-level/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .world { display: block; width: 100%; max-width: 480px; height: 540px; border-radius: 14px; background: #030408; touch-action: pan-y; }
+  /* Every piece of the level is a direct child of the canvas, laid out at a fixed width and hung on a wall. */
+  .world > *, .text-view > * { all: revert; box-sizing: border-box; display: block; margin: 0; }
+  /* A drag on the stone turns you, so it mustn't start a text selection on the walls. */
+  .world > * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .world input { user-select: text; -webkit-user-select: text; }
+  .world > [data-kind="sign"], .text-view > [data-kind="sign"] { width: 380px; padding: 12px 18px 14px; background: #2b180c; border: 3px solid #5d3a1c; color: #f0cf83; font: 700 34px/1.1 Georgia, 'Times New Roman', serif; text-align: center; letter-spacing: 0.01em; outline: none; }
+  .world > [data-kind="note"], .text-view > [data-kind="note"] { width: 300px; padding: 16px 18px; background: #eadfc4 linear-gradient(170deg, #f3ead3, #dccda8); color: #2a2017; font: 18px/1.38 Georgia, 'Times New Roman', serif; }
+  .world > ul[data-kind="note"], .world > ol[data-kind="note"] { padding-left: 38px; }
+  :is(.world, .text-view) > :is([data-kind="door"], [data-kind="plaque"]) { width: 230px; padding: 9px 12px; background: #1c1109; border: 2px solid #6f4a24; color: #f6dea6; font: 700 19px/1.2 Georgia, serif; text-align: center; text-decoration: none; outline: none; }
+  :is(.world, .text-view) > [data-kind="form"] { width: 300px; padding: 14px 16px 16px; background: #1d2026 linear-gradient(#262a31, #17191e); border: 3px solid #4a505b; color: #dfe4ec; font: 17px/1.35 system-ui, sans-serif; }
+  :is(.world, .text-view) > [data-kind="form"] * { font: inherit; color: inherit; }
+  :is(.world, .text-view) > [data-kind="form"] p { margin: 0 0 10px; }
+  :is(.world, .text-view) > [data-kind="form"] label { display: block; margin: 0 0 6px; }
+  :is(.world, .text-view) > [data-kind="form"] input { box-sizing: border-box; display: block; width: 100%; height: 46px; margin: 0 0 10px; padding: 0 12px; border: 2px solid #8a93a3; border-radius: 4px; background: #0c0d10; color: #fff; font-size: 20px; outline: none; }
+  :is(.world, .text-view) > [data-kind="form"] input:user-invalid { border-color: #d8664a; }
+  :is(.world, .text-view) > [data-kind="form"] button { display: block; width: 100%; height: 46px; border: 0; border-radius: 4px; background: #c9a25a; color: #1b1206; font-weight: 700; outline: none; }
+  /* Focus rings go inside the box: a ring outside the border box isn't in the element's picture. */
+  :is(.world, .text-view) > :focus-visible, :is(.world, .text-view) > [data-kind="form"] :focus-visible { box-shadow: inset 0 0 0 4px #ffd56b; }
+  /* #endregion styles */
+  .world[hidden] { display: none; }
+  .text-view { max-width: 480px; display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: #120d0a; }
+  .text-view > [data-kind] { width: auto; max-width: 100%; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; max-width: 480px; }
+  .controls button { min-height: 44px; }
+  .controls button[aria-pressed="true"] { outline: 2px solid var(--accent, #7aa2ff); }
+  #where { font: 15px/1.4 system-ui, sans-serif; min-height: 2.8em; margin: 10px 0; max-width: 480px; }
+  #source { box-sizing: border-box; width: 100%; height: 320px; font: 13px/1.4 var(--mono, monospace); }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>The DOM as the level</h1>
+  <p class="lede">
+    I wanted to know if an ordinary HTML page could be a game level as it is. Every <code>&lt;section&gt;</code> below is a room, every link is a door to the room it points at, every heading is the sign on the wall, and a form is a barred door that opens when the form is valid. The signs, notes and forms on the walls are the page's own elements, drawn into WebGL and still working. Drag sideways to look round, tap a door's sign to go through it, and tap the floor or wall to step closer.
+  </p>
+  <p id="support"></p>
+  <!-- #region markup -->
+  <canvas id="world" class="world" content="drawable" layoutsubtree aria-label="The level, drawn in 3D">
+    <article>
+      <h1>The keep</h1>
+      <section id="gate">
+        <h2>The gatehouse</h2>
+        <p>You've come in out of the rain and the portcullis has dropped behind you. Everything in here is part of one HTML page: this sign is an <code>h2</code>, this note is a <code>p</code>, and the doors are links.</p>
+        <nav><a href="#hall">Into the great hall</a></nav>
+      </section>
+      <section id="hall">
+        <h2>The great hall</h2>
+        <p>A long table laid for nobody. A note on the chair says the keeper went to look something up and didn't come back.</p>
+        <form action="#vault">
+          <p>The vault is barred. A brass plate says: <em>say the word the keeper signs with.</em></p>
+          <label for="word">The word</label>
+          <input id="word" name="word" required pattern="[Ee][Mm][Bb][Ee][Rr]" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button>Say it</button>
+        </form>
+        <nav>
+          <a href="#library">To the library</a>
+          <a href="#well">To the well room</a>
+          <a href="#gate">Back to the gatehouse</a>
+        </nav>
+      </section>
+      <section id="library">
+        <h2>The library</h2>
+        <p>Shelves of handwritten pages, all in the same hand. Every page is signed at the bottom with one word: <strong>EMBER</strong>.</p>
+        <p>A book lies open at a page about canvases that draw their own children. Someone has underlined: <em>and they still work</em>.</p>
+        <nav>
+          <a href="#stair">Up the narrow stair</a>
+          <a href="#hall">Back to the hall</a>
+        </nav>
+      </section>
+      <section id="well">
+        <h2>The well room</h2>
+        <p>A well with no bottom you can see. Something down there is humming.</p>
+        <nav>
+          <a href="#crypt">Climb down the well</a>
+          <a href="#hall">Back to the hall</a>
+        </nav>
+      </section>
+      <section id="crypt">
+        <h2>The crypt</h2>
+        <p>Stone coffins in rows. One lid has been pushed aside, and there's a number scratched on the inside of it: <strong>7</strong>.</p>
+        <nav>
+          <a href="#hall">Follow the draught through the crack in the wall</a>
+          <a href="#well">Climb back up</a>
+        </nav>
+      </section>
+      <section id="stair">
+        <h2>The tower stair</h2>
+        <form action="#lantern">
+          <p>The door at the top has a dial on it, numbered 0 to 12.</p>
+          <label for="dial">Turn the dial to</label>
+          <input id="dial" name="dial" type="number" inputmode="numeric" min="7" max="7" required>
+          <button>Open the door</button>
+        </form>
+        <nav><a href="#library">Back down to the library</a></nav>
+      </section>
+      <section id="vault">
+        <h2>The vault</h2>
+        <p>Empty, apart from a letter on the floor: <em>the lamp at the top of the tower has gone out. Somebody has to light it.</em></p>
+        <nav><a href="#hall">Back to the hall</a></nav>
+      </section>
+      <section id="lantern">
+        <h2>The lantern room</h2>
+        <p>You're at the top. Every room you came through was a section of one page. Press <b>Read it as text</b> under the game to play the same page as a text adventure.</p>
+        <nav><a href="#stair">Back down the stair</a></nav>
+      </section>
+    </article>
+  </canvas>
+  <!-- #endregion markup -->
+  <div id="text-view" class="text-view" hidden></div>
+  <div class="controls">
+    <button type="button" data-level="keep" aria-pressed="true">Level 1: the keep</button>
+    <button type="button" data-level="train" aria-pressed="false">Level 2: the night train</button>
+    <button type="button" id="as-text" aria-pressed="false">Read it as text</button>
+  </div>
+  <p id="where" aria-live="polite">&nbsp;</p>
+  <details class="level-editor">
+    <summary>Edit the level's HTML</summary>
+    <p>Change it and press Build. Only sections, headings, paragraphs, lists, in-page links and forms are kept. Put <code>class="theme-carriage"</code> on the article for wood panels instead of stone. Scripts, styles, frames and links to other pages are taken out first.</p>
+    <textarea id="source" spellcheck="false" aria-label="The level's HTML"></textarea>
+    <p><button type="button" id="build">Build this level</button></p>
+  </details>
+
+  <details class="show-code">
+    <summary>Show the code <small>the level, the builder, the world and the game, a piece at a time</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The level.</b> Plain HTML inside the canvas.</li>
+      <li data-code="level.js#plan"><b>Rooms and doors.</b> Breadth first from the first section, each link takes the free grid cell its wall faces.</li>
+      <li data-code="level.js#slots"><b>What hangs where.</b> The sign on the back wall, forms beside their doors, notes on what's left.</li>
+      <li data-code="level.js#mount"><b>Into the canvas.</b> Each piece becomes a direct child of the canvas.</li>
+      <li data-code="level.js#clean"><b>Cleaning HTML you paste in.</b></li>
+      <li data-code="world.js#placement"><b>Where a piece is in 3D, and its hit box.</b> The draw matrix with the element's size divided out.</li>
+      <li data-code="world.js#draw"><b>Drawing.</b> The stone with its own program, then the elements with ElementGL's, in one context.</li>
+      <li data-code="world.js#hit"><b>Hit boxes.</b> Only for the room you're in, and only when you've stopped moving.</li>
+      <li data-code="world.js#shaders"><b>Stone, torches and the lit elements.</b></li>
+      <li data-code="game.js#walk"><b>Walking through a door.</b></li>
+      <li data-code="game.js#doors"><b>Links and forms.</b> A click on a link and a valid submit move you.</li>
+      <li data-code="game.js#hand"><b>Touch and focus.</b> Drag to turn, tap to step closer, and focus by keyboard turns you to face what you're on.</li>
+      <li data-code="game.js#text"><b>The text adventure.</b> The same nodes moved out of the canvas, one room at a time.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p><b>The level is the HTML in the canvas.</b> When the page loads I read it, find the sections and work out the rooms. The first section is where you start. Each link to another section is a door, and the room it goes to is put on the grid on the side of the room that the door's in. If that room's already somewhere else, because another door got to it first, the door is a portal and you go through it in the dark. The draught in the crypt is one of those.</p>
+  <p><b>The elements on the walls are the real ones.</b> The heading, the notes, the door signs and the forms are moved into the canvas as its direct children (only a direct child is drawn whole), uploaded with <code>texElementSubImage2D()</code> and drawn on quads in the 3D room. The same matrix that draws each one goes to <code>updateElementGeometry()</code>, so typing in the vault's form and pressing its button works where you see them.</p>
+  <p><b>There's one WebGL context.</b> ElementGL makes it and draws the elements. The stone, the corridors, the torches and the iron bars are a mesh with a second, small program on the same context.</p>
+  <p><b>Hit boxes are only in the room you're in,</b> and only once you've stopped turning or walking. Everything else is moved far off the canvas, so a press can't land on a sign in the next room that you can see down a corridor.</p>
+  <p><b>A screen reader gets the page, not the picture.</b> The elements are still in document order in the canvas, so headings go room to room and the links are doors. Focusing something by keyboard turns you to face it, and focusing something in another room takes you there. <b>Read it as text</b> moves the same nodes out of the canvas and shows one room at a time, which makes it a text adventure.</p>
+  <p><b>The second level was written by Claude.</b> I asked for a level as plain HTML with no styling and committed it as <a href="train.html"><code>train.html</code></a>. It builds with the same code. So does whatever you type in the editor.</p>
+
+  <h2>Live checks</h2>
+  <p>Most of these read the level the page built. One draws a button in its own small canvas, and the last one runs in a hidden copy of the page, because it moves focus.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>Only a direct child of the canvas is drawn whole, so the sections can't stay as sections in the canvas. The builder moves each heading, note, link and form out of its section and into the canvas in document order. The headings still split the page into rooms for a screen reader, but the <code>section</code> elements themselves are gone from the canvas.</li>
+    <li>A press that focuses a control can't also turn you to face it. Turning moves the control out from under your finger before the click lands. So focus turns you only when it didn't come with a press.</li>
+    <li>When the answer's wrong, the browser's own message bubble points at the input where it's drawn on the wall, not where it's laid out in the canvas. So the bubble follows <code>updateElementGeometry()</code>. The form never gets a <code>submit</code> event then, so I listen for <code>invalid</code> to say it in the status line too.</li>
+    <li>I haven't tried this on my phone yet. It sends its speed after two and a half seconds of drawing.</li>
+  </ul>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>
