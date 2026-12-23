@@ -140,6 +140,16 @@ await button('step-back'); await settle();
   await settle();
   const yaw = await page.evaluate(() => window.__room.cam.yaw);
   await log('Swipe right on the floor to turn left', yaw < 0.2, `yaw ${yaw.toFixed(2)}`);
+  // An upward drag tilts the view and must not scroll the page.
+  const before = await page.evaluate(() => [scrollY, window.__room.cam.pitch]);
+  await touch('touchStart', r.x, r.y - 200);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', r.x, r.y - 200 + 12 * i);
+  await touch('touchEnd');
+  await settle();
+  const after = await page.evaluate(() => [scrollY, window.__room.cam.pitch]);
+  await log('Drag down in the room to look up, without scrolling the page', after[0] === before[0] && after[1] > before[1], `scrollY ${before[0]} -> ${after[0]}, pitch ${before[1].toFixed(2)} -> ${after[1].toFixed(2)}`);
+  await page.evaluate(() => { window.__room.cam.pitch = -0.2; window.__room.go(null); });
+  await settle();
 }
 t = await tap('st-note');
 await settle();

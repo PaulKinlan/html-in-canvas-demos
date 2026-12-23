@@ -25,7 +25,7 @@ The page: one `<form>` wraps one `<canvas content="drawable" layoutsubtree>`. Ni
 | Can a range input drawn on a turned, projected plane be dragged by touch? | measured (C159) | A CDP touch drag along the projected track of `#dial` from 3% to 68% of its width set the value to exactly 40. The range maps the finger along the transformed track, not the layout box. |
 | Does `pointer-events: none` on a station's controls send taps from across the room to the station's wrapper? | measured (C159) | Yes. From the overview the same point over key 5 returns `#st-keypad`, the wrapper, whose click handler walks the camera. Toggling `data-near` (an attribute) also clears the remembered hit-test answer. |
 | Does `pointer-events: none` stop a screen reader or keyboard from using the control? | inferred | No: `pointer-events` does not change focus or the accessibility tree, and the click gate only cancels a click whose target is the wrapper itself, so a click sent to the control (keyboard, AT) goes through. TalkBack not verified. |
-| Swipe to turn on a page that scrolls | measured (C159) | `touch-action: pan-y` on the canvas: a horizontal CDP touch swipe gave pointer events and turned the view (yaw −0.35 after 140 px). Vertical page scroll on a phone not verified. A swipe ends in a click on whatever is under the finger, which has to be swallowed, and the flag that swallows it has to expire, or it eats the next real tap. |
+| Drag to look round on a page that scrolls | reported (A159), then changed | First version had `touch-action: pan-y`: sideways turned the view, but Paul found that dragging up and down on his phone scrolled the page. Now `touch-action: none`: a drag in any direction turns (yaw) and tilts (pitch, clamped to −0.95 to 0.7 rad), and the page scrolls from outside the room (the stage is 78svh tall). A swipe ends in a click on whatever is under the finger, which has to be swallowed, and the flag that swallows it has to expire, or it eats the next real tap. |
 
 ## Accessibility and focus
 
@@ -53,7 +53,7 @@ The page: one `<form>` wraps one `<canvas content="drawable" layoutsubtree>`. Ni
 
 ## Not verified
 
-- Chrome 159 on Android: swipe to turn without the page scrolling sideways, vertical scroll over the room, the range dragged by a finger at an angle, `inputmode="none"` keeping the keyboard shut on the code field, the soft keyboard over the note, frame rate on a real GPU.
+- Chrome 159 on Android: dragging to look up and down with `touch-action: none`, and whether scrolling past a 78svh room from outside it is comfortable, the range dragged by a finger at an angle, `inputmode="none"` keeping the keyboard shut on the code field, the soft keyboard over the note, frame rate on a real GPU.
 - Where Chromium would show its native validation bubble for a control whose hit box is a projected quad. Headless shows no bubble, and the room now cancels the bubble along with the scroll. A copy of the page without `cancelInvalid` on the phone would answer it.
 - TalkBack: playing the whole room by swipe navigation and double tap, and whether the camera following focus is useful or noise.
 - A lost WebGL context on the phone (the page puts a message in the status line and the form keeps working).

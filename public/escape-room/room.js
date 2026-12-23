@@ -372,6 +372,7 @@ export function go(name) {
     // Step back facing what you were looking at.
     const d = sub(cam.look, EYE);
     cam.yaw = Math.atan2(d[0], -d[2]);
+    cam.pitch = Math.max(-0.95, Math.min(0.7, Math.atan2(d[1], Math.hypot(d[0], d[2]))));
   }
   setNear(name);
 }
@@ -549,18 +550,23 @@ canvas.addEventListener('pointerdown', (e) => {
   if (plain) return;
   const control = e.target.closest?.('input, button, summary, sign-note, label');
   if (control && e.target.closest('[data-near]')) return;   // a control in reach takes the press
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: cam.yaw, turned: false };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch, turned: false };
 });
+// The canvas has touch-action: none, so a drag in any direction looks round
+// the room: sideways turns, up and down tilts. The page scrolls from outside the room.
 canvas.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  const dx = e.clientX - drag.x;
-  if (!drag.turned && Math.abs(dx) > 10) {
+  if (!drag.turned && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) {
     drag.turned = true;
     canvas.classList.add('turning');
     if (cam.near) go(null);
-    drag.yaw = cam.yaw; drag.x = e.clientX;
+    drag.yaw = cam.yaw; drag.pitch = cam.pitch; drag.x = e.clientX; drag.y = e.clientY;
   }
-  if (drag.turned) { cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.006; setNear(null); }
+  if (drag.turned) {
+    cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.006;
+    cam.pitch = Math.max(-0.95, Math.min(0.7, drag.pitch + (e.clientY - drag.y) * 0.005));
+    setNear(null);
+  }
 });
 const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
@@ -638,7 +644,7 @@ const game = wirePuzzle(form, {
   },
 });
 byId('dial').addEventListener('input', () => wake());
-byId('restart').addEventListener('click', () => { form.reset(); go(null); cam.yaw = 0; setNear(null); });
+byId('restart').addEventListener('click', () => { form.reset(); go(null); cam.yaw = 0; cam.pitch = -0.2; setNear(null); });
 setInterval(() => {
   if (!game.started) { clockEl.textContent = '0:00'; return; }
   if (game.escaped) return;
