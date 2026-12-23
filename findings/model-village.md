@@ -11,7 +11,7 @@ Results measured in headless Chromium 159.0.8154 (C159) in the cloud container o
 | Does drawing a piece of an element move its hit region? | Yes, the whole element's hit region moves to the piece (the copy of the focused control in the wagon). | Live check 2, measured |
 | Can it be put back? | Yes. Drawing the section again, whole, into an empty clip puts the hit region back on the building and draws nothing. | Live check 3, measured |
 | Does focusing a drawn control scroll the page by itself? | Not at any of five scroll positions tried (0, 900, 1,500, 2,100 and 2,700 px). The control's hit region was on screen each time because the canvas sticks, so the case where it isn't wasn't tested. | Measured with a Playwright script, with the page's own focus handler stopped |
-| Can focus drive the scroll instead? | Yes. On `focusin` the page scrolls to the point on the loop nearest the control's building, and the train goes there. Focusing the postcard field moved the page and the train to the post office, and the text typed there showed in the wagon's copy. Focus was set with `focus()` and the typing was real key presses; Tab itself wasn't tried. | Playwright script and a screenshot |
+| Can focus drive the scroll instead? | Yes. On `focusin` the page scrolls to the point on the loop nearest the control's building, and the train goes there. Focusing the postcard field moved the page and the train to the post office, and the text typed there showed in the wagon's copy. Tab from the bell went on to the pub and then the school. A tap on the wave button, the postcard and the bell left the scroll where it was. | Playwright script and a screenshot |
 | Does `ctx.filter` blur a plain copy? | Yes. The tilt-shift bands are a half-size plain copy drawn back with `blur(1.2px)` and `blur(3px)`. | Live check 4, measured |
 
 ## Things that bit
@@ -22,6 +22,8 @@ Results measured in headless Chromium 159.0.8154 (C159) in the cloud container o
 - The track first ran behind the back row, so the train vanished behind the buildings it was visiting. It runs along the road in front of them now.
 - Wagons were first drawn as screen-space slabs, which stood up on the curves. They're boxes in the village's coordinates now, with only the faces turned to the camera filled.
 - I ran the build before taking the page's own `social.jpg` on the first two pages, so their link previews pointed at the site picture. Take the picture, then build, then commit.
+
+- "Wave at the driver" had no handler, and tapping any control scrolled the page to its building, up to 1,870 px away. Another thread found both by touch. The driver waves back now, and only keyboard focus scrolls. `:focus-visible` can't tell the two apart for a text field, so the page remembers if the last input was a press or a key.
 
 ## Not verified
 

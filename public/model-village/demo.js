@@ -124,16 +124,31 @@ function carriage(ctx, s, kind, t) {
     ctx.fillStyle = '#222'; ctx.fillRect(sx - 5, sy - 16, 10, 16);
     for (let i = 0; i < 4; i++) { const k = ((t * 0.9 + i / 4) % 1); ctx.globalAlpha = 0.5 * (1 - k); ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(sx - k * 26 * f[0], sy - 22 - k * 50, 6 + k * 14, 0, 7); ctx.fill(); }
     ctx.globalAlpha = 1;
+    driver(ctx, ...at(-L * 0.45, 0, hgt), t);
   }
   const xs = top.map((q) => q[0]), ys = top.map((q) => q[1]);
   return { x: Math.min(...xs), y: Math.min(...ys) + 4, w: Math.max(...xs) - Math.min(...xs) };
+}
+// The driver stands at the back of the engine. Wave and you get a wave back, and a blast of steam from the whistle.
+let waved = -9;
+function driver(ctx, x, y, t) {
+  const k = Math.max(0, 1 - (t - waved) / 3), up = Math.min(1, k * 5), swing = Math.sin(t * 13) * 0.55 * up;
+  const a = -0.9 + up * 2.6 + swing, hx = x + 6 + Math.cos(a) * 14, hy = y - 17 - Math.sin(a) * 14;
+  ctx.lineCap = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = '#20304a';
+  ctx.fillStyle = '#20304a'; ctx.beginPath(); ctx.roundRect(x - 7, y - 21, 14, 21, 4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 5, y - 17); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.fillStyle = '#e8b48c'; ctx.beginPath(); ctx.arc(hx, hy, 3.4, 0, 7); ctx.arc(x, y - 27, 6.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c8382f'; ctx.fillRect(x - 7, y - 22, 14, 3);
+  ctx.fillStyle = '#15161a'; ctx.beginPath(); ctx.arc(x, y - 29, 7, Math.PI, 0); ctx.fill(); ctx.fillRect(x - 8, y - 30, 18, 2.5);
+  if (k > 0.4) for (let i = 0; i < 7; i++) { const q = ((1 - k) * 3 + i / 7) % 1; ctx.globalAlpha = 0.75 * (1 - q); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + 14 + q * 22 + Math.sin(i * 9) * 5, y - 22 - q * 46, 3 + q * 9, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
 }
 // #endregion draw
 
 // #region ride
 // The page's own scroll is the throttle. The canvas sticks while its tall parent scrolls past, and how far
 // through the parent you are is how far round the loop the train is.
-let progress = 0, shown = 0, bell = 0, bellV = 0, focusEl = null, cam = null;
+let progress = 0, shown = 0, bell = 0, bellV = 0, focusEl = null, follow = false, cam = null;
 const through = () => {
   const r = ride.getBoundingClientRect(), run = r.height - canvas.offsetHeight;
   return run > 0 ? Math.min(1, Math.max(0, -r.top / run)) : 0;
@@ -145,7 +160,7 @@ const stage = mount(canvas, (ctx, W, H, now) => {
   const s = 0.62 + shown, train = along(s), [tx, ty] = P(train.X, train.Z);
   // Wide when the train is between buildings, closer when it's by one or you've focused a control.
   const near = Math.min(...buildings.map((b) => { const d = Math.abs(((s - b.s) % 1 + 1.5) % 1 - 0.5); return d; }));
-  const close = focusEl ? 1 : Math.max(0, 1 - near / 0.05);
+  const close = focusEl && follow ? 1 : Math.max(0, 1 - near / 0.05);
   const zTarget = (W / 560) + (W / 330 - W / 560) * close, [mx, my] = P(500, 480, 60);
   const want = { x: tx + (mx - tx) * 0.3, y: ty - 70 + (my - ty) * 0.3, z: zTarget };
   cam = cam ? { x: cam.x + (want.x - cam.x) * 0.12, y: cam.y + (want.y - cam.y) * 0.12, z: cam.z + (want.z - cam.z) * 0.06 } : want;
@@ -203,17 +218,23 @@ function tiltShift(ctx, W, H) {
 
 // #region focus
 // Focus a control and the train goes to its building. The train is driven by the page's scroll, so going there
-// means scrolling the page to the point in the ride that matches the building.
+// means scrolling the page to the point in the ride that matches the building. That's only for the keyboard: if you
+// pressed the control you could already see it, and it mustn't move from under your finger.
+let pressed = false;
+document.addEventListener('pointerdown', () => { pressed = true; }, { capture: true });
+document.addEventListener('keydown', () => { pressed = false; }, { capture: true });
 canvas.addEventListener('focusin', (e) => {
   const b = buildings.find((x) => x.el.contains(e.target));
   if (!b) return;
-  focusEl = e.target;
+  focusEl = e.target; follow = !pressed;
+  if (!follow) return;
   let p = b.s - 0.62; p = ((p % 1) + 1) % 1;
   const r = ride.getBoundingClientRect(), run = r.height - canvas.offsetHeight;
   window.scrollTo({ top: window.scrollY + r.top + p * run, behavior: reducedMotion() ? 'auto' : 'smooth' });
   status.textContent = `The train is going to the ${b.name}.`;
 });
 canvas.addEventListener('focusout', () => { setTimeout(() => { if (!canvas.contains(document.activeElement)) focusEl = null; }, 0); });
+$('wave').addEventListener('click', () => { waved = performance.now() / 1000; status.textContent = 'The driver waved back.'; });
 $('bell').addEventListener('click', () => { bellV += 9; status.textContent = 'The bell rang.'; });
 $('post').addEventListener('click', () => { const v = $('card').value.trim(); status.textContent = v ? `Posted: "${v}".` : 'Write something on the postcard first.'; });
 // #endregion focus
