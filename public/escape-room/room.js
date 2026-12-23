@@ -189,7 +189,7 @@ uniform int uMat; uniform vec3 uO, uX, uY; uniform vec3 uEye, uFwd;
 uniform float uTorch, uDoor, uRound, uInk, uFill, uHint, uTime, uWhite, uHole, uFlip;
 uniform vec2 uRes;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
@@ -547,6 +547,7 @@ function wake() {
 // ---------------- input ----------------
 let drag = null, swallowClick = false;
 canvas.addEventListener('pointerdown', (e) => {
+  swallowClick = false;   // a touch drag doesn't end in a click, so this press is a new one
   if (plain) return;
   const control = e.target.closest?.('input, button, summary, sign-note, label');
   if (control && e.target.closest('[data-near]')) return;   // a control in reach takes the press

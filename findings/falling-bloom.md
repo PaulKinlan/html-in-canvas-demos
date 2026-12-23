@@ -11,6 +11,10 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does `inert` change the picture? | No. 0 of 2,610 inked pixels differ |
 | Does it stop? | Yes, 7 s after the button. 0 frames drawn at rest. With reduced motion it's open or folded with nothing in between |
 
+## Found in the review of 2026-12-23
+
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), the flower had black and white wedges in it. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+
 ## Facts for the index
 
 - `inert` on part of a drawable element doesn't change its picture (Chromium 157), so it can go on before an animation starts.

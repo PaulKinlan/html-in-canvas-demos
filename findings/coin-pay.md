@@ -10,6 +10,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Does the keyboard focus survive the flip? | yes | Pay and Again are the same `<button>` with new text. |
 | Does it stop drawing? | yes | No frames once the coin and the lamp are still. |
 
+## Found in the review of 2026-12-23
+
+- The table's marble and the grain of the metal used the old `fract(p * vec2(123.34, 456.21))` hash, missed by the fix that went round the other pages. Neighbouring cells can round it differently on a phone GPU, which showed as a line down the page on /aurora-type/. It uses the whole-number hash now. Not yet looked at on the phone.
+
 ## Not verified
 
 - Speed on the phone: `coin-pay-perf` report after 2.5 seconds of movement.
