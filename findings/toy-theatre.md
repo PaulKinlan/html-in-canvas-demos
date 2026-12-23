@@ -25,6 +25,7 @@ Measured in headless Chromium 159.0.8154.112 (SwiftShader), 2026-12-23, at 412 p
 - Anything that goes up into the flies (back cloths, rods, the curtain) is drawn only below the height where the top of the arch hides it from the camera, with `rect` so the picture isn't squashed.
 - The floor writes stencil 1 and the back cloth stencil 2, and each flat and character throws a shadow onto both.
 - `go(n)` resolves on a timer as well as in the frame loop, so a navigation still finishes when the canvas is off screen.
+- 23 Dec 2026 quality pass: the theatre starts turned 7 degrees and looking down 8, so the scenery separates; the backdrops and floor have a warm glow from the footlights and darken towards the flies; the moon has a halo and a reflection.
 
 ## For the index
 

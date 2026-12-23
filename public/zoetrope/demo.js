@@ -76,47 +76,80 @@ function physics(dt) {
 }
 
 // #region drum
+// The drum is drawn as a cylinder in thin vertical slices. The far half of the wall is seen from inside,
+// with the twelve pictures round it; the near half is seen from outside, with a slit above every picture.
 function drum(ctx, W, cx, cy, rx, ry, hw) {
   const ox = (a) => cx + rx * Math.sin(a * DEG), oy = (a) => cy + ry * Math.cos(a * DEG);
-  // Stand and the inside of the drum.
-  ctx.fillStyle = '#4a3220'; ctx.fillRect(cx - 5, cy + hw, 10, 34);
-  ctx.beginPath(); ctx.ellipse(cx, cy + hw + 36, rx * 0.45, ry * 0.4, 0, 0, Math.PI * 2); ctx.fillStyle = '#3a2516'; ctx.fill();
-  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = '#1a0f08'; ctx.fill();
-  // The inside of the far half of the wall.
-  for (let a = 90; a < 270; a += 6) {
-    const light = 0.35 + 0.25 * Math.sin((a - 90) * DEG);
-    ctx.fillStyle = `rgb(${Math.round(150 * light)}, ${Math.round(40 * light)}, ${Math.round(40 * light)})`;
-    ctx.beginPath(); ctx.moveTo(ox(a), oy(a)); ctx.lineTo(ox(a + 6.5), oy(a + 6.5)); ctx.lineTo(ox(a + 6.5), oy(a + 6.5) + hw); ctx.lineTo(ox(a), oy(a) + hw); ctx.closePath(); ctx.fill();
-  }
-  // The pictures on the far half of the inside wall, narrowed by how far they've turned from facing us.
-  const fh = Math.min(hw * 0.62, 56), fw = fh * FW / FH;
-  for (let k = 0; k < N; k++) {
-    const a = angle + k * STEP, face = -Math.cos(a * DEG);
-    if (face <= 0.3) continue;
-    const w = Math.min(fw, rx * 2 * Math.sin(STEP / 2 * DEG)) * face, x = ox(a), y = oy(a) + 8;
-    ctx.globalAlpha = 0.45 + 0.55 * face;
-    ctx.drawImage(strip, (k % 4) * FW * SCALE, Math.floor(k / 4) * FH * SCALE, FW * SCALE, FH * SCALE, x - w / 2, y, w, fh);
-  }
-  ctx.globalAlpha = 1;
-  // The near half of the wall, in pieces between the slits. The slits are in the top part of the wall.
-  const slit = 3.2, slitDrop = hw * 0.55;
-  for (let j = 0; j < N; j++) {
-    const a0 = angle + j * STEP + slit, a1 = angle + (j + 1) * STEP - slit;
-    for (let s = 0; s < 6; s++) {
-      const b0 = a0 + (a1 - a0) * s / 6, b1 = a0 + (a1 - a0) * (s + 1) / 6;
-      if (Math.cos(((b0 + b1) / 2) * DEG) < -0.02) continue;
-      const light = 0.55 + 0.45 * Math.max(0, Math.cos(((b0 + b1) / 2 - 25) * DEG));
-      ctx.fillStyle = `rgb(${Math.round(160 * light)}, ${Math.round(36 * light)}, ${Math.round(42 * light)})`;
-      ctx.beginPath(); ctx.moveTo(ox(b0), oy(b0)); ctx.lineTo(ox(b1), oy(b1)); ctx.lineTo(ox(b1), oy(b1) + hw); ctx.lineTo(ox(b0), oy(b0) + hw); ctx.closePath(); ctx.fill();
+  const arc = (from, to, dy, step = 2) => { const pts = []; for (let a = from; step > 0 ? a <= to + 1e-6 : a >= to - 1e-6; a += step) pts.push([ox(a), oy(a) + dy]); return pts; };
+  // Shadow on the table, then the floor of the drum.
+  ctx.save(); ctx.filter = 'blur(10px)'; ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath(); ctx.ellipse(cx + 10, cy + hw + 10, rx * 1.02, ry * 1.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  const floor = ctx.createRadialGradient(cx, cy + hw - ry * 0.4, 0, cx, cy + hw, rx);
+  floor.addColorStop(0, '#3a2414'); floor.addColorStop(1, '#120a05');
+  ctx.beginPath(); ctx.ellipse(cx, cy + hw, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = floor; ctx.fill();
+  // The far half of the wall from inside, slice by slice. A picture fills the middle of its 30 degrees, with
+  // dark paper between pictures. Light comes from above the front, so the back of the drum is brightest.
+  const top = hw * 0.14, fh = hw * 0.66, fill = 0.86, sw = FW * SCALE, sh = FH * SCALE, d = 1.2;
+  ctx.beginPath(); arc(90, 270, 0).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); arc(270, 90, hw, -2).forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.fillStyle = '#5c1a18'; ctx.fill();
+  for (let a = 90; a < 270; a += d) {
+    const x0 = ox(a), x1 = ox(a + d), y0 = oy(a), y1 = oy(a + d);
+    const xl = Math.min(x0, x1) - 0.5, xw = Math.abs(x1 - x0) + 1, yt = Math.min(y0, y1);
+    const rel = ((a + d / 2 - angle + STEP / 2) % 360 + 360) % 360, k = Math.floor(rel / STEP) % N, u = (rel % STEP) / STEP;
+    const m = (1 - fill) / 2;
+    if (u > m && u < 1 - m) {
+      // Seen from inside, the angle grows to the left on screen, so the picture runs the other way round.
+      const du = d / STEP / fill, su = Math.min(1 - du, Math.max(0, 1 - (u - m) / fill - du / 2));
+      ctx.drawImage(strip, (k % 4) * sw + su * sw, Math.floor(k / 4) * sh, du * sw, sh, xl, yt + top, xw, fh);
     }
   }
-  // The band below the slits runs all the way round the near side, with a gold line on it.
+  // Darken the sides in one pass, so the slices don't show as stripes where they overlap.
+  const dark = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
+  for (let i = 0; i <= 10; i++) {
+    const a = 270 - i * 18, lit = 0.38 + 0.62 * Math.max(0, -Math.cos(a * DEG)) ** 0.7;
+    dark.addColorStop((Math.sin(a * DEG) + 1) / 2, `rgba(10,4,2,${((1 - lit) * 0.8).toFixed(3)})`);
+  }
+  ctx.beginPath(); arc(90, 270, 0).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); arc(270, 90, hw, -2).forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.fillStyle = dark; ctx.fill();
+  // A soft shade along the top of the far wall, where the rim stops the light.
+  ctx.save(); ctx.beginPath(); arc(90, 270, 0).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); arc(270, 90, 18, -2).forEach(([x, y]) => ctx.lineTo(x, y));
+  const shade = ctx.createLinearGradient(0, cy - ry, 0, cy - ry + 18); shade.addColorStop(0, 'rgba(0,0,0,0.55)'); shade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shade; ctx.fill(); ctx.restore();
+  // The near half of the wall from outside, as one path so the pieces between the slits have no seams.
+  // The slits run from the rim down to slitDrop, one above each picture on the far side.
+  const slit = 2.4, slitDrop = hw * 0.5;
   ctx.beginPath();
-  for (let a = -90; a <= 90; a += 6) ctx.lineTo(cx + rx * Math.sin(a * DEG), cy + ry * Math.cos(a * DEG) + slitDrop);
-  for (let a = 90; a >= -90; a -= 6) ctx.lineTo(cx + rx * Math.sin(a * DEG), cy + ry * Math.cos(a * DEG) + hw);
-  ctx.closePath(); const g = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0); g.addColorStop(0, '#5a1015'); g.addColorStop(0.4, '#b8303a'); g.addColorStop(1, '#4a0c10'); ctx.fillStyle = g; ctx.fill();
-  ctx.beginPath(); for (let a = -90; a <= 90; a += 6) ctx.lineTo(cx + rx * Math.sin(a * DEG), cy + ry * Math.cos(a * DEG) + slitDrop + 6); ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.strokeStyle = '#d8a84a'; ctx.lineWidth = 2.5; ctx.stroke();
+  const poly = (pts) => { pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+  poly([...arc(-90, 90, slitDrop), ...arc(90, -90, hw, -2)]);
+  for (let j = 0; j < N; j++) {
+    let a0 = angle + j * STEP + 180 + slit, a1 = a0 + STEP - 2 * slit;
+    a0 = wrap(a0); a1 = a0 + STEP - 2 * slit;
+    const lo = Math.max(a0, -90), hi = Math.min(a1, 90);
+    if (hi <= lo) continue;
+    const st = (hi - lo) / Math.ceil((hi - lo) / 2);
+    poly([...arc(lo, hi, 0, st), ...arc(hi, lo, slitDrop + 1, -st)]);
+  }
+  const wall = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
+  wall.addColorStop(0, '#2e070a'); wall.addColorStop(0.18, '#7d1820'); wall.addColorStop(0.36, '#c8414a');
+  wall.addColorStop(0.44, '#e0646a'); wall.addColorStop(0.56, '#a92a34'); wall.addColorStop(0.85, '#4d0c12'); wall.addColorStop(1, '#22050a');
+  ctx.fillStyle = wall; ctx.fill('nonzero');
+  // Gold bands round the near side: one under the slits, one at the foot, with a row of stars between.
+  const band = (dy, w, c) => { ctx.beginPath(); arc(-90, 90, dy).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); };
+  band(slitDrop + 3, 3, '#e8b84e'); band(slitDrop + 7, 1, '#9a6a20'); band(hw - 6, 2.5, '#e8b84e');
+  ctx.fillStyle = '#f2cf72';
+  for (let j = 0; j < N * 2; j++) {
+    const a = wrap(angle + j * STEP / 2 + 180);
+    if (Math.abs(a) > 84) continue;
+    const x = ox(a), y = oy(a) + (slitDrop + hw - 6) / 2 + 2, sx = Math.cos(a * DEG) * 4;
+    ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + sx * 0.3, y - 0.8); ctx.lineTo(x + sx, y); ctx.lineTo(x + sx * 0.3, y + 0.8); ctx.lineTo(x, y + 4); ctx.lineTo(x - sx * 0.3, y + 0.8); ctx.lineTo(x - sx, y); ctx.lineTo(x - sx * 0.3, y - 0.8); ctx.fill();
+  }
+  // The rim: the cut edge of the card, light on top.
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.strokeStyle = '#f0c766'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, cy + 1.5, rx - 2.5, ry - 1.5, 0, 0.1, Math.PI - 0.1); ctx.strokeStyle = 'rgba(80,30,10,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  // A highlight down the near wall where the light catches the curve.
+  const hl = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
+  hl.addColorStop(0.3, 'rgba(255,230,210,0)'); hl.addColorStop(0.4, 'rgba(255,230,210,0.16)'); hl.addColorStop(0.5, 'rgba(255,230,210,0)');
+  ctx.beginPath(); poly([...arc(-90, 90, slitDrop), ...arc(90, -90, hw, -2)]); ctx.fillStyle = hl; ctx.fill();
 }
 // #endregion drum
 
@@ -159,9 +192,9 @@ const stage = mount(canvas, (ctx, W, H) => {
   ctx.clearRect(0, 0, W, H);
   park(canvas, copy);
   physics(dt);
-  const rx = W * 0.4, ry = rx * 0.27, cy = 22 + ry, hw = 82;
+  const rx = W * 0.4, ry = rx * 0.3, cy = 18 + ry, hw = 86;
   drum(ctx, W, W / 2, cy, rx, ry, hw);
-  const vw = Math.min(W - 40, FW), vh = vw * FH / FW, vy = cy + hw + 60;
+  const vw = Math.min(W - 40, FW), vh = vw * FH / FW, vy = cy + hw + ry + 26;
   viewer(ctx, (W - vw) / 2, vy, vw, vh, dt);
   lastAngle = angle;
   showCounts();

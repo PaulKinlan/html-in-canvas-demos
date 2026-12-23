@@ -25,6 +25,8 @@ Measured in headless Chromium 159.0.8154.112, 2026-12-23, at 412 px wide and dev
 - The strip is made when the drum first comes into view, and again when the drum is spun after the form changed.
 - The viewer shows the last picture a slit uncovered since the previous frame, so the animation runs at slits per second (about 30 at a hard flick), not at the screen's frame rate. Slow, it's a window the width of the slit sliding over the picture.
 - The live form is drawn only when the drum is still and on a slit; otherwise its hit box is parked at a point with `updateElementGeometry()`.
+- The drum is drawn in 2D as a cylinder: the far half of the wall, seen from inside, in slices 1.2 degrees wide, each one the matching column of a picture from the strip, so the pictures curve round the inside of the wall. The near half, seen from outside, is one path (the band under the slits and the pieces between them), filled with one gradient so there are no seams between pieces. The first version drew flat pieces in separate fills and showed a line at every join (Paul, 23 Dec 2026: "low quality").
+- Slices drawn side by side with a fill behind them showed a hairline of the fill between every slice. Each picture slice is drawn half a pixel wider on both sides, and the darkening towards the sides is one gradient over the whole wall, not one per slice.
 
 ## For the index
 

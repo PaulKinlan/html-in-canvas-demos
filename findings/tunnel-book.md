@@ -19,6 +19,7 @@ Five cards of a garden party reply, one fieldset each, joined by paper bellows a
 - Fieldsets have padding and a border by default, so `offsetWidth` was 16 px wider than the width in the style, and the right-hand fieldset ran off the card. `box-sizing: border-box` on the fieldsets fixed it.
 - An element with the id `open` collides with `window.open` in page scripts and test scripts. The pull tab is `#pull`.
 - The first rule for keeping a hole off its own card's fieldset picked the side by comparing widths and chose wrong. It now tries cutting each side and keeps the biggest hole.
+- Light from low at the side threw a hard dark bar from the left edge of every hole. The light now comes from higher and more in front, and the shadows of cards further forward are softer and fainter (alpha 0.3 divided by the distance in cards). The book starts turned 10 degrees so the depth shows before it's touched.
 
 ## Not verified
 

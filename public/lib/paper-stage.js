@@ -86,7 +86,7 @@ export function hitMatrix(vp, item, W, H, w, h) {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uTex; in vec2 vUv; out vec4 outColor;
-uniform vec2 uSize; uniform vec4 uRect; uniform float uMode, uShade, uAlpha, uSoft, uFlipU; uniform vec3 uPaper; uniform vec4 uAO; uniform vec3 uClipLo, uClipHi; uniform float uCut; uniform mat4 uWorld;
+uniform vec2 uSize; uniform vec4 uRect; uniform float uMode, uShade, uAlpha, uSoft, uFlipU; uniform vec3 uPaper; uniform vec4 uAO; uniform vec3 uClipLo, uClipHi; uniform float uCut, uLit, uTaps; uniform mat4 uWorld;
 // A random number for a place, in whole numbers. The fract(sin()) kind rounds differently on phone GPUs and leaves seams.
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -96,7 +96,11 @@ void main() {
     // A shadow: the sheet's outline, blurred by reading a smaller copy, on the table.
     vec3 w = (uWorld * vec4(vUv, 0, 1)).xyz;
     if (any(lessThan(w, uClipLo)) || any(greaterThan(w, uClipHi))) discard;
-    float a = textureLod(uTex, uv, uSoft).a * uAlpha;
+    // Four taps of a smaller copy, set diagonally half a texel of that copy apart, smooth the mip blocks.
+    // A page with many shadows (the shadow box) asks for one tap: it costs a quarter as much.
+    vec2 px = exp2(uSoft) / vec2(textureSize(uTex, 0)) * 0.6;
+    float a = uTaps < 2.0 ? textureLod(uTex, uv, uSoft).a * uAlpha : (textureLod(uTex, uv + vec2(-px.x, -px.y), uSoft).a + textureLod(uTex, uv + vec2(px.x, -px.y), uSoft).a
+             + textureLod(uTex, uv + vec2(-px.x, px.y), uSoft).a + textureLod(uTex, uv + vec2(px.x, px.y), uSoft).a) * 0.25 * uAlpha;
     outColor = vec4(0, 0, 0, a);
     return;
   }
@@ -108,12 +112,12 @@ void main() {
   vec2 e = vec2(vUv.y * uSize.y, (1.0 - vUv.x) * uSize.x);
   vec2 g = vec2((1.0 - vUv.y) * uSize.y, vUv.x * uSize.x);
   float ao = 1.0 - uAO.x * exp(-e.x / 22.0) - uAO.y * exp(-e.y / 22.0) - uAO.z * exp(-g.x / 22.0) - uAO.w * exp(-g.y / 22.0);
-  outColor = vec4(t.rgb * uShade * grain * ao, t.a) * uAlpha;
+  outColor = vec4(t.rgb * uShade * uLit * grain * ao, t.a) * uAlpha;
 }`;
 // #endregion paper-shader
 
 // #region paper-stage
-export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, status, name, onPlain = () => {}, clear = [0, 0, 0, 0] }) {
+export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, status, name, onPlain = () => {}, clear = [0, 0, 0, 0], lambert = 0.3, shadowTaps = 4 }) {
   let gl = null, stage = null, failed = false, visible = false, queued = 0, last = 0, aniso = null;
   let frames = 0, steps = 0, active = 0, script = 0, slowest = 0, reported = false, hitKey = '', geomUnit = 1, unitKey = '';
   let vp = null, inv = null, size = { W: 0, H: 0 };
@@ -192,10 +196,15 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
   // #region shadows
   // A shadow is the sheet's outline thrown along the light onto a plane. With `onto`, it only lands where
   // the sheet drawn with that stencil number is solid, so a shadow on a cut-out layer falls through its holes.
+  let seq = 0;
   const shadow = (s) => {
     const world = m4(flatten(unit(light), s.plane?.o ?? [0, s.y ?? 0, 0], s.plane?.n ?? [0, 1, 0]), model(s.o, s.u, s.v));
     stencil(s.onto, 'test');
+    // A shadow lies on a surface: it's depth tested so it's hidden behind things in front, but it
+    // writes no depth and is pulled a little towards the camera so it doesn't fight the surface.
+    gl.depthMask(false); gl.polygonOffset(-1 - seq * 0.02, -8 - seq * 4);
     draw({ ...s, alpha: s.alpha ?? 0.3, stencil: undefined }, m4(vp, world), { mode: 2, world });
+    gl.depthMask(true);
   };
   const stencil = (ref, how) => {
     if (ref == null) { gl.disable(gl.STENCIL_TEST); return; }
@@ -218,7 +227,10 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
       const c = item.clip;
       g.uniform3fv(u('uClipLo'), c ? (c.length === 4 ? [c[0], -1e9, c[2]] : [c[0], c[2], c[4]]) : [-1e9, -1e9, -1e9]);
       g.uniform3fv(u('uClipHi'), c ? (c.length === 4 ? [c[1], 1e9, c[3]] : [c[1], c[3], c[5]]) : [1e9, 1e9, 1e9]);
-      g.uniform1f(u('uCut'), item.stencil != null ? 0.4 : -1);
+      // Almost clear pixels are thrown away so holes and cut edges don't write depth.
+      g.uniform1f(u('uCut'), item.stencil != null ? 0.4 : 0.06);
+      g.uniform1f(u('uLit'), extra?.lit ?? 1);
+      g.uniform1f(u('uTaps'), shadowTaps);
       g.uniformMatrix4fv(u('uWorld'), false, extra?.world ?? IDENTITY);
     });
   };
@@ -274,16 +286,33 @@ export function paperStage(canvas, { camera, light = [-0.4, 1, 0.5], frame, stat
       stage.begin(clear);
       const items = out.items ?? [];
       if (!items.includes('shadows')) items.unshift('shadows');
-      gl.clear(gl.STENCIL_BUFFER_BIT);
+      // A depth buffer as well as the page's drawing order: the order keeps soft edges right, and depth
+      // sorts out sheets that pass through each other, which no order can.
+      gl.clear(gl.STENCIL_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+      const L = unit(light);
+      // Each sheet is pulled a hair towards the camera from the one before, so sheets lying in the same
+      // plane (pages on pages) come out in drawing order instead of fighting over the same depth.
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      seq = 0;
       for (const item of items) {
+        seq++;
         if (item === 'shadows') for (const s of out.shadows ?? []) shadow(s);
         else if (item.shadow) shadow(item);
         else {
+          gl.polygonOffset(-seq * 0.02, -seq * 4);
           stencil(item.stencil, 'write');
-          draw(item, m4(vp, model(item.o, item.u, item.v)));
+          if (item.depth === false) gl.disable(gl.DEPTH_TEST);
+          // Light on the side of the sheet the camera sees.
+          let n = unit(cross(item.u, item.v));
+          if (dot(n, sub(camera.eye, item.o)) < 0) n = mul(n, -1);
+          const lit = 1 - lambert + lambert * (0.5 + 0.5 * dot(n, L));
+          draw(item, m4(vp, model(item.o, item.u, item.v)), { lit: item.lit ?? lit });
+          if (item.depth === false) gl.enable(gl.DEPTH_TEST);
         }
       }
       stencil(null);
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.POLYGON_OFFSET_FILL);
       place(items.filter((i) => i !== 'shadows' && !i.shadow), W, H);
       frames++; script += performance.now() - now;
       if (dt) { steps++; active += dt; slowest = Math.max(slowest, dt); }

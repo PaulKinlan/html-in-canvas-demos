@@ -19,6 +19,7 @@ Eight layers of an evening paper (sky and masthead, mountains with weather butto
 - With the light straight down from a slot in the top, every shadow fell behind the layer that threw it and none showed. The light now comes from the top left, so the shadows fall down and to the right of each edge.
 - The hit boxes don't need anything drawn. The live checks set them with the same camera matrices on a 2D canvas, which keeps the checks off the GPU.
 - `paper-stage.js` needed a general shadow plane and a stencil buffer for this. Both are new in the library, and `/paper-book/` still draws as before.
+- The sign layer covered the headline in the first version. It's now a narrow board hung on two strings below the headline. The shadow box draws its shadows with one tap of the blurred copy (`shadowTaps: 1`), because four taps doubled its frame time in the test browser (see `findings/paper-book.md`).
 
 ## Not verified
 

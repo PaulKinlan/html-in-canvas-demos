@@ -26,16 +26,18 @@ let open = 0;                       // which spread is open: 0 is the shut book,
 /** The corner, width and height of one side of a leaf. A page lower in a pile sits a little further out, so the pile has edges. */
 function side(i, which, depth = 0) {
   const p = phi[i] * DEG, D = [0, Math.sin(p), Math.cos(p)], N = [0, Math.cos(p), -Math.sin(p)];
-  const o = add([-PW / 2, 0, 0], mul(D, depth * 1.7));
+  // A page further down a pile sits a sheet's thickness lower and a little further out, so the pile's edge shows.
+  const up = which === 'front' ? N : mul(N, -1);
+  const o = add(add([-PW / 2, 0, 0], mul(D, depth * 1.7)), mul(up, -depth * 0.9));
   return which === 'front' ? { o, u: [PW, 0, 0], v: mul(D, PH), n: N } : { o: add(o, mul(D, PH)), u: [PW, 0, 0], v: mul(D, -PH), n: mul(N, -1) };
 }
 /** A rectangle on a page, given in the page's own CSS pixels. */
-function on(f, x, y, w, h) {
+function on(f, x, y, w, h, lift = 0) {
   const U = unit(f.u), V = unit(f.v);
-  return { o: add(f.o, add(mul(U, x), mul(V, y))), u: mul(U, w), v: mul(V, h) };
+  return { o: add(add(f.o, add(mul(U, x), mul(V, y))), mul(f.n ?? [0, 0, 0], lift)), u: mul(U, w), v: mul(V, h) };
 }
 /** The cloth board under a cover is a little bigger than a page, except along the spine. */
-const board = (f, which) => on(f, -6, which === 'front' ? 0 : -8, 352, 248);
+const board = (f, which) => on(f, -6, which === 'front' ? 0 : -8, 352, 248, -0.5);
 /** The other side of a sheet, as plain paper the same shape. It's mirrored so it faces the other way. */
 const backOf = (item) => ({ ...item, o: add(item.o, item.u), u: mul(item.u, -1), side: 'paper', ao: undefined });
 // #endregion leaves
@@ -93,17 +95,17 @@ function attachments(i, which, f, usable) {
   const under = [], over = [];
   if (i === 1 && which === 'back') {
     const s = (sky / 6) * 420;
-    under.push({ el: $('sky'), ...on(f, 30, 58, 280, 96), rect: [s / 700, 0, (s + 280) / 700, 1] });
+    under.push({ el: $('sky'), ...on(f, 30, 58, 280, 96, -0.4), rect: [s / 700, 0, (s + 280) / 700, 1] });
   }
   if (i === 2 && which === 'front') {
     const U = unit(f.u), V = unit(f.v), c = add(f.o, add(mul(U, DISC.x), mul(V, DISC.y))), a = turn * DEG;
     const U2 = add(mul(U, Math.cos(a)), mul(V, Math.sin(a))), V2 = add(mul(U, -Math.sin(a)), mul(V, Math.cos(a)));
-    over.push({ el: disc, o: add(c, mul(add(U2, V2), -DISC.r)), u: mul(U2, 2 * DISC.r), v: mul(V2, 2 * DISC.r), hit: usable });
-    over.push({ el: $('cap'), ...on(f, DISC.x - 115, DISC.y - 115, 230, 230) });
+    over.push({ el: disc, o: add(add(c, mul(add(U2, V2), -DISC.r)), mul(f.n, 0.5)), u: mul(U2, 2 * DISC.r), v: mul(V2, 2 * DISC.r), hit: usable });
+    over.push({ el: $('cap'), ...on(f, DISC.x - 115, DISC.y - 115, 230, 230, 1) });
   }
   if (i === 3 && which === 'front') {
-    under.push({ el: $('ticket'), ...on(f, 20, 16, 300, 132) });
-    if (veil < 0.999) under.push({ el: $('veil'), ...on(f, 20 + veil * 300, 16, 300 * (1 - veil), 132), rect: [0, 0, 1 - veil, 1] });
+    under.push({ el: $('ticket'), ...on(f, 20, 16, 300, 132, -0.8) });
+    if (veil < 0.999) under.push({ el: $('veil'), ...on(f, 20 + veil * 300, 16, 300 * (1 - veil), 132, -0.4), rect: [0, 0, 1 - veil, 1] });
   }
   return { under, over };
 }
@@ -125,7 +127,7 @@ function pieces(k, shadows) {
     const { F, B, P } = tent(phi[1], phi[0]);
     if (phi[0] - phi[1] < 1) return out;
     const top = [-130, P[1], P[2]], front = { el: $('booth'), o: top, u: [260, 0, 0], v: sub([-130, F[1], F[2]], top), hit: usable, ao: [0, 0, 0.12, 0] };
-    const rear = backOf({ el: $('booth'), o: top, u: [260, 0, 0], v: sub([-130, B[1], B[2]], top) });
+    const rear = { ...backOf({ el: $('booth'), o: top, u: [260, 0, 0], v: sub([-130, B[1], B[2]], top) }), paper: [0.8, 0.56, 0.2] };
     out.push(rear, front);
     shadows.push(front, rear);
   }

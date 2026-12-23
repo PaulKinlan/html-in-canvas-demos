@@ -24,6 +24,7 @@ Measured in headless Chromium 159.0.8154.112 (SwiftShader), 2026-12-23, at 412 p
 - A leaf that is seen from its other side is drawn from the outer edge back to the spine, so its picture isn't mirrored. A panel that faces away is drawn as plain paper (`side: 'paper'`) with no hit box.
 - The camera stands back while the star turns and moves in on the front stall when it stops.
 - The clock ticks only while the canvas is on screen (IntersectionObserver).
+- 23 Dec 2026 quality pass: the drawing order alone let panels and leaves cut through each other at some angles. `paper-stage.js` now has a depth buffer (see `findings/paper-book.md`). The leaves are printed with a night village and the mat is snow, and the camera stops further back so the shape of the star shows.
 
 ## For the index
 

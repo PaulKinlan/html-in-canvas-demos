@@ -85,7 +85,7 @@ const stage = paperStage(canvas, {
     const settled = !drag && Math.abs(spinTo - spin) < 2;
     if (settled && Math.abs(spinTo - spin) < 1 && panels[active].inert) panels[active].inert = false;
     close += ((settled ? 1 : 0) - close) * (1 - Math.exp(-dt * (reduced.matches ? 40 : settled ? 3 : 8)));
-    const D = 1300 - close * 520, y = yaw * DEG, p = (38 - close * 22) * DEG;
+    const D = 1300 - close * 430, y = yaw * DEG, p = (38 - close * 22) * DEG;
     camera.at = [0, 110 + close * 20, close * 70];
     camera.eye = add(camera.at, [D * Math.sin(y) * Math.cos(p), D * Math.sin(p), D * Math.cos(y) * Math.cos(p)]);
     camera.fov = 2 * Math.atan(Math.max(1, (CH / W) * 0.92) * Math.tan(17 * DEG)) / DEG;

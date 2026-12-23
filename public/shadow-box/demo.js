@@ -40,7 +40,7 @@ function fence() {
   for (let x = 0; x <= W0; x += 15) d += ` L${x} 462 L${x} 454 L${x + 4} 449 L${x + 8} 454 L${x + 8} 462`;
   return d + ` L${W0} 462 L${W0} ${H0} Z`;
 }
-const sign = 'M8 206 L8 96 Q8 88 16 88 L22 88 L22 0 L25 0 L25 88 L137 88 L137 0 L140 0 L140 88 L146 88 Q154 88 154 96 L154 206 Z';
+const sign = 'M54 162 L54 114 Q54 108 60 108 L70 108 L70 0 L72 0 L72 108 L228 108 L228 0 L230 0 L230 108 L240 108 Q246 108 246 114 L246 162 Q246 168 240 168 L60 168 Q54 168 54 162 Z';
 const frame = 'M0 0 H340 V520 H0 Z M20 500 L20 170 A150 150 0 0 1 320 170 L320 500 Z';
 const cut = (el, d) => { el.style.clipPath = `path(evenodd, "${d}")`; };
 cut($('peaks'), ridge(0, W0, 24, 146, 56));
@@ -127,7 +127,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) =
 // #endregion look
 
 const stage = paperStage(canvas, {
-  camera, light, status: $('status'), name: 'shadow-box',
+  camera, light, status: $('status'), name: 'shadow-box', shadowTaps: 1,
   frame({ dt, W, H }) { const moving = aim(W, H, dt); return { items: order(), more: moving }; },
 });
 stage.sheet($('wall'), $('ceiling'), ...LAYERS, $('frame'));

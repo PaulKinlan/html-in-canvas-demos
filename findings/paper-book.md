@@ -24,6 +24,9 @@ Measured in the test browser, headless Chromium 159.0.8154.112 with SwiftShader,
 - `getElementImageDefaultSize()` answers in canvas pixels (525 by 252 for a 200 by 96 button at 2.625), so the textures are at device resolution only when the canvas buffer is.
 - A sheet drawn with its plain paper back straight after its front covered the front. Only the side that faces the camera is drawn now.
 - The wheel's labels are children of the wheel, so `e.target` on a press is a `<span>` and not the wheel.
+- Paul, 23 Dec 2026: the six paper pages had z-buffer faults and looked low quality. `paper-stage.js` drew only in the page's order, with no depth buffer, so sheets that cross (the star book's panels and leaves, a page turning through a pop-up) came out wrong at some angles. It now has a depth buffer as well as the order. Pages lying in the same plane then fought over the same depth (the turned page flickered grey), so each draw is pulled a little towards the camera with `polygonOffset()` by its place in the order, and the page piles have a real thickness, with pop-ups and attachments lifted off the page they sit on. Shadows are depth tested but write no depth.
+- The shadows were blocky at the edge of each mip level. Four taps of the smaller copy smooth them. Measured in the test browser (Chromium 159, software rendering, 412 px at 2.625): four taps made the shadow box, which throws 14 shadows a frame, take 1,083 ms a frame against 500 ms before, and its first live check timed out. `paperStage()` takes `shadowTaps`, and the shadow box asks for 1. The other pages stay at one frame a screen refresh (16.7 ms median) with four.
+- Sheets are lit by how square they are to the light (half-lambert, `lambert = 0.3` by default), so a panel turned away from the light is darker than one facing it.
 
 ## Not verified
 

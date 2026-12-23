@@ -79,7 +79,7 @@ function order() {
   for (let i = 4; i >= 0; i--) {
     items.push({ ...card(i), hit: true, stencil: i + 1, shade: 1 - i * 0.04 });
     // The two cards in front throw shadows on this one, only where it's card and not hole.
-    for (let k = i - 1; k >= Math.max(0, i - 2); k--) items.push({ shadow: true, ...card(k), plane: { o: card(i).o, n: [0, 0, 1] }, onto: i + 1, alpha: 0.32 / (i - k), soft: 1.5 + (i - k) });
+    for (let k = i - 1; k >= Math.max(0, i - 2); k--) items.push({ shadow: true, ...card(k), plane: { o: card(i).o, n: [0, 0, 1] }, onto: i + 1, alpha: 0.3 / (i - k), soft: 3.5 + (i - k) });
     if (i > 0) items.push(...bellows(i - 1));
   }
   return items;
@@ -87,9 +87,9 @@ function order() {
 // #endregion order
 
 const camera = { eye: [0, 40, 900], at: [0, 0, -80], fov: 40 };
-let yaw = 0, yawTo = 0, pitch = 0, pitchTo = 0, base = null, drag = null;
+let yaw = 10, yawTo = 10, pitch = 4, pitchTo = 4, base = null, drag = null;
 const stage = paperStage(canvas, {
-  camera, light: [-0.6, 0.55, 1], status: $('status'), name: 'tunnel-book',
+  camera, light: [-0.3, 0.8, 1], status: $('status'), name: 'tunnel-book',
   frame({ dt, W, H }) {
     const k = 1 - Math.exp(-dt * (reduced.matches ? 40 : 6));
     const want = pull.valueAsNumber / 100;
@@ -110,8 +110,8 @@ stage.sheet($('bellows'), ...cards);
 addEventListener('deviceorientation', (e) => {
   if (e.gamma == null || drag) return;
   base ??= { g: e.gamma, b: e.beta };
-  yawTo = Math.max(-20, Math.min(20, (e.gamma - base.g) * 0.7));
-  pitchTo = Math.max(-10, Math.min(10, (e.beta - base.b) * -0.4));
+  yawTo = Math.max(-20, Math.min(24, 10 + (e.gamma - base.g) * 0.7));
+  pitchTo = Math.max(-8, Math.min(12, 4 + (e.beta - base.b) * -0.4));
   stage.wake();
 });
 canvas.addEventListener('pointerdown', (e) => {

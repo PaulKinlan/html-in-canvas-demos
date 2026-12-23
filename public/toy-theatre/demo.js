@@ -28,7 +28,7 @@ for (const [id, a] of Object.entries({ owl: 'owl', cat: 'cat', pig: 'pig', turke
 for (const [id, w, h] of [['waveL', 170, 70], ['waveR', 170, 70], ['treeL', 130, 230], ['treeR', 130, 230], ['hillR', 170, 130], ['pig', 96, 80]]) Object.assign($(id).style, { width: `${w}px`, height: `${h}px` });
 $('pig').querySelector('svg').style.cssText = 'width:96px;height:80px';
 // The proscenium: gold lines round the opening, pillars at the sides and a row of footlights.
-const lamps = Array.from({ length: 12 }, (_, i) => `<path d="M${58 + i * 24} 338 a7 7 0 0 1 14 0 Z" fill="#ffe9a0" stroke="#7a5a10"/>`).join('');
+const lamps = Array.from({ length: 12 }, (_, i) => `<path d="M${58 + i * 24} 338 a7 7 0 0 1 14 0 Z" fill="#fff1b8" stroke="#7a5a10" style="filter: drop-shadow(0 -2px 3px #ffd36b)"/>`).join('');
 const flutes = (x) => [0, 1, 2].map((i) => `<path d="M${x + 6 + i * 5} 72 V320" stroke="#5a0b12" stroke-width="2"/>`).join('');
 $('arch').insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 380 420" xmlns="http://www.w3.org/2000/svg" fill="none">
   <rect x="5" y="5" width="370" height="410" rx="8" stroke="#f2c14e" stroke-width="3"/>
@@ -132,7 +132,7 @@ new IntersectionObserver(([e], io) => { if (!e.isIntersecting) return; io.discon
 
 // #region stage
 const camera = { eye: [0, 223, 1055], at: [0, 118, 60], fov: 40 };
-let yaw = 0, yawTo = 0, base = null, drag = null;
+let yaw = 7, yawTo = 7, base = null, drag = null;
 const size = (el) => [el.offsetWidth, el.offsetHeight];
 /** A flat standing on the stage, facing the audience: its bottom middle at (x, FLOOR + y, z). */
 const flat = (id, p, extra) => { const el = $(id), [w, h] = size(el); return { el, o: [p.x - w / 2, FLOOR + p.y + h, p.z], u: [w, 0, 0], v: [0, -h, 0], ...extra }; };
@@ -187,7 +187,7 @@ const stage = paperStage(canvas, {
   frame({ dt, now, W, H }) {
     if (raising) raise = Math.min(1, raise + dt / (reduced.matches ? 0.2 : 2.2));
     yaw += (yawTo - yaw) * (1 - Math.exp(-dt * 6));
-    const D = 1000, y = yaw * DEG, p = 6 * DEG;
+    const D = 1000, y = yaw * DEG, p = 8 * DEG;
     camera.eye = [D * Math.sin(y) * Math.cos(p), 118 + D * Math.sin(p), 60 + D * Math.cos(y) * Math.cos(p)];
     const dist = len(sub(camera.eye, camera.at)) - 50;
     camera.fov = Math.max(2 * Math.atan(292 / dist), 2 * Math.atan((200 / dist) * H / W)) / DEG;
@@ -201,7 +201,7 @@ stage.sheet($('floor'), $('drop1'), $('drop2'), $('drop3'), ...PIECES.map($), $(
 addEventListener('deviceorientation', (e) => {
   if (e.gamma == null || drag) return;
   base ??= e.gamma;
-  yawTo = Math.max(-14, Math.min(14, (e.gamma - base) * 0.5));
+  yawTo = Math.max(-14, Math.min(16, 7 + (e.gamma - base) * 0.5));
   stage.wake();
 });
 canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest('a, button')) drag = { x: e.clientX, from: yawTo, id: e.pointerId }; });
