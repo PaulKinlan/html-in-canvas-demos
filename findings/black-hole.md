@@ -17,5 +17,5 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. Near the hole a pixel takes up to 90 steps. The page sends `black-hole-perf` after 2.5 seconds.
+- Touch on a phone, beyond opening the page. The speed is known: 59 paints a second on my phone (Chrome 161, Android, 2026-12-23).
 - The words are drawn up to a few tens of pixels from their hit boxes when the hole is near them and heavy. The hole moves down when they get focus.
