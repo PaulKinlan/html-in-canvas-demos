@@ -22,4 +22,4 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `strobe-fountain-perf` after 2.5 seconds.
+- Touch on a phone, beyond opening the page. The speed is known: 47 paints a second on my phone (Chrome 161, Android, 2026-12-23).
