@@ -1,0 +1,31 @@
+# Frost on a window with a form painted on it (`/frost/`)
+
+Added 2026-12-23. A form painted in gold on a shop window. Frost spreads in from the frame and on the paint, drawn as six-armed crystals with branches. Breath (a button or the microphone) or a finger melts it, and it grows back.
+
+Measured in the test browser, Chromium 157 headless with software rendering (SwiftShader), 2026-12-23, 412 px wide (C157). Nothing here has been run on a phone yet.
+
+| Question | Result |
+|---|---|
+| Is the picture's alpha enough for a cold map? | Yes. The frost front starts by itself only against the frame and on the paint, and stops where the glass is warmer than a threshold. After 2,700 steps 39,323 of 60,800 cells were frozen and the middle of the window was clear apart from the letters |
+| Does breath melt it, and does it come back? | Yes. In a circle of 40 cells round the mouth, 514 cells were frozen before one breath, 0 after 3 s, and 511 again 1,800 steps later. Over the whole window 39,323 went to 23,199 and back to 37,160 |
+| Do the controls work under the frost? | Yes. With the field frosted over, a click on it focused it and typing put "Holly" in it, and a click on the button breathed on the glass |
+| Can the needles themselves be simulated, cell by cell? | Not well. Two tries: a frozen cell kept the direction of its crystal and empty cells along one of six directions froze next. The first made a maze over the whole window. With growth only from tips it made short scratches, because tips from many seeds ran into each other. I swapped it for a simulated front and crystals drawn by the shader |
+| Do the dice rolls have seams? | No, in plain script: the whole-number roll used by the shader has mean 0.500 over 40,000 cells and no step between neighbouring columns over 0.12 (live check). On a phone GPU: not verified |
+
+## Things that bit
+
+- A cell that was seeded needs to keep freezing on the next steps. My first version only let a cell freeze while it had a frozen neighbour or won the seed roll that step, so seeds never got past 0.3 and nothing ever showed.
+- The test browser runs about 25 to 40 steps a second here, not 90, so I grew frost for screenshots with a hook (`__frost.grow(n)`) that runs up to 40 extra steps a frame.
+
+## Not verified
+
+- Speed on a phone. One simulation pass on 190 by 320 cells per step at 90 steps a second, then one full-screen pass with two crystal patterns. The page sends `frost-perf`.
+- The microphone with a real breath. The level is the RMS of 1,024 samples from an `AnalyserNode`, with echo cancellation, noise suppression and gain control off. The threshold (0.05) is a guess.
+
+## Open ideas
+
+- Frost that grows over the field while you're typing in it, and clears round the caret.
+
+## For the index
+
+- Simulation: a form's picture alpha works as the cold map for a growth front, and an edit takes effect at the next paint event (C157).
