@@ -305,8 +305,8 @@ void main() {
   vec3 finalRgb = mix(aboveRgb, wetRgb, subMask);
 
   // Bright meniscus highlight and thin underside shadow along the waterline.
-  float meniscusGlint = exp(-pow((distBelow - 0.002) * 260.0, 2.0)) * step(0.01, uWaterLevel) * step(uWaterLevel, 0.99);
-  float meniscusShadow = exp(-pow((distBelow - 0.010) * 160.0, 2.0)) * step(0.01, uWaterLevel) * step(uWaterLevel, 0.99);
+  float meniscusGlint = exp(-pow(abs((distBelow - 0.002) * 260.0), 2.0)) * step(0.01, uWaterLevel) * step(uWaterLevel, 0.99);
+  float meniscusShadow = exp(-pow(abs((distBelow - 0.010) * 160.0), 2.0)) * step(0.01, uWaterLevel) * step(uWaterLevel, 0.99);
   finalRgb = finalRgb * (1.0 - meniscusShadow * 0.16) + vec3(0.88, 0.98, 1.0) * meniscusGlint * 0.62;
 
   outColor = vec4(clamp(finalRgb, 0.0, 1.0), 1.0);

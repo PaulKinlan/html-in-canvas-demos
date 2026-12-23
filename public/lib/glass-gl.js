@@ -98,7 +98,7 @@ void main() {
   float near = pow(clamp(facing, 0.0, 1.0), 1.5), far = pow(clamp(-facing, 0.0, 1.0), 3.0);
   float edge = smoothstep(uRim, 0.0, d);
   float fresnel = 0.04 + 0.96 * pow(1.0 - n.z, 5.0);
-  col += uSpec * (near * 0.9 + far * 0.45) * pow(tilt, 2.0) * edge;      // highlights on the rim
+  col += uSpec * (near * 0.9 + far * 0.45) * pow(abs(tilt), 2.0) * edge;      // highlights on the rim
   col += uSpec * fresnel * 0.5;                                          // steep glass reflects the sky
   col *= 1.0 - 0.22 * tilt * clamp(-facing, 0.0, 1.0) * (1.0 - far);     // the side away from the light is darker
   col += uSpec * 0.07 * clamp(dot(p / uSize * 2.0, uLight), 0.0, 1.0);    // the half toward the light is a little brighter

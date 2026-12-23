@@ -38,7 +38,7 @@ defineEffect('focus', {
       if (c.z < 0.0 || c.z > 1.6) continue;
       vec2 w = s - c.xy;
       float r = length(w), front = c.z * 380.0;
-      float k = exp(-pow((r - front) / 26.0, 2.0)) * exp(-c.z * 2.2);
+      float k = exp(-pow(abs((r - front) / 26.0), 2.0)) * exp(-c.z * 2.2);
       shift += normalize(w + 1e-4) * sin((r - front) * 0.24) * k * 14.0;
       ring += k;
     }
@@ -71,7 +71,7 @@ defineEffect('focus', {
       if (c.z < 0.0 || c.z > 1.6) { continue; }
       let w = s - c.xy;
       let r = length(w); let front = c.z * 380.0;
-      let k = exp(-pow((r - front) / 26.0, 2.0)) * exp(-c.z * 2.2);
+      let k = exp(-pow(abs((r - front) / 26.0), 2.0)) * exp(-c.z * 2.2);
       shift += normalize(w + 1e-4) * sin((r - front) * 0.24) * k * 14.0;
       ring += k;
     }

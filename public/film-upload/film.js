@@ -95,11 +95,7 @@ uniform float uTime;
 
 out vec4 outColor;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.45);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 float vnoise(vec2 p) {
   vec2 i = floor(p);
@@ -159,7 +155,7 @@ void main() {
   vec3 neg = (vec3(1.0) - src) * vec3(1.0, 0.54, 0.20) + vec3(0.16, 0.05, 0.01) + grain;
   vec3 printCol = applyStock(src, uStock) + grain * 0.4;
 
-  float edge = exp(-pow((h - front) * 14.0, 2.0)) * step(0.02, uProgress) * step(uProgress, 0.98);
+  float edge = exp(-pow(abs((h - front) * 14.0), 2.0)) * step(0.02, uProgress) * step(uProgress, 0.98);
   vec3 col = mix(clamp(neg, 0.0, 1.0), printCol, mask);
   col += vec3(0.95, 0.52, 0.18) * edge * 0.34;
 

@@ -282,7 +282,7 @@ void main() {
     glassRgb = mix(glassRgb, vec3(0.07, 0.10, 0.17), uMode == 2 ? 0.22 : 0.28);
 
     // Specular rim glints and Fresnel sky reflection from the analytic capsule normal.
-    float rimGlow = exp(-pow((depthInside - 1.15) / 2.2, 2.0));
+    float rimGlow = exp(-pow(abs((depthInside - 1.15) / 2.2), 2.0));
     float topFacing = pow(clamp(dot(grad, vec2(0.0, -1.0)), 0.0, 1.0), 1.5);
     float botFacing = pow(clamp(dot(grad, vec2(0.0, 1.0)), 0.0, 1.0), 2.3);
     float fresnel = 0.04 + 0.96 * pow(clamp(1.0 - N.z, 0.0, 1.0), 3.2);

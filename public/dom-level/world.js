@@ -211,7 +211,7 @@ void main() {
     // A portal: you can't see where it goes, only that it's moving.
     vec2 q = vUv - 0.5; float a = atan(q.y, q.x), r = length(q * vec2(1.0, 0.66));
     float swirl = noise(vec2(a * 3.0 + uTime * 0.8 - r * 9.0, r * 6.0 - uTime));
-    glow = 1.0; c = mix(vec3(0.02, 0.05, 0.10), vec3(0.30, 0.55, 0.95), swirl * smoothstep(0.6, 0.0, r)) + vec3(0.6, 0.8, 1.0) * pow(swirl, 6.0);
+    glow = 1.0; c = mix(vec3(0.02, 0.05, 0.10), vec3(0.30, 0.55, 0.95), swirl * smoothstep(0.6, 0.0, r)) + vec3(0.6, 0.8, 1.0) * pow(abs(swirl), 6.0);
   } else if (vMat == 9) {
     // The great lamp: dead glass until somebody lights it.
     glow = uLit; c = mix(vec3(0.05, 0.07, 0.09), vec3(2.4, 1.7, 0.8) * flick(3.0), uLit); shine = 1.0;

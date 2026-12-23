@@ -24,7 +24,7 @@ const float BACK = 175.0; const vec3 AXIS = normalize(vec3(0.20, 0.955, -0.235))
 // round fastest. So this asks where the thing at s started from.
 vec2 before(vec2 s) { float r = length(s), was = sqrt(r * r + uFall * uFall * 118000.0), turn = uFall * 1050.0 / (r + 70.0); s *= was / max(r, 0.5); return mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * s; }
 vec3 sky(vec2 s) {
-  vec2 p = uHole + s, g = floor(p / 13.0), o = fract(p / 13.0) - 0.5, j = vec2(hash(g + 7.0), hash(g + 13.0)) - 0.5; float star = step(0.86, hash(g)) * exp(-dot(o - j * 0.7, o - j * 0.7) * 170.0) * (0.3 + hash(g + 3.0)); vec3 c = mix(vec3(0.010, 0.011, 0.026), vec3(0.075, 0.035, 0.085), pow(fbm(p * 0.008 + 3.0), 2.0) * 1.6) + vec3(0.02, 0.05, 0.085) * pow(fbm(p * 0.011 + 40.0), 2.0) * 1.7 + star * mix(vec3(1.0, 0.8, 0.6), vec3(0.7, 0.85, 1.0), hash(g + 5.0));
+  vec2 p = uHole + s, g = floor(p / 13.0), o = fract(p / 13.0) - 0.5, j = vec2(hash(g + 7.0), hash(g + 13.0)) - 0.5; float star = step(0.86, hash(g)) * exp(-dot(o - j * 0.7, o - j * 0.7) * 170.0) * (0.3 + hash(g + 3.0)); vec3 c = mix(vec3(0.010, 0.011, 0.026), vec3(0.075, 0.035, 0.085), pow(abs(fbm(p * 0.008 + 3.0)), 2.0) * 1.6) + vec3(0.02, 0.05, 0.085) * pow(abs(fbm(p * 0.011 + 40.0)), 2.0) * 1.7 + star * mix(vec3(1.0, 0.8, 0.6), vec3(0.7, 0.85, 1.0), hash(g + 5.0));
   vec2 from = uHole + before(s); if (from.y < uSize.y - ${FLOOR}.0 && from.x > 0.0 && from.y > 0.0 && from.x < uSize.x) { vec4 t = texture(uPage, from / uSize); float hot = uFall * exp(-length(s) / 110.0); c = mix(c, mix(t.rgb / max(t.a, 0.01), vec3(1.0, 0.62, 0.25), min(hot * 2.0, 0.8)) * (1.0 + hot), t.a * (1.0 - smoothstep(0.90, 1.0, uFall))); }
   return c;
 }

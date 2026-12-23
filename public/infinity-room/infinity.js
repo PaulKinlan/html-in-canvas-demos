@@ -105,7 +105,7 @@ void addLanternHalos(vec3 ro, vec3 rd, float tStart, float tEnd, float totalDist
     float d2 = dot(dv, dv);
     if (d2 < 0.016) {
       float dist = totalDist + tc;
-      float wave = rippleAmp > 0.0 ? exp(-pow((dist - uRippleAge * 6.0) * 0.75, 2.0)) * rippleAmp : 0.0;
+      float wave = rippleAmp > 0.0 ? exp(-pow(abs((dist - uRippleAge * 6.0) * 0.75), 2.0)) * rippleAmp : 0.0;
       vec3 col = lanternColor(i, led) * (0.42 + 0.75 * wave);
       accum += throughput * col * exp(-d2 * 420.0);
     }
@@ -180,7 +180,7 @@ void main() {
           tSegStart = tPlaque;
 
           float dist = totalDist + tPlaque;
-          float rippleWave = rippleAmp > 0.0 ? exp(-pow((dist - uRippleAge * 6.0) * 0.8, 2.0)) * rippleAmp : 0.0;
+          float rippleWave = rippleAmp > 0.0 ? exp(-pow(abs((dist - uRippleAge * 6.0) * 0.8), 2.0)) * rippleAmp : 0.0;
 
           if (rectDist <= 0.0) {
             bool fromFront = rd.z < 0.0;
@@ -213,7 +213,7 @@ void main() {
     // If a micro-lantern core blocks the ray before the wall, composite it and stop.
     if (hitLanternIdx >= 0) {
       addLanternHalos(ro, rd, tSegStart, tLantern, totalDist, rippleAmp, uLedColor, throughput, accum);
-      float wave = rippleAmp > 0.0 ? exp(-pow((totalDist + tLantern - uRippleAge * 6.0) * 0.75, 2.0)) * rippleAmp : 0.0;
+      float wave = rippleAmp > 0.0 ? exp(-pow(abs((totalDist + tLantern - uRippleAge * 6.0) * 0.75), 2.0)) * rippleAmp : 0.0;
       vec3 coreCol = mix(lanternColor(hitLanternIdx, uLedColor), vec3(1.0), 0.55 + 0.25 * wave);
       accum += throughput * coreCol * (1.25 + 0.65 * wave);
       break;
@@ -227,7 +227,7 @@ void main() {
     float edgeDist = min(1.0 - abs(wallUV.x), 1.0 - abs(wallUV.y));
     float seamDark = smoothstep(0.0, 0.009, edgeDist);
     float bevel = smoothstep(0.036, 0.011, edgeDist) * smoothstep(0.003, 0.013, edgeDist);
-    float wallWave = rippleAmp > 0.0 ? exp(-pow((totalDist + tWall - uRippleAge * 6.0) * 0.75, 2.0)) * rippleAmp : 0.0;
+    float wallWave = rippleAmp > 0.0 ? exp(-pow(abs((totalDist + tWall - uRippleAge * 6.0) * 0.75), 2.0)) * rippleAmp : 0.0;
     vec3 seamGlow = (uLedColor * (0.10 + 0.34 * wallWave) + vec3(0.04, 0.09, 0.07)) * bevel;
     accum += throughput * seamGlow;
     throughput *= mix(0.64, 1.0, seamDark);

@@ -804,7 +804,7 @@ float ink(vec2 p) {
   if (c.a < 0.02) return 0.0;
   return c.a * smoothstep(0.08, 0.3, distance(c.rgb / c.a, u_bg.rgb));
 }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -839,7 +839,7 @@ fn ink(p: vec2f) -> f32 {
   if (c.a < 0.02) { return 0.0; }
   return c.a * smoothstep(0.08, 0.3, distance(c.rgb / c.a, u.bg.rgb));
 }
-fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn hash(p: vec2f) -> f32 { var q = bitcast<vec2u>(p + 8192.0); q = (q ^ (q >> vec2u(11u))) * vec2u(1597334673u, 3812015801u); var h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return f32(h >> 8u) / 16777216.0; }
 fn noise(p: vec2f) -> f32 {
   let i = floor(p); var f = fract(p);
   f = f * f * (3.0 - 2.0 * f);

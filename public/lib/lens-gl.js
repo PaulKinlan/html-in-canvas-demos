@@ -43,7 +43,7 @@ const float PI = 3.14159265;
 vec4 src(vec2 q) { return texture(u_src, q / u_reach * 0.5 + 0.5); }
 vec4 srcLod(vec2 q, float lod) { return textureLod(u_src, q / u_reach * 0.5 + 0.5, lod); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 // CSS px inside the lens edge (negative outside).
 float inside(vec2 p) { return (1.0 - length(p)) * u_px / u_css; }
 float disc(vec2 p, float grow) { float w = 1.0 / u_css; return smoothstep(-grow - w, -grow, inside(p)); }
@@ -369,7 +369,7 @@ vec4 lens(vec2 p) {
   // A thin, lopsided photon ring and a turning glow of infalling matter.
   float a = atan(p.y, p.x);
   float swirl = 0.6 + 0.4 * sin(a * 3.0 - u_time * 1.6 + 6.0 / (th + 0.2));
-  float ringGlow = exp(-pow((th - shadow * 1.18) / (shadow * 0.16), 2.0)) * (0.7 + 0.3 * sin(a - u_time * 0.8));
+  float ringGlow = exp(-pow(abs((th - shadow * 1.18) / (shadow * 0.16)), 2.0)) * (0.7 + 0.3 * sin(a - u_time * 0.8));
   float halo = exp(-(th - shadow) / (te * 0.55)) * step(shadow, th) * swirl * 0.5;
   col = mix(col, vec3(0.0), smoothstep(shadow * 1.06, shadow * 0.94, th));
   col += vec3(1.0, 0.62, 0.25) * (ringGlow + halo * fade);
@@ -433,11 +433,11 @@ vec4 eyeball(vec2 p, float t) {
   float iris = (0.3 + 1.2 * streak * streak) * (1.25 - er * 1.1);
   float flames = clamp(f * 2.2 - (er - R0) * 2.1, 0.0, 1.0) * (0.45 + f);
   float heat = mix(iris, flames, smoothstep(R0 - 0.1, R0 + 0.06, er));
-  heat *= 1.0 - 0.45 * exp(-pow((er - R0 + 0.04) * 14.0, 2.0));
+  heat *= 1.0 - 0.45 * exp(-pow(abs((er - R0 + 0.04) * 14.0), 2.0));
   vec2 q = (p - c) / vec2(0.17 + 0.025 * sin(t * 1.7), 0.56);
   q.x /= 1.0 - 0.75 * q.y * q.y;
   float pd = length(q);
-  heat += exp(-pow((pd - 1.0) * 3.0, 2.0)) * 0.35 * step(1.0, pd);
+  heat += exp(-pow(abs((pd - 1.0) * 3.0), 2.0)) * 0.35 * step(1.0, pd);
   vec3 col = fire(heat);
   col = mix(col, vec3(0.03, 0.0, 0.0), smoothstep(1.05, 0.9, pd));
   float cover = max(clamp(heat * 1.8, 0.0, 1.0), smoothstep(1.05, 0.9, pd)) * smoothstep(1.25, 0.95, r);
@@ -476,7 +476,7 @@ vec4 lens(vec2 p) {
   col += fire(0.35 + trail * 1.2) * trail * 1.5;                                      // the flames themselves
   // Char, then a glowing front, at the edge of the hole.
   col *= 1.0 - 0.9 * smoothstep(0.15, 0.02, d);
-  col += fire(0.72 + 0.28 * sin(t * 3.0 + n1 * 25.0)) * exp(-pow(d / 0.022, 2.0)) * 1.5;
+  col += fire(0.72 + 0.28 * sin(t * 3.0 + n1 * 25.0)) * exp(-pow(abs(d / 0.022), 2.0)) * 1.5;
   // Sparks fly outward and past the edge.
   float sp = clamp(pow(vnoise(p * 60.0 - dir * t * 3.2 + 3.0), 34.0) * 6000.0, 0.0, 1.0) * smoothstep(0.5, 0.9, r) * (0.5 + 0.5 * sin(t * 9.0 + n1 * 40.0));
   col += vec3(1.0, 0.72, 0.3) * sp;
@@ -485,7 +485,7 @@ vec4 lens(vec2 p) {
   col = mix(col, eye.rgb, eye.a);
   float a = smoothstep(0.0, 0.012, d);
   float scorch = 0.7 * smoothstep(-0.07, 0.0, d) + sp;
-  vec3 outside = mix(vec3(0.16, 0.06, 0.02), vec3(1.0, 0.6, 0.15), max(sp, exp(-pow(d / 0.022, 2.0))));
+  vec3 outside = mix(vec3(0.16, 0.06, 0.02), vec3(1.0, 0.6, 0.15), max(sp, exp(-pow(abs(d / 0.022), 2.0))));
   float alpha = max(a, clamp(scorch, 0.0, 1.0) * (1.0 - a));
   return vec4(mix(outside, col, a), alpha * disc(p, 0.0));
 }`,

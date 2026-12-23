@@ -171,7 +171,7 @@ void main() {
     col += coatTint * exp(-r * 3.0) * (uDim > 0.5 ? 0.14 : 0.28);
 
     float ringR = mix(0.26, 0.44, uFocusDepth);
-    float ring = exp(-pow((r - ringR) / 0.0045, 2.0));
+    float ring = exp(-pow(abs((r - ringR) / 0.0045), 2.0));
     col += vec3(0.28, 0.58, 0.86) * ring * (uDim > 0.5 ? 0.08 : 0.14);
 
     outColor = vec4(col, 1.0);

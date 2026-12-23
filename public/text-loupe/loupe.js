@@ -201,7 +201,7 @@ void main() {
     float rimGrad = clamp(0.5 - 0.5 * (d.y / minHalf), 0.0, 1.0);
     vec3 rimCol = mix(vec3(0.28, 0.30, 0.34), vec3(0.86, 0.87, 0.90), rimGrad);
     float outerBorder = 1.0 - smoothstep(1.4, 2.3, depthIn);
-    float innerGlint = exp(-pow((depthIn - 2.3) / 0.85, 2.0)) * (0.35 + 0.35 * rimGrad);
+    float innerGlint = exp(-pow(abs((depthIn - 2.3) / 0.85), 2.0)) * (0.35 + 0.35 * rimGrad);
     glassCol = mix(glassCol, rimCol, outerBorder * 0.85);
     glassCol = mix(glassCol, vec3(1.0), innerGlint * 0.55);
 
