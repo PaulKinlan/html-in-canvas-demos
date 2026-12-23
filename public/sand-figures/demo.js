@@ -41,7 +41,8 @@ float hard(vec2 p) { vec2 u = p / uSize; float ink = smoothstep(0.30, 0.62, inkO
 void main() {
   vec4 me = texelFetch(uSand, ivec2(gl_FragCoord.xy), 0); vec2 id = gl_FragCoord.xy, p = me.xy * 512.0 + uSize * 0.5, r = vec2(hash(id + uSeed), hash(id.yx + uSeed * 1.7 + 3.0));
   if (uStart > 0.5) p = vec2(hash(id), hash(id.yx + 9.0)) * uSize;
-  float a = hard(p), throwIt = smoothstep(0.10, 0.75, a); float way = r.x * 6.28318, far = sqrt(-2.0 * log(max(r.y, 0.002)));
+  float a = hard(p), throwIt = smoothstep(0.10, 0.75, a) * smoothstep(0.2, 0.95, uOn);       // the figure stays when the note stops
+   float way = r.x * 6.28318, far = sqrt(-2.0 * log(max(r.y, 0.002)));
   vec2 slope = vec2(hard(p + vec2(3, 0)) - hard(p - vec2(3, 0)), hard(p + vec2(0, 3)) - hard(p - vec2(0, 3))) / 6.0;
   float deep = smoothstep(2.0, 5.5, texture(uPile, p / uSize).x);        // a heap that's too high slides
   p += vec2(cos(way), sin(way)) * far * (throwIt * 2.3 + (0.01 + 0.75 * deep) * uOn) - slope * throwIt * 17.0 * r.y;
@@ -93,10 +94,12 @@ function grains(gl, k, p, target, W, H, wide, grain) {
 }
 const scene = pageScene(canvas, page, {
   name: 'sand-figures', status: $('status'),
-  setup({ sim, W, H }) {
+  setup({ sim, W, H, w, h }) {
     const gl = sim.gl, P = { shake: SHAKE, move: MOVE, blur: BLUR, look: LOOK }, k = { none: gl.createVertexArray() }; for (const n in P) k[n] = sim.program(P[n]);
     k.pileP = pointProgram(gl, PILE_F); k.grainP = pointProgram(gl, GRAIN_F); k.sheet = sim.pair(Math.round(W / CELL), Math.round(H / CELL), 'rgba16f'); k.sand = sim.pair(SIDE, SIDE, 'rgba16f', 'nearest'); k.pile = sim.pair(Math.round(W), Math.round(H), 'rgba16f'); k.near = sim.pair(Math.round(W / 4), Math.round(H / 4)); k.ink = sim.program(COMMON + 'uniform sampler2D uPage; void main() { outColor = vec4(inkOf(texture(uPage, vUv))); }');
-    k.free = () => { sim.free(k.sheet, k.sand, k.pile, k.near); gl.deleteProgram(k.ink.p); for (const n in P) gl.deleteProgram(k[n].p); gl.deleteProgram(k.pileP); gl.deleteProgram(k.grainP); gl.deleteVertexArray(k.none); }; start = 1; inked = true; calm = 0; return k;
+    // The metal and the heaps are shaded at two pixels for each CSS pixel. Only the grains on top get all of the screen's.
+    const by = Math.min(1, 2 * W / w); k.metal = by < 0.9 ? sim.target(Math.round(w * by), Math.round(h * by), 'rgba8') : null; k.show = sim.program('uniform sampler2D uFrom; void main() { outColor = vec4(texture(uFrom, vUv).rgb, 1); }');
+    k.free = () => { if (k.metal) sim.free(k.metal); gl.deleteProgram(k.show.p); sim.free(k.sheet, k.sand, k.pile, k.near); gl.deleteProgram(k.ink.p); for (const n in P) gl.deleteProgram(k[n].p); gl.deleteProgram(k.pileP); gl.deleteProgram(k.grainP); gl.deleteVertexArray(k.none); }; start = 1; inked = true; calm = 0; return k;
   },
   frame({ sim, kit: k, page: tex, dt, changed, W, H, w }) {
     const uSize = [W, H], many = 65536 / (W * H); if (changed || start) { inked = true; sim.run(k.ink, k.near.read, { uPage: tex }); for (const uStep of [[4 / W, 0], [0, 4 / H]]) { sim.run(k.blur, k.near.write, { uFrom: k.near.read, uStep }); k.near.swap(); } }
@@ -108,7 +111,7 @@ const scene = pageScene(canvas, page, {
     if (hand && !hand.held) hand = null;
     grains(sim.gl, k, k.pileP, k.pile.write, W, H, 3, 1.15 / Math.max(many, 0.12) * 0.25); k.pile.swap();
     sim.run(k.blur, k.pile.write, { uFrom: k.pile.read, uStep: [1 / W, 0] }); k.pile.swap(); sim.run(k.blur, k.pile.write, { uFrom: k.pile.read, uStep: [0, 1 / H] }); k.pile.swap();
-    sim.run(k.look, null, { uSheet: k.sheet.read, uPage: tex, uPile: k.pile.read, uSize }); grains(sim.gl, k, k.grainP, null, W, H, 1.45 * w / W, 1);
+    sim.run(k.look, k.metal, { uSheet: k.sheet.read, uPage: tex, uPile: k.pile.read, uSize }); if (k.metal) sim.run(k.show, null, { uFrom: k.metal }); grains(sim.gl, k, k.grainP, null, W, H, 1.45 * w / W, 1);
     return calm < REST || !!hand;
   },
 });

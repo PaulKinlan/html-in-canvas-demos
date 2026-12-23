@@ -1,6 +1,6 @@
 # Sand that finds the words (`/sand-figures/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. On the phone (Chrome 161, dpr 3, 2026-12-23) it drew 38 frames a second at 1248 by 1920, with a slowest frame of 100 ms. The metal is now shaded at two pixels for each CSS pixel, which has not been measured there.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -16,7 +16,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 ## Not verified
 
-- Speed on the phone: `sand-figures-perf` report after 2.5 seconds of shaking.
+- Speed on the phone after the metal was made cheaper: `sand-figures-perf` report.
 - What the note sounds like.
 
 ## For the index

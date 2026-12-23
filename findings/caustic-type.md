@@ -18,7 +18,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 ## Speed
 
-- 35 frames a second while it moves on the phone (Chrome 161, dpr 3, 2026-12-22), slowest frame 100 ms. After that the light was made to land on a smaller target while it moves. That change has not been measured on the phone.
+- 35 frames a second while it moves on the phone (Chrome 161, dpr 3, 2026-12-22), slowest frame 100 ms. After that the light was made to land on a smaller target while it moves. That gave 39 (2026-12-23), slowest frame 50 ms. The whole scene is now drawn at 1.8 pixels for each CSS pixel while it moves, and at full size when it stops. That has not been measured on the phone.
 
 ## Not verified
 

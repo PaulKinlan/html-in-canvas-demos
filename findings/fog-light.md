@@ -1,0 +1,24 @@
+# A form in front of a lighthouse (`/fog-light/`)
+
+Added 2026-12-23. A live form hangs in fog between a lighthouse and the viewer, and its letters cast shadows through the fog.
+
+Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-23, 412 px wide.
+
+| Question | Result |
+|---|---|
+| Can an element cast shadows through a volume? | Yes. Forty points along each line of sight each make one read of the element's texture, where the line back to the lamp crosses it. A flat occluder needs no march of its own |
+| Do the hit boxes need help? | No. The form is the plane the camera's rays are built from, so it's drawn where layout put it |
+| Does the form work by touch? | Yes: a sideways drag points the beam and doesn't scroll the page. Typing, the range and the button work |
+| Does it stop? | Yes, 40 s after the last input. 0 frames drawn at rest. With reduced motion the lamp doesn't turn |
+
+## Facts for the index
+
+- An element's texture is a cheap occluder: one read per point in space, whatever the element looks like.
+
+## Not verified
+
+- Speed on a phone. The page sends `fog-light-perf` after 2.5 seconds.
+
+## Open ideas
+
+- Two forms at different depths, so that one throws its shadow on the other.

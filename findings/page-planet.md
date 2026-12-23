@@ -1,6 +1,6 @@
 # An article round a small planet (`/page-planet/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. On the phone (Chrome 161, dpr 3, 2026-12-23) it drew 53 frames a second.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -21,7 +21,6 @@ A mild perspective (0.0004) on a plain 2D canvas scrolled by the right amount, s
 
 ## Not verified
 
-- Speed on the phone: `page-planet-perf` report after 2.5 seconds of drawing.
 - Momentum after a flick on a real touch screen.
 
 ## For the index

@@ -1,0 +1,20 @@
+# A form made of falling water (`/strobe-fountain/`)
+
+Added 2026-12-23. The words of a live form are drops falling from 84 nozzles, drawn as they'd look under a light flashing in time with them. After Julius Popp's bit.fall. Nothing flashes.
+
+Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-23, 412 px wide.
+
+| Question | Result |
+|---|---|
+| Can the words be read when they're only drops? | Yes at 92 px. A stem of the H has streams in it: 8 of the 84 go through the letter's two stems |
+| Can a finger stop the water? | Yes, by touch. A sideways drag dried 1,978 of 16,384 texels, the page didn't scroll and nothing took focus. 2.5 s after letting go none were dry |
+| Does the form still work? | Yes: typing, the range (negative values run it backwards) and the button |
+| Does it stop? | Yes, 20 s after the last input. 0 frames drawn at rest. With reduced motion the drops hang still and the words don't fall |
+
+## Facts for the index
+
+- Falling things are a shift if the vertical axis is time (the square root of the height). One small texture moved down by the same amount each step carries a dry patch at the right speed everywhere.
+
+## Not verified
+
+- Speed on a phone. The page sends `strobe-fountain-perf` after 2.5 seconds.
