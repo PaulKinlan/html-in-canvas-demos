@@ -66,7 +66,7 @@ const nearest = (x, y) => (booked ? null : machine.balls.map((b) => [Math.hypot(
 canvas.addEventListener('touchstart', (e) => { if (nearest(...spot(e.changedTouches[0]))) e.preventDefault(); }, { passive: false, capture: true });
 canvas.addEventListener('pointerdown', (e) => {
   const [x, y] = spot(e), b = nearest(x, y); if (!b) return;
-  e.preventDefault(); e.stopPropagation(); canvas.setPointerCapture(e.pointerId); started = true;
+  e.preventDefault(); e.stopPropagation(); canvas.setPointerCapture(e.pointerId); started = true; $('go').textContent = 'Nudge';
   if (b === machine.balls[0] && machine.stopper) machine.stopper = false;
   grab = { id: e.pointerId, b, x, y, t: e.timeStamp }; b.held = true; b.vx = b.vy = 0; b.on = {}; wake();
 }, true);
@@ -84,7 +84,7 @@ form.addEventListener('submit', (e) => {
   const data = new FormData(form, e.submitter), rows = [...data].map(([n, v]) => [n, n === 'hungry' ? `${Math.round(v)}%` : v]);
   if (!data.has('window')) rows.splice(1, 0, ['window', 'no']);
   $('booked').replaceChildren(...rows.flatMap(([n, v]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = n; b.textContent = v; return [a, b]; }));
-  booked = true; ticket.inert = false; say('Booked. The ticket is what the form sent.'); wake();
+  booked = true; ticket.inert = false; $('go').textContent = 'Go again'; say('Booked. The ticket is what the form sent.'); wake();
 });
 // The browser won't send a form with a gap in it, whoever presses the button.
 form.addEventListener('invalid', (e) => {

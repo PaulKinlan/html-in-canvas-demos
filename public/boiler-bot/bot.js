@@ -67,6 +67,8 @@ function step(dt) {
   S.bagT = clamp(S.bagT + (S.bag ? dt : -dt) * 3.2);
   if (S.oiling > 0) { const o = Math.min(S.oiling, dt * 45); S.oiling -= o; S.rust = Math.max(0, S.rust - o); $('g3-bar').value = S.rust; if (S.rust < 0.5) gate(2, 'The rust gives way.'); }
   if (near(GATES[0], 4.5) && S.steam >= 6) gate(0, 'Six bar. The first gate is open.');
+  // Put the bag away on reaching the wheel, or it can hang in front of it.
+  const wheel = !S.done[1] && near(GATES[1], 3.6); if (wheel && !S.atWheel && S.bag) { openBag(false); say('Kettle puts the bag away to get at the wheel.'); } S.atWheel = wheel;
   S.done.forEach((v, i) => { S.open[i] = clamp(S.open[i] + (v ? dt : -dt) * 0.9); });
   S.cheer = Math.max(0, S.cheer - dt);
   S.puff += dt * (0.5 + Math.abs(S.v) * 1.6 + (S.steam > 9 ? 4 : 0) + (S.cheer > 0 ? 14 : 0));
@@ -87,8 +89,8 @@ const PANELS = [
   { el: $('n2'), wide: 1.25, chalk: true, where: () => wall(1.52, GATES[1] + 0.13) }, { el: $('g2'), wide: 1.2, where: () => wall(-1.52, GATES[1] + 0.15) },
   { el: $('n3'), wide: 1.22, where: () => wall(1.52, GATES[2] + 0.13) }, { el: $('g3'), wide: 1.15, where: () => wall(-1.52, GATES[2] + 0.15) },
   { el: $('end'), wide: 1.7, where: () => wall(0, END + 0.15, 1.75) },
-  // The hologram hangs over the robot's left hand, and never keeps still.
-  { el: $('bag'), wide: 0.98, holo: true, where: (t) => all(root(), move(-0.16 + Math.sin(t * 0.9) * 0.03, 1.98 + Math.sin(t * 1.7) * 0.035, -0.12), turnY(Math.sin(t * 1.1) * 0.24), turnX(-0.06 + Math.sin(t * 0.8) * 0.05)) },
+  // The hologram hangs over the robot's right hand, clear of the gate controls on the left, and never keeps still.
+  { el: $('bag'), wide: 0.98, holo: true, where: (t) => all(root(), move(0.17 + Math.sin(t * 0.9) * 0.03, 1.98 + Math.sin(t * 1.7) * 0.035, -0.12), turnY(Math.sin(t * 1.1) * 0.24), turnX(-0.06 + Math.sin(t * 0.8) * 0.05)) },
   { el: $('back'), wide: 0.8, back: true, where: (t) => all(body(t), move(0, 0.74, 0.475)) },
 ];
 for (const p of PANELS) { p.w = p.el.offsetWidth; p.h = p.el.offsetHeight; p.hit = null; p.key = ''; }
@@ -112,13 +114,12 @@ function robot(sc, t) {
   put('ball', all(H, move(0, 0.07, 0.01), size(0.268, 0.2, 0.268)), WOOL, 0); put('tube', all(H, move(0, 0.055, 0.005), size(0.275, 0.075, 0.275)), CREAM, 0); put('ball', all(H, move(0, 0.29, 0.02), size(0.08)), CREAM, 0);
   for (const x of [-0.1, 0.1]) sc.draw('ball', all(H, move(x, -0.04, -0.21), size(0.05)), S.lamp ? [1, 0.9, 0.6] : [0.45, 0.4, 0.3], 4);
   put('tube', all(B, move(0.33, 1.16, 0.12), size(0.065, 0.36, 0.065)), DARK); put('tube', all(B, move(0.33, 1.34, 0.12), size(0.085, 0.05, 0.085)), COPPER);
-  // Arms. The left one comes up to hold out the hologram.
+  // Arms. The right one comes up to hold out the hologram.
   const up = S.bagT * S.bagT * (3 - 2 * S.bagT);
-  for (const [x, s, k] of [[-0.5, -swing, up], [0.5, swing, S.cheer > 0 ? 1 : 0]]) {
+  for (const [x, s, k] of [[-0.5, -swing, S.cheer > 0 ? 1 : 0], [0.5, swing, up]]) {
     const A = all(B, move(x, 0.93, 0), turnZ(Math.sign(x) * (0.16 + 0.5 * k)), turnX(s * 0.4 * (1 - k) + k * 2.1));
     put('ball', all(A, size(0.095)), COPPER); put('tube', all(A, move(0, -0.2, 0), size(0.055, 0.36, 0.055)), DARK); put('ball', all(A, move(0, -0.41, 0), size(0.085)), BRASS);
-    if (x < 0) S.hand = at(A, 0, -0.5, 0);
-    else S.other = at(A, 0, -0.5, 0);
+    if (x > 0) S.hand = at(A, 0, -0.5, 0);
   }
   S.stack = at(B, 0.33, 1.42, 0.12);
   S.head = at(H, 0, 0, -0.26);
