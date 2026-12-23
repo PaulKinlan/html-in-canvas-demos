@@ -12,6 +12,8 @@ const MOST = 9, CROWD = 170, REST = 45, UP = 9;            // your lanterns, eve
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 `;
@@ -22,6 +24,7 @@ precision highp float; precision highp int; uniform vec2 uSize; uniform vec4 uAt
 void main() {
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; vec4 at = uAt; vSeed = vec2(uAt.w, uFar);
   if (uCrowd > 0.5) {
+    // gfx-allow: shader-hash one value for each lantern, worked out from its number
     float n = float(gl_InstanceID); vec3 r = fract(sin(vec3(n * 12.9898 + 1.7, n * 78.233 + 4.1, n * 37.719 + 9.2)) * 43758.5453); float deep = pow(r.x, 1.7), t = fract(r.y + uTime * mix(0.0045, 0.016, deep)); float big = mix(2.2, 15.0, deep) * mix(1.0, 0.62, t);
     at = vec4((r.z * 1.3 - 0.15 + 0.035 * sin(uTime * 0.13 + n) + t * 0.10) * uSize.x, uFar - 8.0 - pow(t, 0.85) * (uFar + 30.0), big, n); vSeed = vec2(n, smoothstep(0.0, 0.05, t));
   }
@@ -49,10 +52,10 @@ const SKY = COMMON + `
 uniform vec2 uSize; uniform float uFar;
 void main() {
   vec2 p = vUv * uSize; float h = p.y / uFar; vec3 c = mix(vec3(0.008, 0.012, 0.040), vec3(0.060, 0.050, 0.105), pow(h, 1.6)) + vec3(0.34, 0.12, 0.035) * pow(h, 7.0) * 0.55;
-  float milk = noise(p * 0.012 + 3.0) * 0.6 + noise(p * 0.035) * 0.4, band = exp(-pow((p.x * 0.5 + p.y - uFar * 0.62) / 95.0, 2.0)); c += vec3(0.050, 0.050, 0.095) * band * milk * milk * 1.5;
+  float milk = noise(p * 0.012 + 3.0) * 0.6 + noise(p * 0.035) * 0.4, band = exp(-sq((p.x * 0.5 + p.y - uFar * 0.62) / 95.0)); c += vec3(0.050, 0.050, 0.095) * band * milk * milk * 1.5;
   vec2 g = p / 9.0, i = floor(g); float s = hash(i), r = length((fract(g) - 0.2 - 0.6 * vec2(hash(i + 7.0), hash(i + 13.0))) * 9.0); c += mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.7), hash(i + 3.0)) * step(0.80, s) * exp(-r * r * 2.2) * (s - 0.78) * 4.0 * (1.0 - h * 0.7);
   for (int k = 0; k < 3; k++) { float f = float(k), top = uFar - (46.0 - f * 13.0) * (0.35 + 1.1 * noise(vec2(p.x * (0.009 + 0.005 * f) + f * 17.0, f))) - 5.0 * noise(vec2(p.x * 0.09, f + 4.0)) - 3.0 * step(1.5, f) * noise(vec2(p.x * 0.6, 9.0)); c = mix(c, vec3(0.030, 0.026, 0.050) / (1.0 + f * 1.3), smoothstep(-0.6, 0.6, p.y - top)); }
-  float shore = exp(-pow((p.y - uFar + 3.5) / 1.5, 2.0)) * step(0.72, hash(vec2(floor(p.x / 5.0), 2.0))); c += vec3(1.0, 0.55, 0.2) * shore * 0.9 * exp(-pow(mod(p.x, 5.0) - 2.5, 2.0) / 0.8);
+  float shore = exp(-sq((p.y - uFar + 3.5) / 1.5)) * step(0.72, hash(vec2(floor(p.x / 5.0), 2.0))); c += vec3(1.0, 0.55, 0.2) * shore * 0.9 * exp(-sq(mod(p.x, 5.0) - 2.5) / 0.8);
   outColor = vec4(c, 1);
 }`;
 const LAKE = COMMON + `
@@ -73,6 +76,7 @@ void main() {
 // #region flight
 let clock = 0, calm = 0, open = 1, keep = null, dirty = true;
 const sky = [];                                                    // your lanterns: { words, age, spot, tex, back }
+const gone = [];     // lanterns whose picture can be freed, at the next frame
 const smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
 const home = (W, H) => [W / 2, H - 172, 150];                      // where the one you write on hangs, and half its height
 /** Where a lantern is. It leaves slowly, goes up and away, and ends up hanging about in its own part of the sky. */
@@ -96,7 +100,7 @@ const scene = pageScene(canvas, form, {
     for (const l of sky) if (l.tex && !gl.isTexture(l.tex.tex)) l.tex = null; k.free = () => { sim.free(k.still, k.air); for (const n of ['sky', 'lake', 'copy', 'one']) gl.deleteProgram(k[n].p); gl.deleteVertexArray(k.none); }; return k;
   },
   frame({ sim, kit: k, page, dt, W, H }) {
-    const gl = sim.gl, far = k.far; clock += dt; calm += dt; if (keep) { keep.tex = picture(sim, k, page); keep.go(); keep = null; }
+    const gl = sim.gl, far = k.far; clock += dt; calm += dt; for (const l of gone.splice(0)) if (l.tex) sim.free(l.tex); if (keep) { keep.tex = picture(sim, k, page); keep.go(); keep = null; }
     sim.run(k.copy, k.air, { uPage: k.still }); open = Math.min(1, open + dt / 0.9);
     const draw = (to, size, at, o = {}) => {
       const u = k.one.at; gl.bindFramebuffer(gl.FRAMEBUFFER, to?.fbo ?? null); gl.viewport(0, 0, to?.w ?? gl.drawingBufferWidth, to?.h ?? gl.drawingBufferHeight); gl.useProgram(k.one.p); gl.bindVertexArray(k.none); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -119,7 +123,7 @@ const scene = pageScene(canvas, form, {
 const words = () => wish.value.trim();
 function letGo() {
   if (keep || !words()) { wish.focus({ preventScroll: true }); return; }
-  if (sky.filter((l) => !l.back).length >= MOST) sky.sort((a, b) => b.age - a.age).shift();                       // the oldest one has gone too far to see
+  if (sky.filter((l) => !l.back).length >= MOST) { const last = sky.sort((a, b) => b.age - a.age).shift(); gone.push(last); }                      // the oldest one has gone too far to see
   const used = new Set(sky.map((l) => l.spot)), order = [4, 0, 5, 7, 2, 3, 8, 1, 6], l = { words: words(), age: reduced.matches ? UP : 0, spot: order.find((i) => !used.has(i)) ?? 4, tex: null, back: 0 };
   // Keep the picture first and clear the field after, so that the words are still on it when it leaves.
   l.go = () => { sky.push(l); wish.value = ''; open = 0; show(`“${l.words}” is on its way up.`); }; keep = l; calm = 0; go.blur(); if (scene.stage) scene.wake(); else l.go();

@@ -31,6 +31,8 @@ function move(s, goal, dt) {
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 `;
@@ -57,8 +59,8 @@ precision highp float; ${COMMON} in vec3 vAt, vN; in vec2 vPage; in float vR, vA
 void main() {
   // The lamp's just under the hub, inside the flower.
   vec3 axis = vec3(0, cos(uTurn), sin(uTurn)), lamp = axis * mix(uCloth * 0.30, uCloth * 0.34, uOpen), to = lamp - vAt, n = normalize(vN); float d = length(to) / uCloth; to = normalize(to); float lit = 0.52 + 0.48 * abs(dot(n, to)), near = 1.0 / (0.62 + 1.15 * d * d);
-  float thread = 0.90 + 0.10 * noise(vec2(vA * 210.0, vR * 9.0)) + 0.05 * noise(vec2(vA * 60.0, vR * 130.0)), rib = exp(-pow(sin(vA * 6.0 + uLayer * 1.5708) / 0.030, 2.0)) * smoothstep(0.1, 0.5, vR), hem = smoothstep(0.972, 0.985, vR);
-  vec3 deep = uSilk * uSilk * vec3(0.95, 0.72, 0.78), c = mix(deep, uSilk, clamp(near * lit * 1.25, 0.0, 1.0)) * (0.26 + 0.98 * near * lit) * thread; c *= 1.0 - 0.13 * rib - 0.18 * hem; c *= mix(1.0, 0.60, uLayer); c += uSilk * 0.10 * pow(1.0 - abs(n.z), 2.0); c += vec3(1.0, 0.93, 0.80) * 0.22 * exp(-vR * vR * 14.0) * uOpen; c *= uLit;
+  float thread = 0.90 + 0.10 * noise(vec2(vA * 210.0, vR * 9.0)) + 0.05 * noise(vec2(vA * 60.0, vR * 130.0)), rib = exp(-sq(sin(vA * 6.0 + uLayer * 1.5708) / 0.030)) * smoothstep(0.1, 0.5, vR), hem = smoothstep(0.972, 0.985, vR);
+  vec3 deep = uSilk * uSilk * vec3(0.95, 0.72, 0.78), c = mix(deep, uSilk, clamp(near * lit * 1.25, 0.0, 1.0)) * (0.26 + 0.98 * near * lit) * thread; c *= 1.0 - 0.13 * rib - 0.18 * hem; c *= mix(1.0, 0.60, uLayer); c += uSilk * 0.10 * pow(abs(1.0 - abs(n.z)), 2.0); c += vec3(1.0, 0.93, 0.80) * 0.22 * exp(-vR * vR * 14.0) * uOpen; c *= uLit;
   // The form's ink, dyed into the silk. It's the same place in the cloth whatever shape the cloth is.
   if (uFace > 0.5 && uLayer < 0.5) { vec4 t = texture(uPage, (vPage + vec2(uSize.x * 0.5, 0.35 * uSize.y)) / uSize); c = mix(c, t.rgb / max(t.a, 0.01) * (0.6 + 0.4 * thread), t.a * mix(0.55, 1.0, uOpen)); }
   outColor = vec4(c, 1);
@@ -74,12 +76,12 @@ void main() {
   float bay = uSize.x / 4.0, x = (fract(p.x / bay) - 0.5) * bay, arch = length(vec2(x, min(p.y - 170.0, 0.0))) - bay * 0.36; c *= p.y < far ? mix(0.62, 1.12, smoothstep(-1.5, 1.5, arch)) : 1.0; c += vec3(0.05, 0.03, 0.045) * exp(-abs(arch) / 2.0) * step(p.y, far);
   if (p.y > far) { float k = (p.y - far) / (uSize.y - far); c = mix(vec3(0.150, 0.085, 0.120), vec3(0.045, 0.026, 0.048), k); float row = 1.0 / (k + 0.10), line = min(abs(fract(row * 1.6) - 0.5), 0.5); vec2 tile = vec2((p.x - uSize.x * 0.5) * row * 0.012, row * 1.6); c *= 0.86 + 0.20 * mod(floor(tile.x) + floor(tile.y), 2.0); }
   // Threads.
-  for (int i = 0; i < ${FLOWERS.length}; i++) { vec4 h = uHubs[i]; if (h.w > 0.0 && p.y < h.y) c += vec3(0.30, 0.24, 0.24) * exp(-pow((p.x - h.x) / 0.55, 2.0)) * (0.35 + 0.65 * h.z); }
+  for (int i = 0; i < ${FLOWERS.length}; i++) { vec4 h = uHubs[i]; if (h.w > 0.0 && p.y < h.y) c += vec3(0.30, 0.24, 0.24) * exp(-sq((p.x - h.x) / 0.55)) * (0.35 + 0.65 * h.z); }
   // The flowers, their glow, and all of it again upside down in the floor.
   vec4 s = texture(uSilkTex, vUv); vec3 glow = textureLod(uSilkTex, vUv, 4.5).rgb * 0.16 + textureLod(uSilkTex, vUv, 6.0).rgb * 0.30; c += glow; c = c * (1.0 - s.a) + s.rgb;
   if (p.y > far) { float down = p.y - far; vec2 m = vec2(p.x + (noise(p * vec2(0.05, 0.30)) - 0.5) * down * 0.10, far - down * 1.55 - 6.0) / uSize; float blur = 2.0 + down * 0.022; vec3 back = vec3(0); for (int i = -2; i <= 2; i++) back += textureLod(uSilkTex, m + vec2(0, float(i) * 7.0 / uSize.y), blur).rgb; float fres = mix(0.52, 0.28, down / 140.0); c = c * (1.0 - s.a) + (back / 5.0 * fres + textureLod(uSilkTex, m, 6.0).rgb * 0.10) * (1.0 - s.a); }
   // The button's a brass plate on the floor.
-  vec4 t = texture(uPage, vUv); if (p.y > floor1 + 20.0 && t.a > 0.02) { float low = min(t.r, min(t.g, t.b)) / max(t.a, 0.01), brush = noise(vec2(p.x * 0.04, p.y * 2.2)) * 0.5 + noise(vec2(p.x * 0.2, p.y * 4.0)) * 0.5; vec2 f = 1.3 / uSize; float lip = texture(uPage, vUv + f).a - texture(uPage, vUv - f).a; vec3 brass = mix(vec3(0.62, 0.43, 0.24), vec3(1.0, 0.82, 0.56), 0.35 * brush + 0.55 * exp(-pow((vUv.x - 0.5) * 2.6, 2.0))); c = mix(c, mix(vec3(0.10, 0.045, 0.03), brass, smoothstep(0.1, 0.9, low)) + 0.3 * lip * brass, t.a); }
+  vec4 t = texture(uPage, vUv); if (p.y > floor1 + 20.0 && t.a > 0.02) { float low = min(t.r, min(t.g, t.b)) / max(t.a, 0.01), brush = noise(vec2(p.x * 0.04, p.y * 2.2)) * 0.5 + noise(vec2(p.x * 0.2, p.y * 4.0)) * 0.5; vec2 f = 1.3 / uSize; float lip = texture(uPage, vUv + f).a - texture(uPage, vUv - f).a; vec3 brass = mix(vec3(0.62, 0.43, 0.24), vec3(1.0, 0.82, 0.56), 0.35 * brush + 0.55 * exp(-sq((vUv.x - 0.5) * 2.6))); c = mix(c, mix(vec3(0.10, 0.045, 0.03), brass, smoothstep(0.1, 0.9, low)) + 0.3 * lip * brass, t.a); }
   c *= 1.0 - 0.30 * pow(length(vUv - 0.5) * 1.25, 3.0); outColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 180.0, 1);
 }`;
 // #endregion hall

@@ -10,6 +10,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Can it be popped while the form keeps working? | yes | The hole is only in the drawing. The form's hit boxes don't change. |
 | Does it stop drawing? | yes | 40 seconds after the last input. With reduced motion the film is still. |
 
+## Found in the review of 2026-12-23
+
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Not verified
 
 - Touch on the phone, beyond opening the page.

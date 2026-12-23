@@ -16,6 +16,7 @@ void main() {
   vec2 stepUV = dir / vec2(780.,480.);
   float bevel = .42*slope(stepUV)+.33*slope(stepUV*2.5)+.19*slope(stepUV*4.);
   vec3 paint = texture(uTex,vUv).rgb;
+  // gfx-allow: shader-hash one value for each cell, and nothing blends two cells
   float grain = fract(sin(dot(floor(p*vec2(.12,2.)),vec2(7.31,13.2)))*835.1);
   float shine = pow(max(0.,cos(dot(p,dir)*.014)),5.);
   vec3 metal = mix(vec3(.89,.94,1.),vec3(1.1,.78,.42),brass);

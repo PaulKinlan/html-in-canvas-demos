@@ -38,7 +38,7 @@ vec4 shade(vec2 p) {
     vec2 q = p + uSeed * 300.0;
     streak = noise(vec2(q.x * 0.006, q.y * 1.9)) * 0.45 + noise(vec2(q.x * 0.02, q.y * 4.3)) * 0.3 + noise(vec2(q.x * 0.07, q.y * 9.0)) * 0.25;
     float y = p.y / uSize.y + 0.5;
-    light = exp(-pow((y - uBand) / 0.3, 2.0)) * (0.8 + 0.2 * sin(p.x / uSize.x * 3.0 + uBand * 4.0));
+    light = exp(-pow(abs((y - uBand) / 0.3), 2.0)) * (0.8 + 0.2 * sin(p.x / uSize.x * 3.0 + uBand * 4.0));
   }
   float grain = (streak - 0.5) * uGrain;
   vec3 col = uTone * (0.56 + 0.5 * grain) + uSpec * light * (0.36 + 0.9 * grain);
@@ -319,7 +319,7 @@ vec4 shade(vec2 p) {
   vec3 film = spectrum(dot(q, vec2(0.7, 0.7)) * 0.006 + n * 0.9 + dot(uTilt, vec2(1.3, 1.7)));
   float lines = 0.5 + 0.5 * sin(dot(q, vec2(0.5, 0.86)) * 1.6 + n * 10.0);
   vec3 col = mix(vec3(0.9, 0.91, 0.95), film, uFilm * (0.7 + 0.3 * lines));
-  float glare = exp(-pow((dot(p / uSize, vec2(0.8, 0.6)) - uTilt.x * 1.5 - uSweep) * 3.0, 2.0));
+  float glare = exp(-pow(abs((dot(p / uSize, vec2(0.8, 0.6)) - uTilt.x * 1.5 - uSweep) * 3.0), 2.0));
   col += glare * 0.5;
   col += step(0.985, fract(hash(floor(q / 1.6)) + uTilt.x * 2.0 + uTilt.y * 3.0)) * 0.8 * uFilm;
   col *= uTone;

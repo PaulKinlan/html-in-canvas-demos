@@ -11,6 +11,11 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does the form still work? | Yes: typing, the range (negative values run it backwards) and the button |
 | Does it stop? | Yes, 20 s after the last input. 0 frames drawn at rest. With reduced motion the drops hang still and the words don't fall |
 
+## Found in the review of 2026-12-23
+
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), nothing changed in the first picture, but the splash round a finger used it. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Facts for the index
 
 - Falling things are a shift if the vertical axis is time (the square root of the height). One small texture moved down by the same amount each step carries a dry patch at the right speed everywhere.

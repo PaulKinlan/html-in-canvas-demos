@@ -231,7 +231,7 @@ void main() {
     float tapeMask = 1.0 - smoothstep(14.0, 19.0, seamY);
     float tapeSheen = (0.28 + 0.14 * sin((p.x + p.y * 0.6) * 0.25)) * tapeMask * splicePulse;
     col = mix(col, vec3(1.0, 0.95, 0.85), clamp(tapeSheen, 0.0, 0.52));
-    float seamEdge = exp(-pow((seamY - 16.5) / 1.8, 2.0)) * splicePulse;
+    float seamEdge = exp(-pow(abs((seamY - 16.5) / 1.8), 2.0)) * splicePulse;
     col += vec3(0.9, 0.55, 0.25) * seamEdge * 0.35;
   }
 
@@ -243,8 +243,8 @@ void main() {
     float ragged = (hash11(floor(angCue * 7.0) + 5.0) - 0.5) * 0.08;
     float rCue = length(dCue) + ragged;
     float coreDark = 1.0 - smoothstep(0.56, 0.72, rCue);
-    float burnRim = exp(-pow((rCue - 0.88) / 0.16, 2.0));
-    float burnHalo = exp(-pow((rCue - 0.92) / 0.44, 2.0));
+    float burnRim = exp(-pow(abs((rCue - 0.88) / 0.16), 2.0));
+    float burnHalo = exp(-pow(abs((rCue - 0.92) / 0.44), 2.0));
     vec3 cueCol = mix(col, vec3(0.04, 0.025, 0.02), coreDark * 0.94);
     cueCol += vec3(1.0, 0.76, 0.42) * burnRim * 0.92;
     cueCol += vec3(1.0, 0.26, 0.04) * burnHalo * (0.45 + 0.35 * uHalation);
@@ -294,7 +294,7 @@ void main() {
   // Stationary matte projector gate housing + subtle scrolling 35mm sprocket perforations
   vec3 gateBg = vec3(0.025, 0.021, 0.020);
   if (gateMask < 0.999) {
-    float lip = exp(-pow(gateSd / 2.2, 2.0));
+    float lip = exp(-pow(abs(gateSd / 2.2), 2.0));
     gateBg += vec3(0.18, 0.09, 0.04) * lip * (0.35 + 0.4 * uHalation);
 
     bool inSprocketCol = abs(p.x - (uGatePad.x * 0.48)) < 3.4 || abs(p.x - (sz.x - uGatePad.x * 0.48)) < 3.4;

@@ -2,6 +2,7 @@
 // drains and swirls, the letters are where it's thickest, and you can stir it, pop it and dip it again.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -115,6 +116,7 @@ const scene = pageScene(canvas, page, {
 const wake = () => { calm = 0; scene.wake(); };
 const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 function pop(x, y) { if (open > 0) return; hole = [x, y]; if (reduced.matches) start = true; else open = 4; wake(); }
+dragDraws(canvas);
 canvas.addEventListener('pointermove', (e) => { if (!hand) last = null; hand = at(e); wake(); }); canvas.addEventListener('pointerleave', () => { hand = last = null; }); addEventListener('pointercancel', () => { hand = last = null; });
 let down = null;
 canvas.addEventListener('pointerdown', (e) => { down = e.target === page ? at(e) : null; });
