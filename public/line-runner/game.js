@@ -221,7 +221,7 @@ function reset() {
   cracks.clear(); hinted.clear(); fx = [];
   sw.setAttribute('aria-pressed', 'false'); level.classList.remove('bridged');
   door.value = ''; door.classList.remove('open'); ferry.value = 0; grow.textContent = 'me';
-  won = null; level.inert = false; win.inert = true; winT = 0;
+  won = null; level.inert = false; win.inert = true; level.ariaHidden = null; win.ariaHidden = 'true'; winT = 0;
   Object.assign(P, START); cam = null; started = 0; knocks = 0; showCode();
   say('Right, then up.');
   dirty = true; stage.request();
@@ -255,7 +255,7 @@ function finish() {
   for (const l of ledges) if (l.el !== ferry && l.el !== door && l.x1 - l.x0 > 14) cuts.push({ r: l, whole: true });
   for (const s of solids) cuts.push({ r: s, whole: true });
   won = { x0: 60, x1: 340, y: 0, key: 'card', el: win };      // from here on he stands on the end card
-  level.inert = true; win.inert = false; spoken = 0; buzz([30, 50, 30, 50, 60]);
+  level.inert = true; win.inert = false; level.ariaHidden = 'true'; win.ariaHidden = null; spoken = 0; buzz([30, 50, 30, 50, 60]);
 }
 
 // ---------------------------------------------------------------- effects

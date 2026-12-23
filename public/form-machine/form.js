@@ -84,7 +84,7 @@ form.addEventListener('submit', (e) => {
   const data = new FormData(form, e.submitter), rows = [...data].map(([n, v]) => [n, n === 'hungry' ? `${Math.round(v)}%` : v]);
   if (!data.has('window')) rows.splice(1, 0, ['window', 'no']);
   $('booked').replaceChildren(...rows.flatMap(([n, v]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = n; b.textContent = v; return [a, b]; }));
-  booked = true; ticket.inert = false; $('go').textContent = 'Go again'; say('Booked. The ticket is what the form sent.'); wake();
+  booked = true; ticket.inert = false; ticket.ariaHidden = null; $('go').textContent = 'Go again'; say('Booked. The ticket is what the form sent.'); wake();
 });
 // The browser won't send a form with a gap in it, whoever presses the button.
 form.addEventListener('invalid', (e) => {
@@ -96,7 +96,7 @@ form.addEventListener('invalid', (e) => {
 
 function reset() {
   form.reset(); machine.reset(); for (const n of Object.keys(done)) delete done[n]; for (const n of Object.keys(chosen)) delete chosen[n];
-  name = NAMES[Math.floor(Math.random() * NAMES.length)]; typed = 0; yours = started = booked = stuck = false; shown = 0; grab = null; ticket.inert = true;
+  name = NAMES[Math.floor(Math.random() * NAMES.length)]; typed = 0; yours = started = booked = stuck = false; shown = 0; grab = null; ticket.inert = true; ticket.ariaHidden = 'true';
   $('how').textContent = '0%'; $('go').textContent = 'Let go'; say("The ball's on the top left."); measure(); wake();
 }
 /** Where each letter ends along the text box, so that the ball can type it as it goes past. */

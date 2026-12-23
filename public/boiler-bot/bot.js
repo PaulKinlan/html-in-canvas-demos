@@ -212,7 +212,7 @@ function place(vp, eye, W, H) {
     const far = Math.hypot(p.model[12] - S.x, p.model[14] - S.z) > 7.5 || (p.holo && S.bagT < 0.98) || p.fade < 0.3;
     p.hit = far ? null : hitMatrix(vp, p.model, p.w, p.h, W, H, eye);
     const live = !!p.hit;
-    if (p.el.inert === live) p.el.inert = !live;              // Tab reaches only what can be seen
+    if (p.el.inert === live) { p.el.inert = !live; p.el.ariaHidden = live ? null : 'true'; }   // Tab and a screen reader reach only what can be seen
     if (!live) { if (p.key !== 'away') { p.key = 'away'; canvas.updateElementGeometry(p.el, { canvasTransform: new DOMMatrix().translate(W / 2, H / 2).scale(0.001) }); } continue; }
     const key = p.hit.join();
     if (key === p.key) continue;

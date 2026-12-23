@@ -25,10 +25,13 @@ function start(prizes) {
 }
 const prize = () => G.prizes[G.round];
 function purses() { [['mine', 'You', 0], ['theirs', other ? 'Other tab' : 'Machine', 1]].forEach(([id, n, i]) => { $(id).innerHTML = `${n}<br><b>${G.points[i]}</b> pts, <b>${G.coins[i]}</b> coins`; }); }
+/** Turn a panel off or on. In Chromium 159 inert doesn't take an element inside a canvas out of the accessibility
+ *  tree, so it's hidden there with aria-hidden. See /fog-table/. */
+const away = (el, off) => { el.inert = off; el.ariaHidden = off ? 'true' : null; };
 /** Only the card that's up can be worked. In the hand, a tap falls through to the form and picks it up. */
 function tidy() {
-  for (const k of KINDS) { const f = forms[k], up = G.up === k; f.querySelector('fieldset').inert = !up; f.querySelector('.name').setAttribute('aria-pressed', up); f.inert = !!f.dataset.played || !!G.over; }
-  result.inert = !G.over;
+  for (const k of KINDS) { const f = forms[k], up = G.up === k; away(f.querySelector('fieldset'), !up); f.querySelector('.name').setAttribute('aria-pressed', up); away(f, !!f.dataset.played || !!G.over); }
+  away(result, !G.over);
 }
 function refresh(f) {
   const o = f.querySelector('output'), r = f.querySelector('[type=range]');
@@ -97,7 +100,7 @@ addEventListener('pageshow', (e) => { if (e.persisted && other) { other = null; 
 // #region show
 /** Build their card from the message. Before this there's no element for it in the page at all. */
 function build(move) {
-  const f = forms[move.kind].cloneNode(true); f.classList.add('theirs'); f.inert = true; f.removeAttribute('data-played');
+  const f = forms[move.kind].cloneNode(true); f.classList.add('theirs'); f.inert = true; f.ariaHidden = null; f.removeAttribute('data-played'); f.querySelector('fieldset').ariaHidden = null;
   for (const el of f.elements) { if (!el.name) continue; if (el.type === 'radio' || el.type === 'checkbox') el.checked = move[el.name] === el.value; else { if (el.type === 'range') el.max = 10; el.value = move[el.name] ?? ''; } }
   const o = f.querySelector('output'); if (o) o.textContent = move.guess ?? (move.twice ? `${move.amount} × 2` : move.amount);
   f.querySelector('.play').remove(); return f;

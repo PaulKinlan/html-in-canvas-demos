@@ -250,6 +250,8 @@ function hits(m) {
 function setMenu(open) {
   menuOpen = open;
   menu.inert = !open; hud.inert = open;
+  // inert alone leaves them in the accessibility tree inside a canvas (Chromium 159, see /fog-table/).
+  menu.ariaHidden = open ? null : 'true'; hud.ariaHidden = open ? 'true' : null;
   $('menu').querySelector('h2').textContent = open ? 'Paused' : 'Paused';
   readout.textContent = open ? 'Paused. The game is still running behind the menu.' : 'Drag left and right across the game to steer. Pause is top right.';
   request();

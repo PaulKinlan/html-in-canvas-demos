@@ -136,6 +136,9 @@ loadSlots();
 // #endregion save
 
 // #region stack
+/** Turn a panel off or on. In Chromium 159 inert doesn't take an element inside a canvas out of the accessibility
+ *  tree, so it's hidden there with aria-hidden. See /fog-table/. */
+const away = (el, off) => { el.inert = off; el.ariaHidden = off ? 'true' : null; };
 // The stack of open panels. Only the top one is live; the others are inert, so focus can't reach them.
 const stack = [];
 let open = true;
@@ -167,8 +170,8 @@ function setOpen(v) {
   say(v ? 'Paused.' : 'The game is running. Press Menu, Escape or Start to pause.');
 }
 function sync() {
-  for (const p of panels) p.inert = p !== stack.at(-1);
-  reopen.inert = open;
+  for (const p of panels) away(p, p !== stack.at(-1));
+  away(reopen, open);
   stage.request();
 }
 function focusFirst(p) {
