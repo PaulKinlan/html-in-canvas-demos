@@ -292,12 +292,12 @@ void main() {
 
     // 6 radial sector dividers at 30, 90, 150, 210, 270, 330 degrees
     float secMod = abs(mod(ang + 0.52359878, 1.04719755) - 0.52359878);
-    float divLine = exp(-pow(secMod * max(dist, 24.0) / 1.15, 2.0)) * ringBand;
+    float divLine = exp(-pow(abs(secMod * max(dist, 24.0) / 1.15), 2.0)) * ringBand;
     col += vec3(0.48, 0.58, 0.80) * (0.24 * divLine * uMenuAlpha);
 
     // Inner & outer frosted bezel rims
-    float outerRim = exp(-pow((dist - rOuter) / 1.6, 2.0));
-    float innerRim = exp(-pow((dist - rInner) / 1.5, 2.0));
+    float outerRim = exp(-pow(abs((dist - rOuter) / 1.6), 2.0));
+    float innerRim = exp(-pow(abs((dist - rInner) / 1.5), 2.0));
     col += vec3(0.66, 0.78, 0.98) * (0.28 * outerRim + 0.36 * innerRim) * uMenuAlpha;
 
     // Central hub disc
@@ -311,18 +311,18 @@ void main() {
       float radRamp = smoothstep(rInner, rOuter, dist);
       col += uAccent * (0.22 + 0.34 * radRamp) * secGlow * uBeamStrength * uMenuAlpha;
 
-      float arcGlow = exp(-pow((dist - rOuter) / 3.2, 2.0)) * smoothstep(0.56, 0.24, abs(dSec));
+      float arcGlow = exp(-pow(abs((dist - rOuter) / 3.2), 2.0)) * smoothstep(0.56, 0.24, abs(dSec));
       col += mix(uAccent, vec3(1.0), 0.35) * (0.85 * arcGlow * uBeamStrength * uMenuAlpha);
 
       float dPtr = modAngle(ang - uPointerAngle);
       float beamLen = clamp(uPointerDist, rInner + 14.0, rOuter + 14.0);
       float beamRadial = smoothstep(10.0, 22.0, dist) * (1.0 - smoothstep(beamLen - 6.0, beamLen + 10.0, dist));
-      float beamCore = exp(-pow(dPtr / 0.13, 2.0)) * beamRadial;
-      float beamCone = exp(-pow(dPtr / 0.34, 2.0)) * beamRadial * 0.36;
-      float tipFlare = exp(-pow((dist - beamLen) / 8.0, 2.0)) * exp(-pow(dPtr / 0.22, 2.0));
+      float beamCore = exp(-pow(abs(dPtr / 0.13), 2.0)) * beamRadial;
+      float beamCone = exp(-pow(abs(dPtr / 0.34), 2.0)) * beamRadial * 0.36;
+      float tipFlare = exp(-pow(abs((dist - beamLen) / 8.0), 2.0)) * exp(-pow(abs(dPtr / 0.22), 2.0));
       col += mix(uAccent, vec3(1.0, 0.96, 0.9), 0.45) * (beamCore * 0.74 + beamCone + tipFlare * 0.65) * uBeamStrength * uMenuAlpha;
 
-      float pipGlow = exp(-pow((dist - (rInner - 5.0)) / 3.4, 2.0)) * exp(-pow(dPtr / 0.32, 2.0));
+      float pipGlow = exp(-pow(abs((dist - (rInner - 5.0)) / 3.4), 2.0)) * exp(-pow(abs(dPtr / 0.32), 2.0));
       col += mix(uAccent, vec3(1.0), 0.5) * (pipGlow * 0.9 * uBeamStrength * uMenuAlpha);
     }
 

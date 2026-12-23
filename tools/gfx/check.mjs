@@ -34,6 +34,13 @@
 //                   a call straight on getContext('2d'). A call that spreads
 //                   its arguments is not counted here; the guard measures it
 //                   when the page runs (docs/draw-size.md).
+//   shader-hash     fract(sin(x)) or fract(p * vec2(123.34, 456.21)) as a
+//                   random number. The product is so large that its last bits
+//                   are rounding, and a phone rounds them differently in two
+//                   cells that ask for the same corner, so noise shows lines.
+//                   Seen on the phone on /aurora-type/ (2026-12-23).
+//   shader-pow      pow(x, 2.0) and other even powers in a shader, where x can
+//                   be negative. GLSL and WGSL leave that undefined.
 //
 // An exception is written at the call, on the same line or the line above,
 // with the reason:
@@ -67,8 +74,25 @@ const RULES = [
   { rule: 'own-device', re: /(?<!\b(?:hid|usb|bluetooth|serial))\.requestDevice\s*\(/g, say: 'A second WebGPU device. Use webgpu() from /shared/backend.js.' },
   { rule: 'webgl-context', re: /getContext\(\s*['"`](?:webgl2?|experimental-webgl)['"`]/g, say: 'Another WebGL context. Draw every element on one canvas with ElementGL from /lib/element-gl.js.' },
   { rule: 'float-readback', re: /pixelFormat\s*:\s*['"`]rgba-float16['"`]/g, say: 'A float readback from a GPU canvas. It matched the losses on /hdr-glow/.' },
+  { rule: 'shader-hash', re: /\bfract\s*\(\s*(?:sin\s*\(|[\w.]+\s*\*\s*vec[234]f?\s*\(\s*\d{3,}\.)/g, say: 'A random number from fract() of something large. Phone GPUs round it differently in neighbouring cells, so noise made from it shows lines. Copy the whole-number hash() from /aurora-type/demo.js.' },
 ];
-const DRAW = /([\w$.#\]\[]*(?:getContext\(\s*['"`]2d['"`][^()]*\))?)\s*\.drawElementImage\s*\(/g;
+// pow() with one of these as the exponent is only ever a square or a fourth power, so a negative base is meant.
+const EVEN = /^[2468](?:\.0*)?$/;
+const NOT_NEGATIVE = /^(?:abs|max|clamp|saturate|smoothstep|length|distance)\s*\(/;
+// The two arguments of the pow() that opens at `open` (the index of its "("), or null.
+function powArgs(code, open) {
+  let depth = 0, comma = -1;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '(' || code[i] === '[') depth++;
+    else if (code[i] === ')' || code[i] === ']') { if (--depth === 0) return comma < 0 ? null : [code.slice(open + 1, comma).trim(), code.slice(comma + 1, i).trim()]; }
+    else if (code[i] === ',' && depth === 1) comma = i;
+  }
+  return null;
+}
+const DRAW = /\.drawElementImage\s*\(/g;
+// What the call is made on. Read backwards from the call: one pattern for both took a minute and a half on
+// the long runs of spaces that codeOnly() leaves in HTML.
+const TARGET = /[\w$.#\]\[]*(?:getContext\(\s*['"`]2d['"`][^()]*\))?(?=\s*$)/;
 // How many arguments the call that opens at `open` (the index of its "(") has, or -1 if one of them is spread.
 function countArgs(code, open) {
   let depth = 0, n = 0, any = false, quote = null;
@@ -145,12 +169,16 @@ export async function checkGfx(root) {
       (why ? allowed : problems).push({ file: rel, line, rule, say, why, text: lines[line - 1].trim().slice(0, 110) });
     };
     for (const { rule, re, say } of RULES) for (const m of code.matchAll(re)) hit(rule, lineOf(m.index), say);
+    for (const m of code.matchAll(/(?<![.\w])pow\s*\(/g)) {
+      const args = powArgs(code, m.index + m[0].length - 1);
+      if (args && EVEN.test(args[1]) && !NOT_NEGATIVE.test(args[0])) hit('shader-pow', lineOf(m.index), 'pow() of a number that can be negative is undefined in a shader, and a GPU may answer NaN, which is drawn black. Multiply it by itself, or write pow(abs(x), 2.0).');
+    }
     for (const m of code.matchAll(DRAW)) {
       const n = countArgs(code, m.index + m[0].length - 1);
       if (n < 0 || n >= 5) continue;
       const line = lineOf(m.index + m[0].length - 1);
       // Plainly unscaled: a context taken and used in one expression, or reset() just before with no scale after it.
-      if (/getContext\(\s*['"`]2d['"`][^()]*\)$/.test(m[1])) continue;
+      if (/getContext\(\s*['"`]2d['"`][^()]*\)$/.test(code.slice(Math.max(0, m.index - 300), m.index).match(TARGET)?.[0] ?? '')) continue;
       const before = code.split('\n').slice(Math.max(0, line - 2), line).join('\n');
       const upTo = before.slice(0, before.lastIndexOf('.drawElementImage')), reset = upTo.lastIndexOf('.reset(');
       if (reset >= 0 && !/\.(scale|setTransform|transform)\s*\(/.test(upTo.slice(reset))) continue;

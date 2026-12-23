@@ -216,11 +216,7 @@ uniform float uReduced;
 in vec2 vUv;
 out vec4 outColor;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(234.34, 435.345));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 vec2 hash22(vec2 p) {
   float n = hash21(p);
@@ -268,7 +264,7 @@ void main() {
     float n1 = valueNoise(nebUv);
     float n2 = valueNoise(nebUv * 2.15 + 4.3);
     float nebula = smoothstep(0.32, 0.88, n1 * 0.65 + n2 * 0.35);
-    float upperBand = exp(-pow((screenUv.y - 0.66) * 2.8, 2.0));
+    float upperBand = exp(-pow(abs((screenUv.y - 0.66) * 2.8), 2.0));
     spaceCol += vec3(0.036, 0.052, 0.135) * nebula * (0.45 + 0.55 * upperBand);
     spaceCol += vec3(0.075, 0.052, 0.016) * nebula * upperBand * 0.42;
 

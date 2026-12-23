@@ -187,8 +187,8 @@ void main() {
 
   float envelope = smoothstep(0.0, 0.05, uProgress) * smoothstep(1.0, 0.95, uProgress);
   float leakAmp = clamp(uLeakIntensity, 0.0, 2.0) * envelope;
-  float frontGlow = exp(-pow(gap / 0.13, 2.0));
-  float wideFlare = exp(-pow((gap - 0.02) / 0.28, 2.0));
+  float frontGlow = exp(-pow(abs(gap / 0.13), 2.0));
+  float wideFlare = exp(-pow(abs((gap - 0.02) / 0.28), 2.0));
   float hotspot = exp(-distFlare * (uStyle == 2 ? 2.6 : 3.8)) * envelope;
 
   // Prism chroma offset splitting RGB channels along the leading flare front.
@@ -212,7 +212,7 @@ void main() {
   float outA = clamp(mix(alphaA, alphaB, mixB), 0.0, 1.0);
 
   // Dark film-gate scorch contrast right beside the overexposed burn front.
-  float scorchBand = exp(-pow((abs(gap) - 0.085) / 0.042, 2.0)) * clamp(uLeakIntensity, 0.20, 1.6) * envelope;
+  float scorchBand = exp(-pow(abs((abs(gap) - 0.085) / 0.042), 2.0)) * clamp(uLeakIntensity, 0.20, 1.6) * envelope;
   vec3 darkEmulsion = uStyle == 1 ? vec3(0.015, 0.028, 0.064) : vec3(0.036, 0.016, 0.012);
   baseCol = mix(baseCol, darkEmulsion, scorchBand * 0.65);
 

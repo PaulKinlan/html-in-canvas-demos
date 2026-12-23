@@ -524,7 +524,7 @@ void main() {
   if (vUv.y < h) {
     float t = vUv.y / max(h, 0.01);
     col = mix(topCol * 1.15, mix(topCol, accent, 0.24), pow(t, 1.6));
-    float aura = exp(-pow((vUv.x - 0.5) * 2.2, 2.0) - pow((vUv.y - h * 0.72) * 3.0, 2.0));
+    float aura = exp(-pow(abs((vUv.x - 0.5) * 2.2), 2.0) - pow(abs((vUv.y - h * 0.72) * 3.0), 2.0));
     col += accent * aura * (0.16 + 0.16 * uGlow);
   } else {
     float fy = (vUv.y - h) / max(1.0 - h, 0.01);

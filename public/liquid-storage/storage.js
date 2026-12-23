@@ -260,11 +260,7 @@ float waveSlope(float x, float phase, float energy, float seed) {
   return amp * (d1 + d2 + d3);
 }
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 float bubbles(vec2 uvLocal, float phase, float energy, float seed) {
   if (uReducedMotion > 0.5 || energy < 0.015) return 0.0;
@@ -332,7 +328,7 @@ vec3 shadeTank(vec2 uv, vec4 tex, vec4 rect) {
 
   // Empty tinted glass backdrop.
   vec3 glass = vec3(0.075, 0.115, 0.195);
-  float glassSpec = exp(-pow((xNorm + 0.34) * 6.5, 2.0)) * 0.17 + exp(-pow((xNorm - 0.42) * 10.0, 2.0)) * 0.09;
+  float glassSpec = exp(-pow(abs((xNorm + 0.34) * 6.5), 2.0)) * 0.17 + exp(-pow(abs((xNorm - 0.42) * 10.0), 2.0)) * 0.09;
   vec3 col = glass + vec3(0.55, 0.76, 1.0) * glassSpec;
 
   // Layer bands from bottom (System) to top (Cache).
@@ -478,8 +474,8 @@ vec3 shadeMeter(vec2 uv, vec4 tex, vec4 rect, float level, int paletteIdx, float
   float fillFront = level + (tiltShift + waveShift) * edgeGate(level);
   float inFluid = (1.0 - smoothstep(fillFront - aa, fillFront + aa, xBar)) * smoothstep(0.002, 0.015, level);
 
-  float cylShade = 1.0 - pow(yBar * 1.65, 2.0) * 0.28;
-  float glassHighlight = exp(-pow((yBar + 0.28) * 9.0, 2.0)) * 0.24;
+  float cylShade = 1.0 - pow(abs(yBar * 1.65), 2.0) * 0.28;
+  float glassHighlight = exp(-pow(abs((yBar + 0.28) * 9.0), 2.0)) * 0.24;
 
   vec3 emptyTube = vec3(0.09, 0.135, 0.22) + vec3(0.45, 0.66, 0.95) * glassHighlight * 0.65;
   vec3 fluid = fluidPalette(paletteIdx, xBar * 0.75 + 0.20) * cylShade;

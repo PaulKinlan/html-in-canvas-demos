@@ -188,11 +188,7 @@ uniform vec2 uViewport;
 in vec2 vUv;
 out vec4 outColor;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+float hash21(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 
 vec3 timeMachineBackdrop(vec2 uv, float t, float scroll) {
   vec2 centered = (uv - vec2(0.5, 0.44)) * vec2(uViewport.x / max(uViewport.y, 1.0), 1.0);

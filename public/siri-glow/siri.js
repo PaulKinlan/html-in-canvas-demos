@@ -137,7 +137,7 @@ void main() {
     mix(glassBg.g, tG.g, tG.a),
     mix(glassBg.b, tB.b, tB.a)
   );
-  float spec = exp(-pow((p.y + halfSz.y * 0.55) / (halfSz.y * 0.16), 2.0))
+  float spec = exp(-pow(abs((p.y + halfSz.y * 0.55) / (halfSz.y * 0.16)), 2.0))
              * smoothstep(halfSz.x, halfSz.x - halfSz.y * 1.2, abs(p.x));
   inside += vec3(spec * 0.16);
   inside += rim * exp(min(d, 0.0) / 2.5) * (0.55 + 0.45 * uPulse);

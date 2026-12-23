@@ -361,7 +361,7 @@ void main() {
       float pullDist = length(uCurrCenters[i] - uRestCenters[i]);
       float away = clamp(pullDist / 16.0, 0.0, 1.0);
       float inner = 1.0 - smoothstep(-1.5, 1.0, sd);
-      float rim = exp(-pow(sd / 1.25, 2.0));
+      float rim = exp(-pow(abs(sd / 1.25), 2.0));
       col = mix(col, col * 0.54, inner * 0.48);
       col += mix(vec3(0.24, 0.33, 0.50), uAccent, away * 0.85) * (rim * (0.24 + 0.42 * away));
     }
@@ -387,7 +387,7 @@ void main() {
       float ang = atan(dp.y, dp.x);
       float dashShift = uReduced > 0.5 ? 0.0 : uTime * 0.9;
       float dash = smoothstep(-0.15, 0.25, sin(ang * 24.0 + dashShift));
-      float escRing = exp(-pow((r - uPullRadius) / 1.5, 2.0));
+      float escRing = exp(-pow(abs((r - uPullRadius) / 1.5), 2.0));
       col += mix(uAccent, vec3(1.0, 0.62, 0.42), 0.38) * (0.44 * escRing * mix(0.42, 1.0, dash) * uPointerActive);
 
       // Curved flux arcs connecting pointer pole to engaged buttons
@@ -406,9 +406,9 @@ void main() {
           float bow = sin(clamp(t, 0.0, 1.0) * 3.14159265);
           float spread = clamp(abLen * 0.30, 10.0, 32.0);
           float lineGlow =
-            exp(-pow(s / 1.9, 2.0)) +
-            0.78 * exp(-pow((s - spread * bow) / 1.75, 2.0)) +
-            0.78 * exp(-pow((s + spread * bow) / 1.75, 2.0));
+            exp(-pow(abs(s / 1.9), 2.0)) +
+            0.78 * exp(-pow(abs((s - spread * bow) / 1.75), 2.0)) +
+            0.78 * exp(-pow(abs((s + spread * bow) / 1.75), 2.0));
           float pulse = uReduced > 0.5 ? 0.85 : (0.64 + 0.36 * sin(t * 15.0 - uTime * 6.5));
           float ends = smoothstep(-0.06, 0.08, t) * (1.0 - smoothstep(0.92, 1.06, t));
           col += mix(uAccent, vec3(1.0), 0.25) * (lineGlow * 0.54 * pulse * ends * eng * uPointerActive);
@@ -416,7 +416,7 @@ void main() {
       }
 
       // Pointer magnetic pole core glow
-      float poleGlow = exp(-pow(r / 16.0, 2.0)) * 0.48 + exp(-pow(r / 4.2, 2.0)) * 0.72;
+      float poleGlow = exp(-pow(abs(r / 16.0), 2.0)) * 0.48 + exp(-pow(abs(r / 4.2), 2.0)) * 0.72;
       col += mix(uAccent, vec3(1.0), 0.45) * (poleGlow * uPointerActive);
     }
 

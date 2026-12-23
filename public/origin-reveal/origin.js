@@ -249,19 +249,19 @@ void main() {
   vec3 col = mix(colA, colB, insideMask);
 
   // Subtle meniscus darkening on the outer edge for contrast against bright paper.
-  float outerLip = exp(-pow((u - 0.65) / 0.28, 2.0)) * ringMask;
+  float outerLip = exp(-pow(abs((u - 0.65) / 0.28), 2.0)) * ringMask;
   col *= (1.0 - 0.24 * outerLip);
 
   // Spectral dispersion shoulders (cool cyan inner rim, warm amber outer rim).
   float shimmer = uReduced > 0.5 ? 0.48 : 1.0;
-  float shoulder = exp(-pow((abs(u) - 0.42) / 0.36, 2.0)) * ringMask;
+  float shoulder = exp(-pow(abs((abs(u) - 0.42) / 0.36), 2.0)) * ringMask;
   vec3 prismCol = mix(vec3(0.18, 0.78, 1.0), vec3(1.0, 0.42, 0.18), smoothstep(-0.65, 0.65, u));
   col += prismCol * shoulder * 0.28 * shimmer;
 
   // Crisp specular glint along the circular optical circumference.
-  float rimCore = exp(-pow(sd / max(1.4, ringW * 0.12), 2.0)) * edgeFade;
+  float rimCore = exp(-pow(abs(sd / max(1.4, ringW * 0.12)), 2.0)) * edgeFade;
   float glintDir = 0.55 + 0.45 * pow(abs(dot(radDir, normalize(vec2(-0.65, -0.76)))), 2.0);
-  float glowBand = exp(-pow(sd / max(3.5, ringW * 0.38), 2.0)) * edgeFade;
+  float glowBand = exp(-pow(abs(sd / max(3.5, ringW * 0.38)), 2.0)) * edgeFade;
   col = mix(col, vec3(0.98, 0.99, 1.0), clamp(rimCore * (0.62 + 0.34 * glintDir) * shimmer, 0.0, 0.92));
   col += vec3(0.45, 0.85, 1.0) * glowBand * 0.18 * shimmer;
 
