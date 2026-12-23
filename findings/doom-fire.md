@@ -33,10 +33,15 @@ All rows below were measured by the page's live checks, in JavaScript, on an 80 
 - The original's flames lean left by half a cell a row. With the paper in the way that burned a sharp diagonal hole, so the Wind slider starts at half a cell to the right, which cancels it. The slider at the centre gives the original's lean.
 - At the top of the "How high it burns" slider the base fire covered the whole note. The slider stops at a loss of 0.34, a little above the original's height.
 
+## Found in the review of 2026-12-23
+
+- The burnt edge's noise used the old `fract(p * vec2(123.34, 456.21))` hash, missed by the fix that went round the other pages. Neighbouring cells can round it differently on a phone GPU, which showed as a line down the page on /aurora-type/. It uses the whole-number hash now. Not yet looked at on the phone.
+- The fire's dice used it too, and there two cells have to get the same roll for the cell below them, or a flame is copied twice or lost.
+
 ## Not verified
 
 - Speed on the phone: the page sends a `doom-fire-perf` report after 2.5 seconds of drawing.
-- That touch works for a drag on the paper. A horizontal drag lights a line, a vertical one scrolls (`touch-action: pan-y`). A press on the paper away from the controls lights it in the test browser.
+- That touch works for a drag on the paper. A drag on the paper lights a line in any direction. Below the paper a finger scrolls the page. A press on the paper away from the controls lights it in the test browser.
 
 ## For the index
 

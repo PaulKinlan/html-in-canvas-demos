@@ -14,6 +14,8 @@ const glass = (W) => [W / 2, 222, W / 2 - 14, 208];
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
@@ -70,7 +72,7 @@ void main() {
     // The lid.
     vec2 q = (p - uDish.xy) / uDish.zw; c += vec3(0.75, 0.92, 1.0) * 0.055 * smoothstep(0.02, 0.0, abs(q.x * 0.8 + q.y * 0.6 + 0.78) - 0.16) ; c += vec3(0.7, 0.9, 1.0) * 0.035 * smoothstep(0.02, 0.0, abs(q.x * 0.8 + q.y * 0.6 + 0.50) - 0.04);
   }
-  float rim = smoothstep(-7.0, -5.5, d) * smoothstep(6.0, 4.5, d), sun = dot(normalize(vec2(dFdx(d), -dFdy(d)) + 1e-5), normalize(vec2(-0.6, -0.8))); vec3 edge = mix(c * 0.65, vec3(0.62, 0.78, 0.80), 0.20 + 0.20 * exp(-pow((d + 4.0) / 1.2, 2.0)) + 0.34 * exp(-pow((d - 3.6) / 1.3, 2.0)) * (0.4 + 0.8 * max(sun, 0.0))) ; c = mix(c, edge, rim);
+  float rim = smoothstep(-7.0, -5.5, d) * smoothstep(6.0, 4.5, d), sun = dot(normalize(vec2(dFdx(d), -dFdy(d)) + 1e-5), normalize(vec2(-0.6, -0.8))); vec3 edge = mix(c * 0.65, vec3(0.62, 0.78, 0.80), 0.20 + 0.20 * exp(-sq((d + 4.0) / 1.2)) + 0.34 * exp(-sq((d - 3.6) / 1.3)) * (0.4 + 0.8 * max(sun, 0.0))) ; c = mix(c, edge, rim);
   // Pale boxes are paper labels.
   if (d > 8.0) { float shadow = plate(texture(uPage, vUv - vec2(2.0, 3.0) * f)); c *= 1.0 - 0.5 * shadow; c = mix(c, t.rgb * (0.95 + 0.05 * noise(p * vec2(0.7, 0.8))), t.a); }
   c *= 1.0 - 0.22 * pow(length(vUv - 0.5) * 1.25, 3.0); outColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 220.0, 1);

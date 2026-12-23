@@ -2,6 +2,7 @@
 // straight lines in the open. The rings are the lines where the distance to the nearest letter is the same.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { InkDistance } from '/lib/ink-distance.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
@@ -103,6 +104,7 @@ const scene = pageScene(canvas, page, {
 
 // #region hand
 const spot = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+dragDraws(canvas);
 canvas.addEventListener('pointerdown', (e) => { if (e.target.closest('input, button, label, h2')) return; hand = { id: e.pointerId, at: spot(e), way: null }; });
 addEventListener('pointermove', (e) => {
   if (hand?.id !== e.pointerId) return;

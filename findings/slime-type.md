@@ -21,6 +21,10 @@ What the simulation needed, each measured the same way:
 | The same, and all exploring for the first 150 to 260 steps | 4 or 5 of 5 on a start, 3 of 5 after a drag |
 | The same, and a starving cell is born again on some ink | 5 of 5 every time |
 
+## Found in the review of 2026-12-23
+
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), the dish was black. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+
 ## Facts for the index
 
 - A shader can pick a random point of an element's ink by testing one random spot per step for each particle. No readback and no list.
