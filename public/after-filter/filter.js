@@ -88,7 +88,7 @@ function buildSquare() {
 
   // The café's sign board, on two legs, with a lamp post in front of its right-hand end.
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a3122, roughness: 0.7 });
-  for (const x of [-0.98, 0.98]) {
+  for (const x of [-1.18, 1.18]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.7, 0.06), wood);
     leg.position.set(-0.6 + x, 0.85, -1.2);
     scene.add(leg);
@@ -123,16 +123,17 @@ function buildElements() {
   const hudEl = $('hud');
   hud = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
   hud.renderOrder = 100;
+  hud.userData.noOcclude = true; // it covers the whole view: as an occluder it would hide the sign from every press
   camera.add(hud);
   surfaces.add(hudEl, hud, { hit: 'planar' });
 
   const signEl = $('sign');
   sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }));
   sign.position.set(-0.6, 1.2, -1.17);
-  sign.scale.set(2.0, 2.0 * signEl.offsetHeight / signEl.offsetWidth, 1);
+  sign.scale.set(2.4, 2.4 * signEl.offsetHeight / signEl.offsetWidth, 1);
   scene.add(sign);
   surfaces.add(signEl, sign, { hit: 'planar' });
-  new ResizeObserver(() => sign.scale.set(2.0, 2.0 * signEl.offsetHeight / signEl.offsetWidth, 1)).observe(signEl);
+  new ResizeObserver(() => sign.scale.set(2.4, 2.4 * signEl.offsetHeight / signEl.offsetWidth, 1)).observe(signEl);
   setMode(state.mode);
 }
 function setMode(mode) {

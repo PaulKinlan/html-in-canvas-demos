@@ -92,6 +92,31 @@ export function checks() {
       },
     },
     {
+      name: 'The button on the sign takes a press in both modes',
+      why: 'Projects the centre of "Order soup" to the screen, puts the pointer there as a press does (so anything in front of the sign gets its say), and asks what is under it, before and after the filter.',
+      apart: true,
+      timeout: 15000,
+      run: async () => {
+        const f = await F();
+        const b = document.querySelector('#sign button');
+        const out = [];
+        for (const mode of ['before', 'after']) {
+          f.setMode(mode);
+          await f.frames(2);
+          const r = f.signRect(b, 0.5), cr = f.canvas.getBoundingClientRect();
+          const x = cr.left + r.x, y = cr.top + r.y;
+          f.surfaces.pointer = { x, y, type: 'touch' };
+          f.surfaces.update();
+          b.toggleAttribute('data-probe');
+          const hit = document.elementFromPoint(x, y);
+          out.push({ mode, ok: hit === b || b.contains(hit), got: hit?.localName });
+        }
+        f.surfaces.pointer = null;
+        f.setMode('before');
+        return need(out.every((o) => o.ok), out.map((o) => `${o.mode}: ${o.ok ? 'the button' : `<${o.got}>`}`).join(', '));
+      },
+    },
+    {
       name: 'The browser can read the HUD text back with TextDetector',
       why: 'Shape Detection\'s TextDetector would let the page check readability by reading the words. It is behind a flag in Chrome.',
       expect: 'fail',

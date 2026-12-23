@@ -10,9 +10,12 @@ A three.js town square goes through a painterly full-screen filter that stands i
 | Does HUD text drawn after the filter stay as it was? | yes (measured) | 100.0% match, mean difference 0.0. |
 | Can a sign in the world be drawn after the filter and still go behind the scene? | yes (measured) | Dish names 100.0% match; where the lamp post crosses the sign, hiding the post changes the picture by 199 levels, so the post (filtered) is in front of the sign (unfiltered). |
 | Before the filter, does the drawn button stay over its hit box? | no (measured) | The warp moves the Map button's picture 4.6 CSS pixels from its hit box at full strength. The hit box doesn't move, so a press on the edge you see can miss. |
+| Does the sign's button take a press? | yes (measured) | With the pointer set at the button's projected centre, `elementFromPoint()` reached it before and after the filter. The first version failed: the HUD plane covers the whole view, counted as in front of the sign and parked its hit box (found by a review thread on 2026-12-23). |
 | Can the page read its own text back with `TextDetector`? | no (measured) | `TextDetector` is missing (Shape Detection text is behind a flag). The page counts pixels against an unfiltered render instead. |
 
 ## Things that bit
+
+- A full-screen HUD plane is an occluder for every press unless it has `userData.noOcclude`. The sign's button never worked until that was set. A check now presses it the way a finger does.
 
 - The third pass drew `scene.background` again and covered the filtered frame with sky. It is set to null for that pass.
 - The sign check first counted the whole menu and got 95.6%: the prices sit behind the lamp post, and the post is filtered in one render and not in the reference. It counts the dish names now.
