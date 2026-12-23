@@ -107,7 +107,7 @@ $('tr-speed').addEventListener('change', (e) => { say.value = `Speed ${e.target.
 queue.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-track]'); if (!b) return;
   $('tr-title').textContent = b.dataset.track; $('tr-artist').textContent = b.dataset.artist; pos = 0; $('tr-pos').value = 0;
-  say.value = `Playing “${b.dataset.track}”, picked from behind the card.`; drawBars(); stage.request();
+  say.value = playing ? `Playing “${b.dataset.track}”, picked from behind the card.` : `“${b.dataset.track}” picked from behind the card. Press Play to start it.`; drawBars(); stage.request();
 });
 desk.addEventListener('input', () => stage.request());
 drawBars();

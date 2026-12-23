@@ -35,19 +35,27 @@ let pos = 0, vel = 0, drag = null, lastWhole = 0;
 const N = cards.length;
 desk.addEventListener('pointerdown', (e) => {
   if (!e.target.closest?.('#rf-thumb')) return;
-  e.preventDefault(); drag = { id: e.pointerId, y: e.clientY, t: e.timeStamp, v: 0 }; desk.setPointerCapture(e.pointerId); stage.request();
+  e.preventDefault(); target = null; vel = 0; drag = { id: e.pointerId, y: e.clientY, t: e.timeStamp, v: 0 }; desk.setPointerCapture(e.pointerId); stage.request();
 }, { capture: true });
 desk.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
   pos = clamp(pos + dy / 16, 0, N - 1); drag.v = (dy / 16) / dt * 16.7; drag.y = e.clientY; drag.t = e.timeStamp; stage.request();
 });
-const let_go = (e) => { if (!drag || e.pointerId !== drag.id) return; vel = e.type === 'pointercancel' ? 0 : drag.v; drag = null; stage.request(); };
+const let_go = (e) => { if (!drag || e.pointerId !== drag.id) return; // A finger held still before lifting keeps no speed from its last move.
+  vel = e.type === 'pointercancel' || e.timeStamp - drag.t > 80 ? 0 : drag.v; drag = null; stage.request(); };
 desk.addEventListener('pointerup', let_go);
 desk.addEventListener('pointercancel', let_go);
 $('rf-prev').addEventListener('click', () => { vel = 0; target = Math.max(0, Math.round(pos) - 1); stage.request(); });
 $('rf-next').addEventListener('click', () => { vel = 0; target = Math.min(N - 1, Math.round(pos) + 1); stage.request(); });
 let target = null;
+// The strip is a slider for the keyboard too: arrows and Page keys move a card, Home and End go to the ends.
+thumb.addEventListener('keydown', (e) => {
+  const to = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 }[e.key];
+  if (to == null && e.key !== 'Home' && e.key !== 'End') return;
+  e.preventDefault(); vel = 0;
+  target = e.key === 'Home' ? 0 : e.key === 'End' ? N - 1 : clamp(Math.round(pos) + to, 0, N - 1); stage.request();
+});
 // #endregion riffle
 
 // #region paint
@@ -70,7 +78,7 @@ const stage = mount(desk, (ctx, w, h) => {
     else { const r = Math.round(pos); vel = 0; if (Math.abs(r - pos) > 0.004) { pos += (r - pos) * (reducedMotion() ? 1 : 0.25); busy = true; } else pos = r; }
   }
   const whole = Math.floor(pos + 1e-6), f = pos - whole;
-  if (whole !== lastWhole) { navigator.vibrate?.(4); lastWhole = whole; }
+  if (whole !== lastWhole) { navigator.vibrate?.(4); lastWhole = whole; thumb.setAttribute('aria-valuenow', whole + 1); }
   const cw = cards[0].offsetWidth, ch = cards[0].offsetHeight, x = Math.round((w - cw - 40) / 2) + 8, y = 26;
   ctx.fillStyle = '#3b2f2a'; ctx.fillRect(0, 0, w, h);
   // Cards already over lie face down on the left; the ones still to come show their edges under the stack.
