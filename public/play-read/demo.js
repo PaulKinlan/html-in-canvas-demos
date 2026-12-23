@@ -132,7 +132,7 @@ function makePaper(w, h, dpr) {
   let gr = g.createRadialGradient(w / 2, h * 0.4, 40, w / 2, h / 2, Math.max(w, h) * 0.75); gr.addColorStop(0, '#fbf3df'); gr.addColorStop(1, '#e6d4ae');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(120,90,40,${(hash(i + 5) * 0.06).toFixed(3)})`; g.fillRect(hash(i * 2 + 1) * w, hash(i * 2 + 2) * h, 1, 1); }
-  g.strokeStyle = 'rgba(160,60,40,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(10, 0); g.lineTo(10, h); g.stroke();
+  g.strokeStyle = 'rgba(160,60,40,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(5, 0); g.lineTo(5, h); g.stroke();
   return c;
 }
 // One paper lantern hanging from an arm on its post: k is how lit it is (0 to 1 and a little over when it pulses).
