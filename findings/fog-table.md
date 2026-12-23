@@ -1,6 +1,6 @@
 # A map where the fog decides what you can press (`/fog-table/`)
 
-Measured in headless Chromium 159.0.8154.112 (412 px wide) on 2026-12-23. Not run on the phone.
+Measured in headless Chromium 159.0.8154.112 (412 px wide) on 2026-12-23. The frame rate is also from the phone.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -13,10 +13,12 @@ Measured in headless Chromium 159.0.8154.112 (412 px wide) on 2026-12-23. Not ru
 
 Script in the paint event: 1.2 to 1.8 ms a frame, most of it the fog, which is worked out in JavaScript at 108 by 126 pixels.
 
+**On an Android phone (Chrome 161, reported by the page on 2026-12-23): 68 paints a second**, 2.2 ms of script a frame, canvas 1248 by 1946.
+
 ## Not verified
 
 - What TalkBack or another screen reader says. The tree was read by script.
-- Frame rate on the phone (`fog-table-perf` report after 8 s).
+- A whole game by finger on a phone.
 
 ## For the index
 

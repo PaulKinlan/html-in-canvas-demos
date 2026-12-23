@@ -1,6 +1,6 @@
 # A robot with its controls on its back (`/boiler-bot/`)
 
-Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide, device scale 1) on 2026-12-23. Not run on the phone.
+Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide, device scale 1) on 2026-12-23. The frame rate is also from the phone.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -14,9 +14,11 @@ Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide, d
 
 Script in the paint event: 0.8 to 1.0 ms a frame on average. That leaves out the drawing itself, which happens later.
 
+**On an Android phone (Chrome 161, reported by the page on 2026-12-23): 73 paints a second**, 0.7 ms of script a frame, canvas 1248 by 1808.
+
 ## Not verified
 
-- Frame rate on the phone. The page sends `boiler-bot-perf` after 8 s and `boiler-bot-hits` from the Measure button.
+- Hit boxes on the phone. The Measure button sends a `boiler-bot-hits` report.
 - A finger that stays still while a control moves under it.
 - A real gamepad, and a screen reader.
 
