@@ -599,7 +599,7 @@ export function buildStreet(splats, density = 1, part = 'scenery', signs = []) {
       for (const [bx, by, bz] of [[0.5, 3.4, 0.2], [-0.45, 3.5, -0.3], [0.1, 3.7, 0.55], [-0.1, 3.9, -0.6]]) line('trees', new V3(tx, 2.4, tz), new V3(tx + bx, by, tz + bz), 0.045, bark);
       // A crown of overlapping clumps of leaves: bright and yellow where the sun reaches,
       // darker inside.
-      const clumps = [[0, 3.9, 0, 1.25], [0.75, 3.6, 0.3, 0.85], [-0.7, 3.7, -0.35, 0.9], [0.2, 4.55, -0.2, 0.9], [-0.25, 3.35, 0.65, 0.75], [0.3, 3.5, -0.8, 0.75]];
+      const clumps = [[0, 3.9, 0, 1.25], [0.75, 3.6, 0.3, 0.85], [-0.7, 3.7, -0.35, 0.9], [0.2, 4.55, -0.2, 0.9], [-0.25, 3.35, 0.65, 0.75], [0.3, 3.5, -0.8, 0.75], [0.4, 3.05, -0.3, 0.7]];
       const leaves = Math.round(10000 * density);
       for (let k = 0; k < leaves; k++) {
         const [cx, cy, cz, cr] = clumps[k % clumps.length];
