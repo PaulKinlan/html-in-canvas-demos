@@ -15,8 +15,10 @@
 
 // #region rules
 /** The elements and attributes a level may use. Everything else is dropped before it is built. */
-const TAGS = new Set(['ARTICLE', 'SECTION', 'NAV', 'H1', 'H2', 'H3', 'P', 'UL', 'OL', 'LI', 'A', 'FORM', 'LABEL', 'INPUT', 'BUTTON', 'SELECT', 'OPTION', 'EM', 'STRONG', 'B', 'I', 'CODE', 'SMALL', 'BR', 'SPAN', 'KBD', 'MARK', 'S']);
-const ATTRS = new Set(['id', 'href', 'action', 'type', 'name', 'value', 'pattern', 'required', 'min', 'max', 'step', 'minlength', 'maxlength', 'placeholder', 'autocomplete', 'inputmode', 'title', 'lang', 'dir', 'aria-label', 'aria-describedby', 'for', 'selected', 'checked', 'spellcheck', 'autocapitalize', 'class']);
+const TAGS = new Set(['ARTICLE', 'SECTION', 'NAV', 'ASIDE', 'FIGURE', 'FIGCAPTION', 'IMG', 'VIDEO', 'OUTPUT', 'FIELDSET', 'LEGEND', 'H1', 'H2', 'H3', 'P', 'UL', 'OL', 'LI', 'A', 'FORM', 'LABEL', 'INPUT', 'BUTTON', 'SELECT', 'OPTION', 'EM', 'STRONG', 'B', 'I', 'CODE', 'SMALL', 'BR', 'SPAN', 'KBD', 'MARK', 'S']);
+const ATTRS = new Set(['id', 'href', 'action', 'type', 'name', 'value', 'pattern', 'required', 'min', 'max', 'step', 'minlength', 'maxlength', 'placeholder', 'autocomplete', 'inputmode', 'title', 'lang', 'dir', 'aria-label', 'aria-describedby', 'for', 'selected', 'checked', 'spellcheck', 'autocapitalize', 'class', 'src', 'alt', 'hidden', 'muted', 'loop', 'autoplay', 'playsinline', 'width', 'height', 'disabled']);
+/** A picture or video may only come from this site, by a relative path. */
+const LOCAL = /^(?!.*\.\.)[\w-]+(\/[\w-]+)*\.(svg|png|jpe?g|webp|webm|mp4)$/i;
 // #endregion rules
 
 // #region clean
@@ -36,6 +38,7 @@ export function clean(html) {
         if (!ATTRS.has(name)) { child.removeAttribute(a.name); continue; }
         // Only in-page links and form targets: a level never leaves the page.
         if ((name === 'href' || name === 'action') && !/^#[\w-]+$/.test(a.value.trim())) child.removeAttribute(a.name);
+        if (name === 'src' && !LOCAL.test(a.value.trim())) child.removeAttribute(a.name);
       }
       walk(child);
     }
@@ -67,12 +70,16 @@ export function plan(source) {
   const sections = [...source.querySelectorAll('section')];
   const title = source.querySelector('h1:not(section h1)')?.textContent.trim() || '';
   // <article class="theme-carriage"> dresses the rooms as a railway carriage. Anything else is stone.
-  const theme = source.querySelector('[class*="theme-"]')?.className.match(/\btheme-(\w+)/)?.[1] ?? 'stone';
+  const theme = source.querySelector('article')?.className.match(/\btheme-(\w+)/)?.[1] ?? 'stone';
   const rooms = sections.map((section, i) => ({
     i, section, id: section.id || `room-${i}`,
     name: (section.querySelector('h1, h2, h3')?.textContent ?? `Room ${i + 1}`).trim(),
     heading: section.querySelector(':scope > h1, :scope > h2, :scope > h3'),
-    notes: [...section.querySelectorAll(':scope > p, :scope > ul, :scope > ol')],
+    // Notes, pictures, videos and mirrors all hang on the walls in document order.
+    notes: [...section.querySelectorAll(':scope > p, :scope > ul, :scope > ol, :scope > figure, :scope > aside')],
+    // <section class="theme-mirror prop-well"> picks the look of one room and the things standing in it.
+    theme: section.className.match(/\btheme-(\w+)/)?.[1] ?? theme,
+    props: [...section.classList].filter((c) => c.startsWith('prop-')).map((c) => c.slice(5)),
     links: [...section.querySelectorAll(':scope > a[href], :scope > nav a[href]')],
     forms: [...section.querySelectorAll(':scope > form')],
     cell: null, doors: [], slots: [], entry: 0,
@@ -86,10 +93,10 @@ export function plan(source) {
   const queue = [rooms[0]];
   const seen = new Set([rooms[0]]);
   // In document order, so whoever writes the level decides which exit gets the wall straight ahead.
-  const exits = (room) => [...room.section.querySelectorAll(':scope > a[href], :scope > nav a[href], :scope > form[action]')]
+  const exits = (room) => [...room.section.querySelectorAll(':scope > a[href], :scope > nav a[href], :scope > form[action], :scope > aside a[href]')]
     .map((el) => el.tagName === 'FORM'
       ? { el, kind: 'form', to: byEl.get(target(source, el.getAttribute('action'))) }
-      : { el, kind: 'link', to: byEl.get(target(source, el.getAttribute('href'))) })
+      : { el, kind: el.closest('aside') ? 'glass' : 'link', to: byEl.get(target(source, el.getAttribute('href'))) })
     .filter((e) => e.to && e.to !== room);
   while (queue.length) {
     const room = queue.shift();
@@ -97,6 +104,13 @@ export function plan(source) {
       const used = new Set(room.doors.map((d) => d.wall));
       const to = exit.to;
       let wall = -1;
+      if (exit.kind === 'glass') {
+        // A link in a mirror goes to another world: a room far away from the rest, with no wall of its own here.
+        if (!to.cell) { let x = room.cell[0] + 40; while (taken.has(key(x, room.cell[1]))) x++; to.cell = [x, room.cell[1]]; to.entry = 0; taken.set(key(...to.cell), to); }
+        doors.push({ from: room, to, el: exit.el, kind: 'glass', wall: -1, portal: true, open: true, mounted: false });
+        if (!seen.has(to)) { seen.add(to); queue.push(to); }
+        continue;
+      }
       if (to.cell) {
         // Already placed: a real doorway when it is next door, otherwise a portal on any free wall.
         const d = DIRS.findIndex(([dx, dz]) => room.cell[0] + dx === to.cell[0] && room.cell[1] + dz === to.cell[1]);
@@ -161,9 +175,13 @@ function slots(room) {
     const slot = (door && take((f) => f.wall === door.wall)) ?? take(() => true);
     if (slot) out.push({ ...slot, el: form, kind: 'form' });
   }
-  for (const note of room.notes) {
-    const slot = take(() => true);
-    if (slot) out.push({ ...slot, el: note, kind: 'note' });
+  // Pictures and mirrors choose first, so they get the wide slots.
+  const wide = (el) => (el.tagName === 'FIGURE' || el.tagName === 'ASIDE' ? 0 : 1);
+  for (const note of [...room.notes].sort((a, b) => wide(a) - wide(b))) {
+    // A picture or a mirror wants the wide slot on a wall of its own if there is one.
+    const kind = note.tagName === 'FIGURE' ? 'picture' : note.tagName === 'ASIDE' ? 'mirror' : 'note';
+    const slot = (kind !== 'note' ? take((f) => f.wide) : null) ?? take(() => true);
+    if (slot) out.push({ ...slot, el: note, kind });
   }
   // A link that has no wall of its own (the room has more exits than walls) hangs as a plaque.
   for (const link of room.links) {
@@ -188,9 +206,24 @@ export function mount(level, canvas) {
   const used = new Map();
   for (const room of level.rooms) for (const s of room.slots) used.set(s.el, { room, slot: s });
   for (const room of level.rooms) {
-    for (const el of room.section.querySelectorAll('*')) {
+    for (let el of room.section.querySelectorAll('*')) {
       const at = used.get(el);
       if (!at) continue;
+      if (at.slot.kind === 'mirror') {
+        // A mirror is a canvas of its own, inside this one, that draws the aside's children back to front.
+        // Its picture is one element of the outer canvas, so it is HTML in canvas in HTML in canvas.
+        const glass = document.createElement('canvas');
+        glass.className = 'mirror-glass';
+        glass.setAttribute('layoutsubtree', '');
+        glass.setAttribute('content', 'drawable');
+        glass.setAttribute('role', 'group');
+        glass.setAttribute('aria-label', el.getAttribute('aria-label') || 'A mirror');
+        for (const child of [...el.children]) { child.setAttribute('drawable', ''); glass.append(child); }
+        used.set(glass, at);
+        at.slot.el = glass;
+        el.replaceWith(glass);
+        el = glass;
+      }
       el.setAttribute('drawable', '');
       el.dataset.room = room.i;
       el.dataset.kind = at.slot.kind;

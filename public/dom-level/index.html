@@ -40,7 +40,7 @@
    "mainEntityOfPage": "https://html-in-canvas.page/dom-level/",
    "headline": "The DOM as the level",
    "name": "The DOM as the level",
-   "description": "An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors. The page\u0027s own elements hang on the walls and still work, and the same page reads as a text adventure.",
+   "description": "An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors. Pictures, a video, two JavaScript puzzles and a mirror that is a canvas inside the canvas hang on the walls and still work, and the same page reads as a text adventure.",
    "abstract": "Can one HTML document be a 3D game level and a text adventure at once, with its own links, headings and forms working in both?",
    "image": {
     "@type": "ImageObject",
@@ -50,7 +50,7 @@
    },
    "inLanguage": "en",
    "datePublished": "2026-12-23",
-   "keywords": "game, 3D, WebGL, ElementGL, accessibility, forms, text adventure, texElementSubImage2D\u0028), updateElementGeometry\u0028), paint, changedElements, requestPaint\u0028)",
+   "keywords": "game, 3D, WebGL, ElementGL, accessibility, forms, text adventure, puzzles, mirror, nested canvas, video, texElementSubImage2D\u0028), updateElementGeometry\u0028), paint, changedElements, requestPaint\u0028), drawElementImage\u0028)",
    "about": {
     "@type": "Thing",
     "name": "HTML-in-canvas API",
@@ -119,8 +119,32 @@
   :is(.world, .text-view) > [data-kind="form"] button { display: block; width: 100%; height: 46px; border: 0; border-radius: 4px; background: #c9a25a; color: #1b1206; font-weight: 700; outline: none; }
   /* Focus rings go inside the box: a ring outside the border box isn't in the element's picture. */
   :is(.world, .text-view) > :focus-visible, :is(.world, .text-view) > [data-kind="form"] :focus-visible { box-shadow: inset 0 0 0 4px #ffd56b; }
+  /* Pictures, videos and the mirror. */
+  :is(.world, .text-view) > [data-kind="picture"] { width: 300px; padding: 10px; background: #15100b; color: #e7d3a8; font: italic 16px/1.3 Georgia, serif; }
+  :is(.world, .text-view) > [data-kind="picture"] :is(img, video) { display: block; width: 100%; height: auto; }
+  :is(.world, .text-view) > [data-kind="picture"] figcaption { margin: 8px 2px 0; }
+  .mirror-glass { display: block; box-sizing: border-box; width: 300px; height: 390px; position: relative; }
+  .text-view > .mirror-glass { border: 10px solid #8a6a2a; width: 320px; height: 410px; }
+  .mirror-glass > * { all: revert; box-sizing: border-box; display: block; margin: 22px 22px 0; color: #e9f0f7; font: 19px/1.35 Georgia, serif; }
+  .mirror-glass > h3 { font-size: 28px; margin-top: 34px; }
+  .mirror-glass > a { padding: 12px; border: 2px solid #c9d6e3; text-align: center; text-decoration: none; font-weight: 700; outline: none; }
+  .mirror-glass > a:focus-visible { box-shadow: inset 0 0 0 4px #ffd56b; }
+  /* Notes can be selected. A drag that starts on the stone still turns you. */
+  .world > [data-kind="note"], .world > [data-kind="note"] * { user-select: text; -webkit-user-select: text; }
+  .ink { color: #ebdfc3; }
+  .ink::selection, [data-kind="note"] ::selection { background: #3b2a17; color: #fff1cf; }
+  /* The puzzles. */
+  :is(.world, .text-view) > [data-kind="form"] code { font: 700 24px/1 ui-monospace, monospace; letter-spacing: 0.15em; color: #ffd98a; }
+  :is(.world, .text-view) > [data-kind="form"] output { display: block; margin: 4px 0 12px; font: 700 26px/1.2 ui-monospace, monospace; letter-spacing: 0.15em; color: #ffd98a; }
+  :is(.world, .text-view) > .puzzle-lights output { font: 18px/1.3 system-ui, sans-serif; letter-spacing: 0; }
+  :is(.world, .text-view) > [data-kind="form"] input[type=range] { height: 40px; padding: 0; border: 0; background: none; accent-color: #c9a25a; }
+  .puzzle-lights .grid { display: grid; grid-template-columns: repeat(3, 60px); gap: 10px; justify-content: center; margin: 6px 0 12px; }
+  :is(.world, .text-view) > .puzzle-lights .grid input { appearance: none; width: 60px; height: 60px; margin: 0; border: 3px solid #5a4a3a; border-radius: 50%; background: radial-gradient(#3a302a, #1a1410); }
+  :is(.world, .text-view) > .puzzle-lights .grid input:checked { border-color: #ffcf6e; background: radial-gradient(#fff3c4, #ffb63c 45%, #7a3e10); }
+  :is(.world, .text-view) > .puzzle-lights .grid input:focus-visible { box-shadow: 0 0 0 4px #ffd56b inset; }
+  :is(.world, .text-view) > .puzzle-lights.solved { border-color: #c9a25a; }
   /* #endregion styles */
-  .world[hidden] { display: none; }
+  .world[hidden], .text-view > [hidden], :is(.world, .text-view) [data-kind="form"] output[hidden] { display: none; }
   .text-view { max-width: 480px; display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: #120d0a; }
   .text-view > [data-kind] { width: auto; max-width: 100%; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; max-width: 480px; }
@@ -135,7 +159,7 @@
 <main>
   <h1>The DOM as the level</h1>
   <p class="lede">
-    I wanted to know if an ordinary HTML page could be a game level as it is. Every <code>&lt;section&gt;</code> below is a room, every link is a door to the room it points at, every heading is the sign on the wall, and a form is a barred door that opens when the form is valid. The signs, notes and forms on the walls are the page's own elements, drawn into WebGL and still working. Drag sideways to look round, tap a door's sign to go through it, and tap the floor or wall to step closer.
+    I wanted to know if an ordinary HTML page could be a game level as it is. Every <code>&lt;section&gt;</code> below is a room, every link is a door to the room it points at, every heading is the sign on the wall, and a form is a barred door that opens when the form is valid. The signs, notes and forms on the walls are the page's own elements, drawn into WebGL and still working. There are pictures, a video, notes you can select, two puzzles that run JavaScript, and a mirror that's a canvas inside the canvas, with another world behind it. Drag sideways to look round, tap a doorway or its sign to go through, and tap the floor or wall to step closer.
   </p>
   <p id="support"></p>
   <!-- #region markup -->
@@ -144,10 +168,14 @@
       <h1>The keep</h1>
       <section id="gate">
         <h2>The gatehouse</h2>
-        <p>You've come in out of the rain and the portcullis has dropped behind you. Everything in here is part of one HTML page: this sign is an <code>h2</code>, this note is a <code>p</code>, and the doors are links.</p>
+        <p>You've come in out of the rain and the portcullis has dropped behind you. Everything in here is part of one HTML page: this sign is an <code>h2</code>, this note is a <code>p</code>, and the doors are links. You can select the words on the notes.</p>
+        <figure>
+          <img src="keeper.svg" alt="A painting of the keeper: a hooded figure holding a lit lantern" width="240" height="300">
+          <figcaption>The keeper, painted the year the lamp was lit.</figcaption>
+        </figure>
         <nav><a href="#hall">Into the great hall</a></nav>
       </section>
-      <section id="hall">
+      <section id="hall" class="prop-table">
         <h2>The great hall</h2>
         <p>A long table laid for nobody. A note on the chair says the keeper went to look something up and didn't come back.</p>
         <form action="#vault">
@@ -164,24 +192,47 @@
       </section>
       <section id="library">
         <h2>The library</h2>
-        <p>Shelves of handwritten pages, all in the same hand. Every page is signed at the bottom with one word: <strong>EMBER</strong>.</p>
-        <p>A book lies open at a page about canvases that draw their own children. Someone has underlined: <em>and they still work</em>.</p>
+        <form class="puzzle-cipher">
+          <p>The keeper signed every page with the same word, in his own code: <code>HPEHU</code></p>
+          <label for="shift">Turn the code wheel</label>
+          <input id="shift" type="range" min="0" max="25" value="0">
+          <output for="shift">HPEHU</output>
+        </form>
+        <p>A page that looks blank. <span class="ink">It's written in lemon juice. Each letter of the keeper's code is three further along the alphabet than the real one.</span></p>
+        <figure>
+          <img src="map.svg" alt="A hand-drawn map of the keep: the gatehouse, the hall north of it, the vault north again, the library, stair and lamp to the east, the well and crypt to the west, and a dotted line from the crypt back to the hall marked a draught" width="400" height="250">
+          <figcaption>Pinned to a shelf: the keeper's map.</figcaption>
+        </figure>
         <nav>
           <a href="#stair">Up the narrow stair</a>
           <a href="#hall">Back to the hall</a>
         </nav>
       </section>
-      <section id="well">
+      <section id="well" class="prop-well">
         <h2>The well room</h2>
-        <p>A well with no bottom you can see. Something down there is humming.</p>
+        <p>A well with no bottom you can see. Something down there is humming, and the water never stops moving.</p>
+        <figure>
+          <video src="water.webm" muted loop autoplay playsinline width="320" height="240" aria-label="Rings spreading on dark water"></video>
+          <figcaption>Looking down the well.</figcaption>
+        </figure>
         <nav>
           <a href="#crypt">Climb down the well</a>
           <a href="#hall">Back to the hall</a>
         </nav>
       </section>
-      <section id="crypt">
+      <section id="crypt" class="prop-coffins">
         <h2>The crypt</h2>
-        <p>Stone coffins in rows. One lid has been pushed aside, and there's a number scratched on the inside of it: <strong>7</strong>.</p>
+        <p>Stone coffins in rows. One lid has been pushed aside.</p>
+        <form class="puzzle-lights">
+          <p>Nine lamps are carved into the lid. Pressing one flips it and the ones next to it. Light all nine.</p>
+          <span class="grid">
+            <input type="checkbox" aria-label="Lamp 1" checked><input type="checkbox" aria-label="Lamp 2"><input type="checkbox" aria-label="Lamp 3" checked>
+            <input type="checkbox" aria-label="Lamp 4" checked><input type="checkbox" aria-label="Lamp 5"><input type="checkbox" aria-label="Lamp 6">
+            <input type="checkbox" aria-label="Lamp 7"><input type="checkbox" aria-label="Lamp 8"><input type="checkbox" aria-label="Lamp 9">
+          </span>
+          <output hidden>The lid slides back. Scratched inside it: <strong>7</strong></output>
+          <button type="reset">Start again</button>
+        </form>
         <nav>
           <a href="#hall">Follow the draught through the crack in the wall</a>
           <a href="#well">Climb back up</a>
@@ -199,12 +250,22 @@
       </section>
       <section id="vault">
         <h2>The vault</h2>
-        <p>Empty, apart from a letter on the floor: <em>the lamp at the top of the tower has gone out. Somebody has to light it.</em></p>
+        <p>Empty, apart from a tall mirror and a letter on the floor: <em>the lamp at the top of the tower has gone out. Somebody has to light it.</em></p>
+        <aside class="mirror" aria-label="A tall mirror">
+          <h3>Through the glass</h3>
+          <p>This mirror is a canvas inside the canvas. Its words are drawn back to front, and you can still press them.</p>
+          <a href="#other">Step through the glass</a>
+        </aside>
         <nav><a href="#hall">Back to the hall</a></nav>
       </section>
-      <section id="lantern">
+      <section id="other" class="theme-mirror">
+        <h2>The other side</h2>
+        <p>Everything here is the wrong way round, the words too. The room is drawn with its left and right swapped, and the hit boxes come from the same matrix, so this still works when you press it.</p>
+        <nav><a href="#vault">Step back through the glass</a></nav>
+      </section>
+      <section id="lantern" class="prop-lantern">
         <h2>The lantern room</h2>
-        <p>You're at the top. Every room you came through was a section of one page. Press <b>Read it as text</b> under the game to play the same page as a text adventure.</p>
+        <p>You're at the top, and the lamp is lit again. Every room you came through was a section of one page. Press <b>Read it as text</b> under the game to play the same page as a text adventure. The puzzles work there too.</p>
         <nav><a href="#stair">Back down the stair</a></nav>
       </section>
     </article>
@@ -240,6 +301,11 @@
       <li data-code="game.js#doors"><b>Links and forms.</b> A click on a link and a valid submit move you.</li>
       <li data-code="game.js#hand"><b>Touch and focus.</b> Drag to turn, tap to step closer, and focus by keyboard turns you to face what you're on.</li>
       <li data-code="game.js#text"><b>The text adventure.</b> The same nodes moved out of the canvas, one room at a time.</li>
+      <li data-code="puzzles.js#lights"><b>The lamp puzzle.</b> Its own inputs' change events, and a custom validity message until it's solved.</li>
+      <li data-code="puzzles.js#cipher"><b>The code wheel.</b> A range input and an output.</li>
+      <li data-code="mirror.js#mirror"><b>The mirror.</b> A canvas inside the canvas that draws its children back to front.</li>
+      <li data-code="level.js#rules"><b>What a level may hold.</b></li>
+      <li data-code="world.js#props"><b>Things standing in the rooms.</b> Named by classes on the section.</li>
     </ol>
   </details>
 
@@ -249,6 +315,9 @@
   <p><b>There's one WebGL context.</b> ElementGL makes it and draws the elements. The stone, the corridors, the torches and the iron bars are a mesh with a second, small program on the same context.</p>
   <p><b>Hit boxes are only in the room you're in,</b> and only once you've stopped turning or walking. Everything else is moved far off the canvas, so a press can't land on a sign in the next room that you can see down a corridor.</p>
   <p><b>A screen reader gets the page, not the picture.</b> The elements are still in document order in the canvas, so headings go room to room and the links are doors. Focusing something by keyboard turns you to face it, and focusing something in another room takes you there. <b>Read it as text</b> moves the same nodes out of the canvas and shows one room at a time, which makes it a text adventure.</p>
+  <p><b>The puzzles run JavaScript, but the level doesn't carry any.</b> The builder takes every script out of a level. A puzzle is a form with a class this page knows (<code>puzzle-lights</code>, <code>puzzle-cipher</code>), and the page wires it up by listening to the form's own inputs. So the same code runs when the form is on a wall and when it's in the text view. An unsolved puzzle keeps a custom validity message, so a puzzle with an <code>action</code> is a barred door like any other form.</p>
+  <p><b>The mirror in the vault is HTML in canvas in HTML in canvas.</b> The builder turns an <code>&lt;aside class="mirror"&gt;</code> into a canvas of its own, inside the level's canvas. That inner canvas draws its children with <code>drawElementImage()</code> under <code>scale(-1, 1)</code>, so the words are back to front and so are their hit boxes. The outer canvas uploads the whole mirror as one more element. Pressing <b>Step through the glass</b> goes through two drawings and still lands on the link. Behind it is a room with <code>class="theme-mirror"</code>, which is drawn with left and right swapped, signs and all.</p>
+  <p><b>The pictures and the video are ordinary elements.</b> The keeper's portrait and the map are SVG files in <code>&lt;img&gt;</code>. The water in the well is a <code>&lt;video&gt;</code> that a script made with ffmpeg (<code>tools/dom-level/water.mjs</code>), four seconds that loop. A playing video raises a paint event for each frame, and only the video in the room you're in plays.</p>
   <p><b>The second level was written by Claude.</b> I asked for a level as plain HTML with no styling and committed it as <a href="train.html"><code>train.html</code></a>. It builds with the same code. So does whatever you type in the editor.</p>
 
   <h2>Live checks</h2>
@@ -258,6 +327,8 @@
   <h2 id="findings">Findings</h2>
   <ul class="findings">
     <li>Only a direct child of the canvas is drawn whole, so the sections can't stay as sections in the canvas. The builder moves each heading, note, link and form out of its section and into the canvas in document order. The headings still split the page into rooms for a screen reader, but the <code>section</code> elements themselves are gone from the canvas.</li>
+    <li>On my phone the links didn't take me anywhere on the first version. I couldn't make that happen in the test browser, with a mouse or with emulated touch, and the phone sent no errors, only 60 paints a second. So a tap in the dark of a doorway now walks you through it too, worked out from the camera, not from hit testing. A tap that lands on the stone within 24 pixels of an element sends a report with where it landed and where the element's box was, so the next try on the phone will tell me what's going on.</li>
+    <li><code>offsetTop</code> reads 0 for every child of a canvas that is itself inside a canvas, so the mirror stacks its children from their heights and margins.</li>
     <li>A press that focuses a control can't also turn you to face it. Turning moves the control out from under your finger before the click lands. So focus turns you only when it didn't come with a press.</li>
     <li>When the answer's wrong, the browser's own message bubble points at the input where it's drawn on the wall, not where it's laid out in the canvas. So the bubble follows <code>updateElementGeometry()</code>. The form never gets a <code>submit</code> event then, so I listen for <code>invalid</code> to say it in the status line too.</li>
     <li>I haven't tried this on my phone yet. It sends its speed after two and a half seconds of drawing.</li>

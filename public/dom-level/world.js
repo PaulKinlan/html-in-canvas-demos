@@ -41,8 +41,39 @@ export function viewProj(cam, aspect) {
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const view = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]);
   const n = 0.05, far = 80, t = 1 / Math.tan(fov / 2);
-  const proj = new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + n) / (n - far), -1, 0, 0, (2 * far * n) / (n - far), 0]);
+  // In the mirror world everything is drawn flipped left to right, and the hit boxes come from the same matrix.
+  const proj = new Float32Array([(cam.flip ? -t : t) / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + n) / (n - far), -1, 0, 0, (2 * far * n) / (n - far), 0]);
   return mat4mul(proj, view);
+}
+/** The ray through a point on the canvas, given as -1..1 across and up. Returns { o, d }. */
+export function ray(cam, aspect, nx, ny) {
+  const { eye, yaw, pitch, fov } = cam;
+  const cp = Math.cos(pitch), t = Math.tan(fov / 2);
+  const f = [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+  const r = [Math.cos(yaw), 0, Math.sin(yaw)];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const x = (cam.flip ? -nx : nx) * t * aspect, y = ny * t;
+  const d = [f[0] + r[0] * x + u[0] * y, f[1] + r[1] * x + u[1] * y, f[2] + r[2] * x + u[2] * y];
+  const len = Math.hypot(...d);
+  return { o: eye, d: d.map((v) => v / len) };
+}
+
+/** Which doorway of a room a ray goes through first, or null. A doorway is the opening in a wall. */
+export function doorwayHit(room, { o, d }) {
+  const c = [room.cell[0] * SPACING, room.cell[1] * SPACING];
+  let best = null, bestT = Infinity;
+  for (const door of room.doors) {
+    const [ox, oz] = DIRS[door.wall];
+    // The wall plane: points whose distance from the room's middle along (ox, oz) is R.
+    const denom = d[0] * ox + d[2] * oz;
+    if (denom <= 1e-4) continue;
+    const t = (R - ((o[0] - c[0]) * ox + (o[2] - c[1]) * oz)) / denom;
+    if (t <= 0 || t >= bestT) continue;
+    const p = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+    const s = (p[0] - c[0]) * -oz + (p[2] - c[1]) * ox;
+    if (Math.abs(s) <= DW / 2 && p[1] >= 0 && p[1] <= DH) { best = door; bestT = t; }
+  }
+  return best;
 }
 // #endregion camera
 
@@ -54,7 +85,7 @@ export function frameOf(room, slot, w, h) {
   const [ox, oz] = DIRS[slot.wall];
   const right = [-oz, 0, ox], out = [ox, 0, oz];
   const c = [room.cell[0] * SPACING, 0, room.cell[1] * SPACING];
-  const inset = slot.kind === 'sign' || slot.kind === 'door' || slot.kind === 'plaque' ? 0.07 : 0.035;
+  const inset = ['sign', 'door', 'plaque', 'picture', 'mirror'].includes(slot.kind) ? 0.075 : 0.035;
   const centre = add(add(c, mul(out, R - inset)), add(mul(right, slot.s), [0, slot.y, 0]));
   const X = mul(right, ww), Y = [0, -hh, 0];
   const O = add(centre, add(mul(X, -0.5), mul(Y, -0.5)));
@@ -93,11 +124,14 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 float flick(float i) { return 0.82 + 0.10 * sin(uTime * 11.0 + i * 7.1) + 0.08 * sin(uTime * 23.0 + i * 3.7) * sin(uTime * 3.1 + i); }
 // Torchlight: warm, falling off with distance, a little flicker on each torch of its own.
 vec3 torches(vec3 p, vec3 n) {
-  vec3 sum = vec3(0.020, 0.026, 0.045), tint = uTheme == 1 ? vec3(1.0, 0.82, 0.58) : vec3(1.0, 0.60, 0.30);
+  vec3 sum = vec3(0.020, 0.026, 0.045);
   for (int i = 0; i < 8; i++) {
     vec4 L = uLights[i]; if (L.w <= 0.0) continue;
+    // w is 1 + the theme of the torch's room: stone torches are orange, carriage lamps warm white, the mirror world cold.
+    int th = int(L.w + 0.5) - 1;
+    vec3 tint = th == 1 ? vec3(1.0, 0.82, 0.58) : th == 2 ? vec3(0.55, 0.75, 1.0) : vec3(1.0, 0.60, 0.30);
     vec3 d = L.xyz - p; float r2 = dot(d, d);
-    sum += tint * L.w * (uTheme == 1 ? 0.95 : flick(float(i))) * (0.15 + 0.85 * max(dot(n, d * inversesqrt(r2)), 0.0)) / (1.0 + r2 * 0.55);
+    sum += tint * (th == 0 ? flick(float(i)) : 0.95) * (0.15 + 0.85 * max(dot(n, d * inversesqrt(r2)), 0.0)) / (1.0 + r2 * 0.55);
   }
   return sum;
 }
@@ -122,6 +156,8 @@ in vec3 vPos; in vec3 vNor; in vec2 vUv; flat in int vMat; out vec4 outColor;
 ${LIGHT}
 void main() {
   vec3 n = normalize(vNor), c = vec3(0.3); float shine = 0.0, glow = 0.0;
+  // The material number carries the room's theme in its upper bits.
+  int uTheme = vMat / 16, vMat = vMat % 16;
   if (uTheme == 1 && vMat == 0) {
     // A railway carriage: varnished panels below a dado rail, cream paint above it.
     float panel = fract(vUv.x / 0.9), low = step(vUv.y, 1.0);
@@ -135,6 +171,20 @@ void main() {
     c = mix(vec3(0.22, 0.03, 0.04), vec3(0.50, 0.36, 0.10), dia) * (0.8 + 0.3 * noise(vUv * 30.0));
   } else if (uTheme == 1 && vMat == 2) {
     c = vec3(0.36, 0.33, 0.27) * (0.85 + 0.15 * sin(vUv.x * 3.0));
+  } else if (uTheme == 2 && vMat == 0) {
+    // The mirror world: tall panes of dark glass that catch the light.
+    vec2 b = vUv / vec2(0.75, 1.1); vec2 f = fract(b); float edge = min(min(f.x, 1.0 - f.x) * 0.75, min(f.y, 1.0 - f.y) * 1.1);
+    c = mix(vec3(0.75, 0.82, 0.9), vec3(0.10, 0.13, 0.18) * (0.8 + 0.4 * hash(floor(b))), smoothstep(0.01, 0.03, edge)); shine = 1.4;
+  } else if (uTheme == 2 && vMat == 1) {
+    vec2 b = floor(vUv / 0.7); c = mod(b.x + b.y, 2.0) < 1.0 ? vec3(0.62) : vec3(0.04); shine = 1.0;
+  } else if (uTheme == 2 && vMat == 2) {
+    c = vec3(0.03, 0.04, 0.07) + vec3(0.6, 0.7, 1.0) * step(0.985, hash(floor(vUv * 9.0))) ;
+  } else if (vMat == 7) {
+    // Gilt picture frames.
+    c = vec3(0.55, 0.40, 0.14) * (0.7 + 0.5 * noise(vUv * 30.0)); shine = 1.2;
+  } else if (vMat == 8) {
+    // Water in the well.
+    vec2 q = vUv - 0.5; c = vec3(0.01, 0.03, 0.05) + vec3(0.05, 0.15, 0.2) * (0.5 + 0.5 * sin(length(q) * 60.0 - uTime * 3.0)) * exp(-length(q) * 3.0); shine = 2.0;
   } else if (vMat == 0) {
     // Stone blocks: rows offset by half a block, each block its own shade, mortar sunk between them.
     vec2 b = vUv / vec2(0.62, 0.31); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 id = floor(b), f = fract(b);
@@ -173,25 +223,64 @@ void main() {
 const ELEMENT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex; in vec2 vUv; out vec4 outColor;
-uniform vec3 uO, uX, uY, uN; uniform float uFocus;
+uniform vec3 uO, uX, uY, uN; uniform float uFocus, uGlass;
 ${LIGHT}
 void main() {
-  vec4 t = texture(uTex, vUv);
+  // A mirror's glass wobbles a little, as old glass does.
+  vec2 uv = vUv + uGlass * 0.004 * vec2(sin(vUv.y * 40.0 + uTime * 1.3), sin(vUv.x * 33.0 - uTime));
+  vec4 t = texture(uTex, uv);
   if (t.a < 0.02) discard;
   vec3 p = uO + uX * vUv.x + uY * vUv.y;
   // Never darker than this, so the words stay readable in a dim corner.
   vec3 light = max(torches(p, uN) * 3.0, vec3(0.80, 0.74, 0.66)) + uFocus * vec3(0.25, 0.22, 0.12);
-  outColor = vec4(finish(t.rgb * light, p, t.a), t.a);
+  vec3 col = t.rgb * light;
+  // And a slow band of light moves across it.
+  col += uGlass * t.a * vec3(0.5, 0.6, 0.7) * 0.35 * smoothstep(0.08, 0.0, abs(fract(vUv.x * 0.7 + vUv.y * 0.4 - uTime * 0.07) - 0.5));
+  outColor = vec4(finish(col, p, t.a), t.a);
 }`;
 // #endregion shaders
 
 // #region mesh
 /** Build the stone: floors, walls with their doorways cut out, corridors, door frames, torches, portals and bars. */
+// #region props
+/** Things that stand in a room, named by classes on its section: prop-table, prop-well, prop-coffins, prop-lantern. */
+function props(room, c, box, quad) {
+  // Local x is across the room and z is towards the back wall, the way you face when you come in.
+  const [fx, fz] = DIRS[room.entry], rx = -fz, rz = fx;
+  const at = (x, y, z) => [c[0] + rx * x + fx * z, y, c[2] + rz * x + fz * z];
+  const v = (x, y, z) => [rx * x + fx * z, y, rz * x + fz * z];
+  for (const prop of room.props ?? []) {
+    if (prop === 'table') {
+      // A long oak table and a bench down the right-hand side of the room, out of the way of the back wall.
+      box(at(1.75, 0.74, 0.4), v(0.36, 0, 0), [0, 0.035, 0], v(0, 0, 1.1), 3);
+      for (const [x, z] of [[1.45, -0.6], [2.05, -0.6], [1.45, 1.4], [2.05, 1.4]]) box(at(x, 0.36, z), v(0.04, 0, 0), [0, 0.36, 0], v(0, 0, 0.04), 3);
+      box(at(1.1, 0.44, 0.4), v(0.11, 0, 0), [0, 0.03, 0], v(0, 0, 1.0), 3);
+      for (const z of [-0.5, 1.3]) box(at(1.1, 0.21, z), v(0.08, 0, 0), [0, 0.21, 0], v(0, 0, 0.035), 3);
+    } else if (prop === 'well') {
+      // A ring of stones round dark water.
+      const z0 = 1.0;
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, x = Math.cos(a) * 0.62, z = Math.sin(a) * 0.62; box(at(x, 0.32, z0 + z), v(Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09), [0, 0.32, 0], v(-Math.sin(a) * 0.18, 0, Math.cos(a) * 0.18), 0); }
+      quad(at(-0.56, 0.45, z0 - 0.56), at(0.56, 0.45, z0 - 0.56), at(0.56, 0.45, z0 + 0.56), at(-0.56, 0.45, z0 + 0.56), [0, 1, 0], 8, [0, 0], [1, 0], [1, 1], [0, 1]);
+    } else if (prop === 'coffins') {
+      for (const x of [-1.1, 0, 1.1]) box(at(x, 0.24, 1.1), v(0.28, 0, 0), [0, 0.24, 0], v(0, 0, 0.75), 0);
+      // One lid has been pushed aside.
+      box(at(0.2, 0.51, 1.0), v(0.3, 0, 0.04), [0, 0.03, 0], v(-0.1, 0, 0.75), 0);
+    } else if (prop === 'lantern') {
+      box(at(0, 0.45, 1.2), v(0.18, 0, 0), [0, 0.45, 0], v(0, 0, 0.18), 0);
+      box(at(0, 1.05, 1.2), v(0.11, 0, 0), [0, 0.15, 0], v(0, 0, 0.11), 6);
+    }
+  }
+}
+// #endregion props
+
+export const THEMES = { stone: 0, carriage: 1, mirror: 2 };
 function buildMesh(level, parts, sizes) {
   const v = [];
   const bars = [];
+  // Each vertex's material number has the room's theme added as a multiple of 16.
+  let base = 0;
   const quad = (a, b, c, d, n, mat, ua, ub, uc, ud) => {
-    for (const [p, uv] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]) v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], mat);
+    for (const [p, uv] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]) v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], mat + base);
   };
   /** A box from its centre and half-extents along three axes. */
   const box = (c, ax, ay, az, mat) => {
@@ -207,6 +296,8 @@ function buildMesh(level, parts, sizes) {
   for (const room of level.rooms) {
     const c = [room.cell[0] * SPACING, 0, room.cell[1] * SPACING];
     const at = (x, y, z) => [c[0] + x, y, c[2] + z];
+    base = 16 * (THEMES[room.theme] ?? 0);
+    props(room, c, box, quad);
     quad(at(-R, 0, -R), at(R, 0, -R), at(R, 0, R), at(-R, 0, R), [0, 1, 0], 1, [c[0] - R, c[2] - R], [c[0] + R, c[2] - R], [c[0] + R, c[2] + R], [c[0] - R, c[2] + R]);
     quad(at(-R, H, R), at(R, H, R), at(R, H, -R), at(-R, H, -R), [0, -1, 0], 2, [0, 0], [2 * R, 0], [2 * R, 2 * R], [0, 2 * R]);
     for (let wall = 0; wall < 4; wall++) {
@@ -254,14 +345,20 @@ function buildMesh(level, parts, sizes) {
       box(add(base, mul(n, 0.09)), mul(right, 0.025), [0, 0.13, 0], mul(n, 0.09), 3);
       const flame = add(base, add(mul(n, 0.17), [0, 0.2, 0]));
       box(flame, mul(right, 0.05), [0, 0.08, 0], mul(n, 0.05), 6);
-      torches.push({ room, pos: add(flame, mul(n, 0.25)) });
+      torches.push({ room, pos: add(flame, mul(n, 0.25)), theme: THEMES[room.theme] ?? 0 });
     }
   }
-  // A dark oak board behind each sign, door label and plaque.
+  // A dark oak board behind each sign, door label and plaque, and a gilt frame round pictures and mirrors.
   for (const { el, room, slot } of parts) {
-    if (!['sign', 'door', 'plaque'].includes(slot.kind)) continue;
     const s = sizes.get(el); if (!s) continue;
     const f = frameOf(room, slot, s.w, s.h);
+    base = 16 * (THEMES[room.theme] ?? 0);
+    if (slot.kind === 'picture' || slot.kind === 'mirror') {
+      const m = slot.kind === 'mirror' ? 0.12 : 0.07;
+      box(add(f.centre, mul(f.N, -0.04)), mul(f.X, 0.5 + m / f.w), [0, f.h / 2 + m, 0], mul(f.N, 0.025), 7);
+      continue;
+    }
+    if (!['sign', 'door', 'plaque'].includes(slot.kind)) continue;
     const back = add(f.centre, mul(f.N, -0.03));
     box(back, mul(f.X, 0.5 + 0.06 / f.w), [0, f.h / 2 + 0.06, 0], mul(f.N, 0.025), 3);
   }
@@ -329,7 +426,7 @@ export class World {
   #lights(eye) {
     const near = [...this.mesh.torches].sort((a, b) => dist2(a.pos, eye) - dist2(b.pos, eye)).slice(0, 8);
     const out = new Float32Array(32);
-    near.forEach((t, i) => out.set([...t.pos, 1.0], i * 4));
+    near.forEach((t, i) => out.set([...t.pos, 1 + t.theme], i * 4));
     return out;
   }
 
@@ -354,7 +451,6 @@ export class World {
     gl.uniform1f(u.uFade, fade);
     gl.uniform2f(u.uRes, this.canvas.width, this.canvas.height);
     gl.uniform3f(u.uShift, 0, 0, 0);
-    gl.uniform1i(u.uTheme, this.level.theme === 'carriage' ? 1 : 0);
     // Everything but the bars in one call, then each set of bars at its own height.
     let from = 0;
     const edges = [...this.mesh.bars].sort((a, b) => a.start - b.start);
@@ -369,7 +465,7 @@ export class World {
     }
     gl.useProgram(elementProgram);
     gl.bindVertexArray(elementVao);
-    for (const { el } of this.parts) {
+    for (const { el, slot: { kind } } of this.parts) {
       if (!stage.has(el)) continue;
       const f = this.frames.get(el);
       // Pieces in rooms far away are not drawn.
@@ -378,7 +474,7 @@ export class World {
         g.uniform3fv(at('uO'), f.O); g.uniform3fv(at('uX'), f.X); g.uniform3fv(at('uY'), f.Y); g.uniform3fv(at('uN'), f.N);
         g.uniform1f(at('uFocus'), el === focus ? 1 : 0);
         g.uniform4fv(at('uLights'), lights); g.uniform3fv(at('uEye'), cam.eye); g.uniform1f(at('uTime'), time);
-        g.uniform1f(at('uFade'), fade); g.uniform1i(at('uTheme'), this.level.theme === 'carriage' ? 1 : 0); g.uniform2f(at('uRes'), this.canvas.width, this.canvas.height);
+        g.uniform1f(at('uFade'), fade); g.uniform1f(at('uGlass'), kind === 'mirror' ? 1 : 0); g.uniform2f(at('uRes'), this.canvas.width, this.canvas.height);
       });
     }
     gl.disable(gl.DEPTH_TEST);

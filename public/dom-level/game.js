@@ -1,9 +1,11 @@
 // The DOM as the level. The HTML inside the canvas is read once, turned into rooms, doors and signs,
 // and its own elements are hung on the walls. Links walk you through doors, forms open barred doors,
 // and the same elements read in order are a text adventure.
-import { banner, runTests, isBench } from '/shared/support.js';
+import { banner, runTests, isBench, testStage } from '/shared/support.js';
 import { clean, plan, mount, reachable, DIR_NAMES } from './level.js';
-import { World, supported, SPACING, R, EYE, viewProj, hitMatrix, frameOf } from './world.js';
+import { World, supported, SPACING, R, EYE, viewProj, hitMatrix, frameOf, ray, doorwayHit } from './world.js';
+import { puzzles, solveLights } from './puzzles.js';
+import { mirror } from './mirror.js';
 import { geometryUnit } from '/lib/surface.js';
 import { need, drawn, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
@@ -44,6 +46,8 @@ async function load(html) {
   game.level = level;
   game.lifts = new Map(); game.open = new Set(); game.walk = null; game.lean = game.leanGoal = BACK;
   game.parts = mount(level, canvas);
+  puzzles(canvas);
+  for (const glass of canvas.querySelectorAll('canvas.mirror-glass')) mirror(glass);
   if (game.mode === 'text') { toText(); }
   enter(level.start, level.start.entry);
   // Two frames for the new children to lay out before their sizes are read.
@@ -57,9 +61,18 @@ async function load(html) {
 /** Stand in the middle of a room, looking at the wall you came in facing. */
 function enter(room, wall) {
   game.room = room;
+  arrive(room);
   game.yaw = game.cam.yaw = wall * Math.PI / 2;
   game.cam.eye = standAt(room, game.cam.yaw, game.lean);
   if (game.mode === 'text') showRoom();
+}
+
+/** On arriving in a room: only its videos play, and the mirror world is drawn the wrong way round. */
+function arrive(room) {
+  game.cam.flip = room.theme === 'mirror';
+  for (const { el, room: r } of game.parts) for (const v of el.querySelectorAll?.('video') ?? []) {
+    if (r === room) { v.muted = true; v.play?.().catch(() => {}); } else v.pause?.();
+  }
 }
 
 // #region walk
@@ -114,6 +127,7 @@ function finishWalk() {
   const { to, face } = game.walk;
   game.walk = null; game.fade = 0;
   game.room = to; game.yaw = game.cam.yaw; game.lean = game.leanGoal = BACK; game.cam.eye = standAt(to, game.cam.yaw, BACK);
+  arrive(to);
   if (face != null) game.yaw = nearest(game.cam.yaw, face * Math.PI / 2);
   say(describe(to));
   settle();
@@ -163,6 +177,7 @@ for (const view of [canvas, textView]) view.addEventListener('submit', (e) => {
     lift();
   } else go(door);
 });
+for (const view of [canvas, textView]) view.addEventListener('solved', () => say('Solved. Something has changed on the wall.'));
 // #endregion doors
 
 // #region hand
@@ -180,14 +195,21 @@ addEventListener('pointermove', (e) => {
   if (!drag.moved && Math.abs(dx) < 8) return;
   if (!drag.moved && Math.abs(e.clientY - drag.y) > Math.abs(dx)) { drag = null; return; } // a scroll
   drag.moved = true;
-  game.yaw = drag.yaw - dx * 0.0065;
+  game.yaw = drag.yaw - dx * 0.0065 * (game.cam.flip ? -1 : 1);
   world?.place(game.cam, game.room, true);
   wake();
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  // A tap on the stone steps you up to the wall you're facing, or back again.
-  if (!drag.moved && type === 'pointerup') { game.leanGoal = game.leanGoal === NEAR ? BACK : NEAR; }
+  // A tap in a doorway walks you through it. A tap anywhere else on the stone steps you up to the wall
+  // you're facing, or back again.
+  if (!drag.moved && type === 'pointerup') {
+    const r = canvas.getBoundingClientRect(), nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = 1 - ((e.clientY - r.top) / r.height) * 2;
+    const door = world && doorwayHit(game.room, ray(game.cam, r.width / r.height, nx, ny));
+    if (door && (door.kind !== 'form' || game.open.has(door))) go(door);
+    else if (door) say('The bars won\'t move. The form beside the door has to be answered first.');
+    else { game.leanGoal = game.leanGoal === NEAR ? BACK : NEAR; missed(e, r); }
+  }
   drag = null;
   settle();
 });
@@ -205,6 +227,22 @@ canvas.addEventListener('focusin', (e) => {
   settle();
 });
 canvas.addEventListener('focusout', () => { game.focus = null; wake(); });
+/**
+ * A tap that hit only the stone. If it was close to an element, the hit box and the picture disagree: send a
+ * report (three at most) so a phone can tell me what it saw.
+ */
+let misses = 0;
+function missed(e, r) {
+  if (misses >= 3 || !world) return;
+  const near = game.parts.filter((p) => p.room === game.room).map((p) => {
+    const b = p.el.getBoundingClientRect();
+    const dx = Math.max(b.left - e.clientX, 0, e.clientX - b.right), dy = Math.max(b.top - e.clientY, 0, e.clientY - b.bottom);
+    return { kind: p.slot.kind, d: Math.hypot(dx, dy), box: [b.left - r.left, b.top - r.top, b.width, b.height].map(Math.round) };
+  }).sort((a, b) => a.d - b.d)[0];
+  if (!near || near.d > 24) return;
+  misses++;
+  window.__gfx?.report?.('dom-level-tap', `a tap ${near.d.toFixed(0)} px from a ${near.kind} reached the canvas`, { at: [e.clientX - r.left, e.clientY - r.top].map(Math.round), box: near.box, pointer: e.pointerType, dpr: devicePixelRatio, room: game.room.id });
+}
 const nearest = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 // #endregion hand
 
@@ -330,6 +368,8 @@ if (!world && !isBench) { toText(); $('as-text').disabled = true; say(plainNote 
 // Start drawing only when the canvas is near the screen.
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; last = 0; if (visible) wake(); }, { rootMargin: '80px' }).observe(canvas);
 window.__level = game;
+/** For scripts that look at each room: stand in a room by its id. */
+game.goto = (id) => { const r = game.level.rooms.find((x) => x.id === id); if (r) { enter(r, r.entry); settle(); } };
 // #endregion start
 
 // ------------------------------------------------------------------ live checks
@@ -387,6 +427,47 @@ const tests = [
     run: async () => {
       const lv = plan(clean(await (await fetch('train.html')).text())), seen = reachable(lv);
       return need(lv.rooms.length >= 4 && seen.size === lv.rooms.length, `${lv.rooms.length} rooms, ${lv.doors.length} doors, ${seen.size} reachable.`);
+    } },
+  { name: 'The cipher wheel works on a form that is not in any canvas', expect: 'pass', why: 'A copy of the library puzzle in the test area, wired by the same code; move its range to 3',
+    run: async () => {
+      const f = Object.assign(document.createElement('form'), { className: 'puzzle-cipher', innerHTML: '<code>HPEHU</code><input type="range" min="0" max="25" value="0"><output></output>' });
+      testStage().append(f); puzzles(f.parentNode);
+      const r = f.querySelector('input'); r.value = '3'; r.dispatchEvent(new Event('input', { bubbles: true }));
+      const out = f.querySelector('output').value;
+      return need(out === 'EMBER', `At 3 the output reads ${out}.`);
+    } },
+  { name: 'The lamp puzzle stops its form being sent until every lamp is lit', expect: 'pass', why: 'A copy of the crypt puzzle in the test area: check its validity, solve it by pressing the lamps a search finds, and check again',
+    run: async () => {
+      const start = [1, 0, 1, 1, 0, 0, 0, 0, 0];
+      const f = Object.assign(document.createElement('form'), { className: 'puzzle-lights', innerHTML: start.map((on) => `<input type="checkbox"${on ? ' checked' : ''}>`).join('') + '<output hidden>7</output>' });
+      testStage().append(f); puzzles(f.parentNode);
+      const before = f.checkValidity(), boxes = [...f.querySelectorAll('input')], presses = solveLights(boxes.map((b) => b.checked));
+      for (const i of presses) boxes[i].click();
+      const after = f.checkValidity();
+      return need(!before && after && !f.querySelector('output').hidden, `Valid before: ${before}. ${presses.length} presses (lamps ${presses.map((i) => i + 1).join(', ')}). Valid after: ${after}.`);
+    } },
+  { name: 'A press lands on a link drawn back to front', expect: 'pass', why: 'A link in a small 2D canvas drawn under scale(-1, 1), as the mirror draws it; elementFromPoint() where it is drawn and where it would be unflipped',
+    run: async () => {
+      const f = await drawn('<a drawable href="#x" style="display:block;margin:0;width:120px;height:40px;background:#ccd;font:18px Georgia">Step through</a>', 300, 60,
+        (fx) => { fx.ctx.save(); fx.ctx.translate(300, 0); fx.ctx.scale(-1, 1); fx.ctx.drawElementImage(fx.el, 0, 0, 120, 40); fx.ctx.restore(); });
+      await tick();
+      const b = f.cv.getBoundingClientRect(), at = (x) => document.elementFromPoint(b.left + x, b.top + 20);
+      const drawnAt = at(240), plainAt = at(60);
+      return need(drawnAt === f.el && plainAt !== f.el, `On the right, where it's drawn: ${drawnAt === f.el ? 'the link' : drawnAt?.tagName}. On the left: ${plainAt === f.el ? 'the link' : 'not the link'}.`);
+    } },
+  { name: 'A tap in a doorway finds the door', expect: 'pass', why: 'From where you stand in the gatehouse, a ray at the middle of its doorway and a ray at the wall beside it',
+    run: async () => {
+      const gate = game.level.start, door = gate.doors[0], cam = { eye: [0, EYE, 1.75 * (door.wall === 0 ? 1 : -1)], yaw: door.wall * Math.PI / 2, pitch: -0.02, fov: 1.3 };
+      const mid = doorwayHit(gate, ray(cam, 0.76, 0, -0.1)), side = doorwayHit(gate, ray(cam, 0.76, 0.8, -0.1));
+      return need(mid === door && !side, `Middle: ${mid ? 'the door to ' + mid.to.name : 'nothing'}. Beside it: ${side ? 'a door' : 'the wall'}.`);
+    } },
+  { name: 'The pictures and the video have loaded', expect: 'pass', why: 'Each img in the level has a natural size, and each video has a frame to show',
+    run: async () => {
+      const imgs = [...document.querySelectorAll('#world img, #text-view img')], vids = [...document.querySelectorAll('#world video, #text-view video')];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 4000 && !(imgs.every((i) => i.naturalWidth) && vids.every((v) => v.readyState >= 2))) await new Promise((r) => setTimeout(r, 100));
+      const ok = imgs.filter((i) => i.naturalWidth).length, ready = vids.filter((v) => v.readyState >= 2).length;
+      return need(ok === imgs.length && ready === vids.length, `${ok} of ${imgs.length} pictures, ${ready} of ${vids.length} videos.`);
     } },
   { name: 'Focusing an element in another room takes you to that room', expect: 'pass', apart: true, why: 'In a hidden copy of the page, focus each element in the canvas in turn and see which room the game says you are in',
     run: async () => {
