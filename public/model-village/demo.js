@@ -42,6 +42,18 @@ function along(s) {                                 // a point and heading on th
   const [ax, az] = track.pts[i - 1], [bx, bz] = track.pts[i], k = (d - track.at[i - 1]) / (track.at[i] - track.at[i - 1]);
   return { X: ax + (bx - ax) * k, Z: az + (bz - az) * k, a: Math.atan2(bz - az, bx - ax) };
 }
+// A line that runs alongside the track, `off` units to one side of its middle all the way round.
+const side = (off, up = 0) => track.pts.map(([x, z], i, all) => {
+  const n = all.length - 1, [ax, az] = all[(i - 1 + n) % n], [bx, bz] = all[(i + 1) % n], l = Math.hypot(bx - ax, bz - az);
+  return P(x - ((bz - az) / l) * off, z + ((bx - ax) / l) * off, up);
+});
+const COUNT = Math.round(track.len / 15);
+const sleepers = Array.from({ length: COUNT }, (_, i) => {
+  const p = along(i / COUNT), x = -Math.sin(p.a) * 16, z = Math.cos(p.a) * 16;
+  return [P(p.X + x, p.Z + z), P(p.X - x, p.Z - z)];
+});
+const bed = [...side(21), ...side(-21).reverse()];
+const rails = [[3.5, '#6f7378', 0], [2.2, '#e3e7eb', 2]].flatMap(([w, c, up]) => [-9, 9].map((off) => ({ w, c, pts: side(off, up) })));
 // Where on the loop the train is closest to each building's front door.
 for (const b of buildings) {
   let best = 0, bd = Infinity;
@@ -95,10 +107,13 @@ function ground(ctx) {
   const [px, py] = P(pond.X, pond.Z);
   ctx.fillStyle = '#4b8fb8'; ctx.beginPath(); ctx.ellipse(px, py, pond.r * 1.2, pond.r * KZ, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px - 10, py - 6, 30, 8, 0, 0.3, 2.4); ctx.stroke();
-  // the track: ballast, sleepers, two rails
-  ctx.lineJoin = 'round';
-  const line = (w, c, off = 0) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); track.pts.forEach(([X, Z], i) => { const p = P(X, Z); i ? ctx.lineTo(p[0], p[1] + off) : ctx.moveTo(p[0], p[1] + off); }); ctx.stroke(); };
-  line(34, '#9a8f80'); ctx.setLineDash([5, 9]); line(26, '#5b4330'); ctx.setLineDash([]); line(2.5, '#d9dde2', -6); line(2.5, '#d9dde2', 6);
+  // The track: ballast, sleepers, then two rails. Each is laid out in the village and then projected, so the rails
+  // stay the same distance apart round the corners.
+  poly(ctx, bed, '#9a8f80');
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#5b4330'; ctx.lineWidth = 4.5; ctx.beginPath();
+  for (const [a, b] of sleepers) { ctx.moveTo(...a); ctx.lineTo(...b); }
+  ctx.stroke();
+  for (const { w, c, pts } of rails) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, n) => (n ? ctx.lineTo(...q) : ctx.moveTo(...q))); ctx.closePath(); ctx.stroke(); }
 }
 // A wagon or the engine: a box on the track. Its corners are worked out in the village and projected, and only
 // the faces turned towards you are filled.

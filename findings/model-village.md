@@ -24,6 +24,7 @@ Results measured in headless Chromium 159.0.8154 (C159) in the cloud container o
 - I ran the build before taking the page's own `social.jpg` on the first two pages, so their link previews pointed at the site picture. Take the picture, then build, then commit.
 
 - "Wave at the driver" had no handler, and tapping any control scrolled the page to its building, up to 1,870 px away. Another thread found both by touch. The driver waves back now, and only keyboard focus scrolls. `:focus-visible` can't tell the two apart for a text field, so the page remembers if the last input was a press or a key.
+- Paul saw the rails cross. Both were the middle of the track moved up or down 6 px on the screen, so they met and swapped sides where the track turns to run up the picture. They're now laid out either side of the track in the village and then projected, and so are the sleepers and the ballast.
 
 ## Not verified
 
