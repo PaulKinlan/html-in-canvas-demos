@@ -23,6 +23,7 @@ function at(z, w) {
 const path = ['settings'];
 const z = new Map([[byName.settings, 0]]);
 let leaving = [];
+const parked = new Set();
 function target(el) { const i = path.indexOf(el.dataset.level); return i < 0 ? -1 : path.length - 1 - i; }
 function settle(el) { for (const l of levels) l.inert = !path.includes(l.dataset.level); }
 // #endregion depth
@@ -85,9 +86,11 @@ const stage = mount(desk, (ctx, w, h) => {
     z.set(el, Math.abs(next - want) < 0.003 ? want : next);
     if (z.get(el) !== want) busy = true;
   }
-  for (const el of leaving) if (z.get(el) <= -1.19) { z.delete(el); park(desk, el); }
+  for (const el of leaving) if (z.get(el) <= -1.19) z.delete(el);
   leaving = leaving.filter((el) => z.has(el));
-  for (const el of levels) if (!z.has(el)) park(desk, el);
+  // Park a closed level once. Parking moves its hit region, which raises another paint, so parking every
+  // paint would keep the canvas painting at rest.
+  for (const el of levels) if (!z.has(el) && !parked.has(el)) { park(desk, el); parked.add(el); } else if (z.has(el)) parked.delete(el);
 
   const dark = val('dh-dark').checked;
   ctx.fillStyle = dark ? '#0e1116' : '#c9d3dd'; ctx.fillRect(0, 0, w, h);

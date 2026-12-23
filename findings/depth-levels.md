@@ -34,3 +34,4 @@ Idea 66 ("Depth as hierarchy") in the ambitious experiences list. The question i
 ## Fixed after review (2026-12-23)
 
 - Back, then opening the same level again before it had finished leaving, left nothing in front: the level was still on the leaving list, so the paint loop sent it off and parked it. Opening a leaving level now takes it off the list and turns it round from where it is.
+- Closed levels were parked in every paint. Parking moves a hit region, which raises another paint, so the canvas painted 60 times a second at rest. Each level is now parked once when it closes (measured: 0 paints in 2.5 s at rest).

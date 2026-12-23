@@ -16,7 +16,7 @@ Idea 68 ("Fling to hand over") in the ambitious experiences list. The question i
 ## How it's built
 
 - The card is one form drawn by a 2D canvas. A throw's speed comes from the last 90 ms of the drag. A slide whose resting point would have the card's middle past an edge keeps its speed until the card is wholly gone.
-- The hand-over is "coming", "claim", "take" on a BroadcastChannel, or on `storage` events where BroadcastChannel is missing. A hidden tab waits 150 ms before claiming.
+- The hand-over is "coming", "claim", "take" on a BroadcastChannel, or on `storage` events where BroadcastChannel is missing. Each tab claims at once, saying whether it is hidden; the thrower waits 150 ms after a hidden claim for one from a tab in view.
 - The catching tab writes the state into its own form and slides it in from the opposite edge, at the same place along the edge.
 
 ## Things that bit
@@ -34,3 +34,7 @@ Idea 68 ("Fling to hand over") in the ambitious experiences list. The question i
 ## For the index
 
 - A live form can be handed between tabs as state plus the edge and speed it left at; it's a rebuilt copy, not the element. (Cross-context)
+
+## Fixed after review (2026-12-23)
+
+- The catching tab used to wait 150 ms with `setTimeout` before claiming if it was hidden. On a phone the catching tab is always hidden, and Chrome holds back timers in hidden tabs, so the thrower's 600 ms would often run out (read in the code; headless tabs never count as hidden). Claims now go at once with a `hidden` flag, and the visible thrower does the waiting.

@@ -31,7 +31,7 @@ setInterval(() => { if (hasCard) { const t = Math.floor((Date.now() - started) /
 // BroadcastChannel reaches every other tab and window of this origin in the same browser. Where it is missing,
 // a localStorage write raises a storage event in the others. A hand-over is three messages: "coming" with the
 // edge and speed, "claim" from each tab that can take a card, then "take" to the first claimant, with the card.
-// A tab that is hidden waits 150 ms before claiming, so a tab you can see wins.
+// The thrower waits 150 ms after a claim from a hidden tab, so a tab you can see wins.
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('fling-card') : null;
 const route = bc ? 'BroadcastChannel' : 'localStorage';
 $('fl-route').textContent = route;
@@ -44,8 +44,14 @@ function note(t) { log.textContent = `${new Date().toLocaleTimeString('en-GB')} 
 const onMessage = (msg) => {
   if (!msg || msg.sender === me || (msg.to && msg.to !== me)) return;
   note(`got ${msg.type} from ${msg.sender} (${Math.round(performance.timeOrigin + performance.now() - msg.at)} ms)`);
-  if (msg.type === 'coming' && !hasCard) setTimeout(() => !hasCard && send({ type: 'claim', to: msg.sender, id: msg.id }), document.hidden ? 150 : 0);
-  if (msg.type === 'claim' && out && out.id === msg.id && !out.taker) { out.taker = msg.sender; send({ type: 'take', to: msg.sender, id: msg.id, card: out.card, edge: out.edge, along: out.along, v: out.v, spin: out.spin }); }
+  // Claims go at once, saying whether the tab is hidden. A hidden tab's timers can be held back to about once
+  // a second on a phone, so the waiting is done by the thrower, which is the tab in view.
+  if (msg.type === 'coming' && !hasCard) send({ type: 'claim', to: msg.sender, id: msg.id, hidden: document.hidden });
+  if (msg.type === 'claim' && out && out.id === msg.id && !out.taker) {
+    const give = (to) => { if (out && !out.taker) { out.taker = to; send({ type: 'take', to, id: out.id, card: out.card, edge: out.edge, along: out.along, v: out.v, spin: out.spin }); } };
+    if (!msg.hidden) give(msg.sender);
+    else if (!out.waiting) { out.waiting = true; setTimeout(() => give(msg.sender), 150); }
+  }
   if (msg.type === 'take' && !hasCard) arrive(msg);
 };
 if (bc) bc.onmessage = (e) => onMessage(e.data);
