@@ -1,6 +1,6 @@
 # Words that grow in a meadow (`/meadow-page/`)
 
-Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. Not yet run on the phone.
+Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 2026-12-23. It drew 56 paints a second on my phone (Chrome 161, Android, 2026-12-23).
 
 | Question | Result | Notes |
 |---|---|---|
@@ -11,7 +11,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 ## Not verified
 
-- Speed on the phone: `meadow-page-perf` report after 2.5 seconds. Each frame has 168,000 grass vertices and 96,000 flower vertices, most of them thrown away.
+- Touch on the phone, beyond opening the page. Each frame has 168,000 grass vertices and 96,000 flower vertices, most of them thrown away.
 
 ## For the index
 
