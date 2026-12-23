@@ -322,15 +322,15 @@ function tearTo(p, speed = 0) {
   // The strip you're pulling gets wider the further you pull it.
   const wide = Math.min(50, 24 + stroke * 0.08); lines.push([last, p, wide]); stampGrid(last, p, wide);
   if (sinceScrap > 26) { sinceScrap = 0; scrap(p, [d[0] * 8, d[1] * 8]); }
-  tearSound(speed || len * 60); last = p;
+  const now = performance.now(), dt = Math.max(4, now - lastTear); lastTear = now; tearSound(speed || (len / dt) * 1000); last = p;
 }
-function startTear(p) { held = true; last = p; stroke = 0; sinceScrap = 0; if (off === 0) off = 0.001; ensureAudio(); tearTo(p); wake(); }
+function startTear(p) { held = true; last = p; lastTear = performance.now(); stroke = 0; sinceScrap = 0; if (off === 0) off = 0.001; ensureAudio(); tearTo(p); wake(); }
 function endTear() {
   held = false; if (state === 'open') return; tearSound(0); updateControls();
   const share = tornShare(); say(`${Math.round(share * 100)}% of the card is uncovered.`);
   if (share > 0.72 && openAnim === 0) { // The rest comes away in one go.
     for (let i = 0; i < 24; i++) { const gx = Math.floor(Math.random() * gridW), gy = Math.floor(Math.random() * gridH); if (!grid[gy * gridW + gx]) scrap([cardBox[0] + gx * CELL, cardBox[1] + gy * CELL], [0, 0]); }
-    openAnim = 0.001; wake();
+    openAnim = 0.001; fallSound(); wake();
   }
 }
 function opened() { state = 'open'; openAnim = 0; off = 0; wrapClock = 0; grid.fill(0); page.classList.remove('wrapped'); rip.disabled = true; auto = null; updateControls(); say('Opened.'); }
@@ -368,22 +368,60 @@ rip.addEventListener('click', () => {
 // #endregion hand
 
 // #region sound
-// Tearing is filtered noise, louder the faster you pull. Folding is a short swish. Nothing plays before a press.
-let audio = null, noiseGain = null, soundOn = true;
+// Paper is made of fibres, and a tear is thousands of them snapping. So the tear is three layers: a buffer of tiny
+// crackles (one short decaying burst per fibre) played faster and louder the faster you pull, a band of noise whose
+// pitch rises with speed for the "rrrip", and a sharp transient when a tear starts. Folding is a crinkle and a swish,
+// tape is a quick sticky zip, the bow is a soft pop. Everything is made here; nothing plays before a press.
+let audio = null, soundOn = true, layers = null, lastTear = 0, tearing = false;
+function crackles(seconds, density, grainMin, grainMax) {
+  const sr = audio.sampleRate, buf = audio.createBuffer(1, Math.floor(sr * seconds), sr), d = buf.getChannelData(0);
+  const grains = Math.floor(seconds * density);
+  for (let g = 0; g < grains; g++) {
+    const at = Math.floor(Math.random() * d.length), len = Math.floor(grainMin + Math.random() * (grainMax - grainMin)), amp = Math.random() ** 2.2 * (Math.random() < 0.5 ? -1 : 1), ring = 0.2 + Math.random() * 0.7;
+    let y = 0; for (let k = 0; k < len && at + k < d.length; k++) { y = y * ring + (Math.random() * 2 - 1) * (1 - ring); d[at + k] += amp * y * Math.exp(-k / (len * 0.3)) * 3; }
+  }
+  let peak = 0; for (const v of d) peak = Math.max(peak, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] /= peak || 1;
+  return buf;
+}
 function ensureAudio() {
   if (audio || !soundOn) return;
   try {
-    audio = new AudioContext(); const buf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.08 ? 1 : 0.35);
-    const src = audio.createBufferSource(); src.buffer = buf; src.loop = true; const band = audio.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 2600; band.Q.value = 0.7;
-    noiseGain = audio.createGain(); noiseGain.gain.value = 0; src.connect(band).connect(noiseGain).connect(audio.destination); src.start(); audio.noise = buf;
+    audio = new AudioContext(); const out = audio.createDynamicsCompressor(); out.threshold.value = -18; out.ratio.value = 4; out.connect(audio.destination);
+    const fibres = crackles(2, 9000, 12, 90), hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const h = hiss.getChannelData(0); for (let i = 0; i < h.length; i++) h[i] = Math.random() * 2 - 1;
+    const loop = (buffer, ...nodes) => { const src = audio.createBufferSource(); src.buffer = buffer; src.loop = true; const g = audio.createGain(); g.gain.value = 0; let n = src; for (const x of nodes) n = n.connect(x); n.connect(g).connect(out); src.start(); return { src, g }; };
+    const hp = audio.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
+    const band = audio.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = 1.6; band.frequency.value = 1400;
+    layers = { out, fibres, hiss, crackle: loop(fibres, hp), rip: loop(hiss, band), band, crinkle: crackles(1.5, 2500, 30, 260) };
   } catch (err) { audio = null; window.__gfx?.report?.('present-audio', String(err.message), {}); }
 }
-function tearSound(speed) { if (!audio || !soundOn) return; noiseGain.gain.setTargetAtTime(Math.min(0.45, speed / 2600), audio.currentTime, speed ? 0.02 : 0.06); }
-function foldSounds() {
-  if (!audio || !soundOn || reduced.matches) return;
-  for (const t of [0.6, 1.25, 2.1, 2.75, 3.75, 4.05]) { const s = audio.createBufferSource(); s.buffer = audio.noise; const f = audio.createBiquadFilter(); f.type = 'lowpass'; const g = audio.createGain(), at = audio.currentTime + t; f.frequency.setValueAtTime(400, at); f.frequency.exponentialRampToValueAtTime(3000, at + 0.35); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.16, at + 0.12); g.gain.linearRampToValueAtTime(0, at + 0.45); s.connect(f).connect(g).connect(audio.destination); s.start(at, Math.random() * 0.4, 0.5); }
+/** A one-off sound from a buffer, through a filter, with a gain envelope [time, level] relative to `at`. */
+function shot(buffer, at, filter, envelope, rate = 1, offset = Math.random()) {
+  const s = audio.createBufferSource(); s.buffer = buffer; s.playbackRate.value = rate; const f = audio.createBiquadFilter(); f.type = filter.type; f.frequency.setValueAtTime(filter.from, at); if (filter.to) f.frequency.exponentialRampToValueAtTime(filter.to, at + envelope.at(-1)[0]); f.Q.value = filter.q ?? 0.8;
+  const g = audio.createGain(); g.gain.setValueAtTime(0, at); for (const [t, v] of envelope) g.gain.linearRampToValueAtTime(v, at + t);
+  s.connect(f).connect(g).connect(layers.out); s.start(at, offset * (buffer.duration - envelope.at(-1)[0] * rate - 0.01)); s.stop(at + envelope.at(-1)[0] + 0.02);
 }
-soundButton.addEventListener('click', () => { soundOn = !soundOn; soundButton.setAttribute('aria-pressed', String(soundOn)); soundButton.textContent = soundOn ? 'Sound on' : 'Sound off'; if (!soundOn && noiseGain) noiseGain.gain.value = 0; });
+function tearSound(speed) {
+  if (!audio || !soundOn) return; const now = audio.currentTime, v = Math.min(1, speed / 1800);
+  if (speed && !tearing) shot(layers.fibres, now, { type: 'highpass', from: 1200 }, [[0.004, 0.9], [0.05, 0.25], [0.14, 0]], 1.3); // the first snap
+  tearing = speed > 0;
+  // Each call sets a level and lets it die away 90 ms later, so the sound stops when your finger does.
+  const level = (param, value, tc) => { param.cancelScheduledValues(now); param.setTargetAtTime(value, now, tc); if (value) param.setTargetAtTime(0, now + 0.09, 0.05); };
+  level(layers.crackle.g.gain, 0.75 * Math.sqrt(v), speed ? 0.015 : 0.05); level(layers.rip.g.gain, 0.35 * v * v, speed ? 0.02 : 0.06);
+  layers.crackle.src.playbackRate.setTargetAtTime(0.7 + 1.1 * v, now, 0.03); layers.band.frequency.setTargetAtTime(900 + 2600 * v, now, 0.04);
+}
+function foldSounds() {
+  if (!audio || !soundOn || reduced.matches) return; const t0 = audio.currentTime;
+  for (const t of [0.5, 1.15, 2.0, 2.65]) { // each fold: the crinkle as it bends, and the swish of air as it comes over
+    shot(layers.crinkle, t0 + t + 0.1, { type: 'bandpass', from: 1800, to: 3200, q: 0.6 }, [[0.08, 0.5], [0.35, 0.3], [0.7, 0]], 0.9);
+    shot(layers.hiss, t0 + t + 0.3, { type: 'lowpass', from: 300, to: 1600 }, [[0.2, 0.18], [0.5, 0]]);
+    shot(layers.fibres, t0 + t + 0.8, { type: 'lowpass', from: 900 }, [[0.005, 0.5], [0.06, 0]], 0.5); // it lands
+  }
+  for (const t of [3.45, 3.6]) shot(layers.hiss, t0 + t, { type: 'bandpass', from: 4000, to: 1400, q: 2 }, [[0.01, 0.3], [0.09, 0.12], [0.12, 0]]); // tape
+  for (const t of [3.7, 4.0]) shot(layers.hiss, t0 + t, { type: 'bandpass', from: 600, to: 2200, q: 1.2 }, [[0.15, 0.12], [0.5, 0]]); // ribbon
+  const o = audio.createOscillator(), g = audio.createGain(), at = t0 + 4.5; o.frequency.setValueAtTime(240, at); o.frequency.exponentialRampToValueAtTime(90, at + 0.12); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.35, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18); o.connect(g).connect(layers.out); o.start(at); o.stop(at + 0.2);
+}
+function fallSound() { if (audio && soundOn) shot(layers.fibres, audio.currentTime, { type: 'highpass', from: 600 }, [[0.01, 1], [0.25, 0.5], [0.6, 0]], 0.8); }
+soundButton.addEventListener('click', () => { soundOn = !soundOn; soundButton.setAttribute('aria-pressed', String(soundOn)); soundButton.textContent = soundOn ? 'Sound on' : 'Sound off'; if (!soundOn && layers) { layers.crackle.g.gain.value = 0; layers.rip.g.gain.value = 0; } });
 // #endregion sound
 window.__present = { get state() { return state; }, get frames() { return scene.frames; }, get share() { return grid ? tornShare() : 0; }, get inert() { return controls.filter((c) => c.inert).length; }, set clock(v) { wrapClock = v; } };
 
