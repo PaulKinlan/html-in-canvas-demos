@@ -30,8 +30,15 @@ function buildScene() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  // One soft shadow map, from the daylight through the window.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x15161a);
+  scene.environment = roomLight(renderer);
+  scene.environmentIntensity = 0.45;
   camera = new THREE.PerspectiveCamera(58, 1, 0.05, 40);
   surfaces = new HTMLSurfaces(renderer, camera, { scene });
   for (const el of parts) {
@@ -50,11 +57,28 @@ function buildScene() {
   });
 }
 
+/** A soft panorama of a lit room, for reflections on brass, varnish and glass. Rendered once. */
+function roomLight(r) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#fffaf0'); grad.addColorStop(0.45, '#d8cbb5'); grad.addColorStop(1, '#5b4a3a');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#ffffff'; g.fillRect(150, 30, 40, 36);
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(r);
+  const env = pm.fromEquirectangular(t).texture;
+  pm.dispose(); t.dispose();
+  return env;
+}
+
 function useRoom(key) {
   state.room = key;
   if (roomGroup) {
     scene.remove(roomGroup);
-    roomGroup.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    roomGroup.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); o.shadow?.dispose?.(); });
   }
   roomGroup = buildRoom(key);
   scene.add(roomGroup);

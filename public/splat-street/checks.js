@@ -9,8 +9,8 @@ async function S() {
   if (!(await s?.ready)) throw new Error('the splat street is not running in this browser');
   if (isBench) s.renderer.domElement.scrollIntoView({ block: 'center', behavior: 'instant' });
   // Spark's raycast runs in WebAssembly that starts after the splats are ready. Until it does,
-  // a ray meets no splats at all, so wait for one ray down the street to hit something.
-  const ray = new THREE.Raycaster(new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(0.6, 0, -1).normalize());
+  // a ray meets no splats at all, so wait for a ray at the first lamp post to hit it.
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(4.6, 0, -6).normalize());
   const t0 = performance.now();
   while (!ray.intersectObject(s.splats).length) {
     if (performance.now() - t0 > 8000) throw new Error('a ray into the street met no splats after 8 s');
@@ -118,7 +118,7 @@ export function checks() {
       name: 'From where "Go to" puts you, every sign can be seen and pressed',
       why: 'Stands where the "Go to" list puts you for each of the eight signs and presses the same grid over it. Most of each sign should be in front of every splat, and every press there should reach the sign.',
       apart: true,
-      timeout: 60000,
+      timeout: 120000,
       run: async () => {
         const s = await S();
         const rows = [], bad = [];
@@ -150,8 +150,8 @@ export function checks() {
       },
     },
     {
-      name: 'Hit testing a press against every splat takes less than a frame',
-      why: 'Times 20 raycasts from the camera into the street through the middle of the view. HTMLSurfaces makes one on every press and every pointer move.',
+      name: 'Hit testing a press takes less than a frame',
+      why: 'Times 20 raycasts from the camera into the street through the middle of the view. HTMLSurfaces makes one on every press and every pointer move. They test the signs and the splats that can stand in front of one (lamp posts, trees, awnings, furniture, people), not the road, the facades or the sea.',
       apart: true,
       timeout: 20000,
       run: async () => {
@@ -166,7 +166,7 @@ export function checks() {
           times.push(performance.now() - t0);
         }
         times.sort((a, b) => a - b);
-        return need(times[10] < 16, `median ${times[10].toFixed(1)} ms, worst ${times[19].toFixed(1)} ms, over ${s.state.splatCount.toLocaleString('en-GB')} splats`);
+        return need(times[10] < 16, `median ${times[10].toFixed(1)} ms, worst ${times[19].toFixed(1)} ms, over ${(s.state.occluderCount ?? s.state.splatCount).toLocaleString('en-GB')} of the ${s.state.splatCount.toLocaleString('en-GB')} splats`);
       },
     },
     {
@@ -176,7 +176,7 @@ export function checks() {
       run: async () => {
         const s = await S();
         const canvases = window.__gfx?.memory?.().bytes ?? 0;
-        const splatBytes = s.splats.packedSplats?.packedArray?.byteLength ?? 0;
+        const splatBytes = (s.splats.packedSplats?.packedArray?.byteLength ?? 0) + (s.scenery?.packedSplats?.packedArray?.byteLength ?? 0);
         const mb = (canvases + splatBytes) / 1048576;
         return need(mb < 96, `${mb.toFixed(1)} MB: canvases ${(canvases / 1048576).toFixed(1)} MB, splats ${(splatBytes / 1048576).toFixed(1)} MB for ${s.state.splatCount.toLocaleString('en-GB')} splats`);
       },

@@ -3,7 +3,7 @@ import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { HTMLSurfaces, installThreeShims, support as html3d } from '/lib/html3d.js';
 import { banner, runTests } from '/shared/support.js';
 import { checks } from '/splat-street/checks.js';
-import { buildStreet, STREET } from '/splat-street/street.js';
+import { buildStreet, STREET, SUN } from '/splat-street/street.js';
 
 banner();
 
@@ -38,7 +38,7 @@ export const SIGNS = {
 
 const Z0 = 4, Z1 = -44;
 const state = { raf: 0, onScreen: true, lost: false, frames: 0, z: Z0, x: -0.6, yaw: 0, pitch: 0, drag: null, fly: null, at: null, look: null };
-let renderer, scene, camera, surfaces, spark, splats;
+let renderer, scene, camera, surfaces, spark, splats, scenery;
 const signs = new Map(); // id -> { el, mesh, surface, view }
 
 function signMesh(el, s) {
@@ -56,7 +56,17 @@ function signMesh(el, s) {
   // At eye height in front of the café's blade sign, its awning and a lamp post are in the way,
   // so that view is from above the awning, as if from a first-floor window.
   if (s.stand) pos.set(...s.stand);
+  // Lit like the street: warm on the sunny right-hand side, cooler in the shade on the left.
+  mesh.material.color.set(s.side === 'left' ? '#d6dbe6' : s.side === 'blade' ? '#f2e8da' : '#fff4e6');
   return { mesh, view: { pos, look: mesh.position.clone() } };
+}
+
+/** A sign's rectangle, for its shadow on the wall behind it. */
+function signRect(el, s) {
+  const h = (s.w * el.offsetHeight) / el.offsetWidth;
+  if (s.side === 'blade') return { axis: 'z', at: s.z, y0: s.y - h / 2, y1: s.y + h / 2, h0: s.x - s.w / 2, h1: s.x + s.w / 2 };
+  const at = (s.side === 'right' ? 1 : -1) * (STREET.facade - s.proud);
+  return { axis: 'x', at, y0: s.y - h / 2, y1: s.y + h / 2, h0: s.z - s.w / 2, h1: s.z + s.w / 2 };
 }
 
 // #region scene
@@ -67,7 +77,7 @@ async function buildScene() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   scene = new THREE.Scene();
   scene.background = skyTexture();
-  camera = new THREE.PerspectiveCamera(62, 1, 0.05, 160);
+  camera = new THREE.PerspectiveCamera(62, 1, 0.05, 420);
   // Spark draws every splat in the scene, sorted, after the ordinary meshes, testing depth
   // against them but not writing it. So an HTML plane hides the splats behind it, and splats in
   // front of it (a lamp post, a tree) are drawn over it.
@@ -75,11 +85,25 @@ async function buildScene() {
   scene.add(spark);
   const url = new URLSearchParams(location.search).get('splat');
   const t0 = performance.now();
-  splats = url ? new SplatMesh({ url }) : new SplatMesh({ constructSplats: (s) => { state.counts = buildStreet(s, splatDensity()); } });
-  scene.add(splats);
-  await splats.initialized;
+  if (url) {
+    splats = new SplatMesh({ url });
+    scene.add(splats);
+    await splats.initialized;
+  } else {
+    // Two splat meshes: what can stand in front of a sign, which presses are tested against,
+    // and the rest of the street, which they aren't.
+    const rects = Object.entries(SIGNS).map(([id, s]) => signRect($(id), s));
+    state.counts = {};
+    const part = (name) => new SplatMesh({ constructSplats: (s) => Object.assign(state.counts, buildStreet(s, splatDensity(), name, rects)) });
+    scenery = part('scenery');
+    splats = part('occluders');
+    scenery.raycast = () => {};
+    scene.add(scenery, splats);
+    await Promise.all([scenery.initialized, splats.initialized]);
+  }
   state.buildMs = performance.now() - t0;
-  state.splatCount = splats.packedSplats?.numSplats ?? 0;
+  state.splatCount = (splats.packedSplats?.numSplats ?? 0) + (scenery?.packedSplats?.numSplats ?? 0);
+  state.occluderCount = splats.packedSplats?.numSplats ?? 0;
   // Every sign is an HTML element on a plane. The scene raycast includes the splats, so a press
   // where a splat is nearer than the sign goes to the canvas, not the sign.
   surfaces = new HTMLSurfaces(renderer, camera, { scene });
@@ -101,16 +125,34 @@ async function buildScene() {
 
 /** Fewer splats on a small screen: about 170,000 on a desktop, 110,000 on a phone. */
 function splatDensity() {
-  return Math.min(innerWidth, innerHeight) < 600 ? 0.65 : 1;
+  return Math.min(innerWidth, innerHeight) < 600 ? 0.5 : 1;
 }
 
+/** A late-afternoon sky as a panorama: warm near the horizon and round the sun, deep blue above. */
 function skyTexture() {
-  const c = document.createElement('canvas');
-  c.width = 4; c.height = 256;
-  const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256);
-  s.addColorStop(0, '#6f9fd1'); s.addColorStop(0.55, '#b9d3ea'); s.addColorStop(1, '#e9eef0');
-  g.fillStyle = s; g.fillRect(0, 0, 4, 256);
+  const W = 512, H = 256, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  const sun = SUN.clone().normalize();
+  for (let j = 0; j < H; j++) {
+    const lat = (0.5 - j / H) * Math.PI, y = Math.sin(lat);
+    for (let i = 0; i < W; i++) {
+      const lon = (i / W) * Math.PI * 2 - Math.PI;
+      // Three.js wraps an equirectangular texture with u = atan2(z, x).
+      const x = Math.cos(lat) * Math.cos(lon), z = Math.cos(lat) * Math.sin(lon);
+      const up = Math.max(0, y), near = Math.max(0, x * sun.x + y * sun.y + z * sun.z);
+      const k = (i + j * W) * 4;
+      const t = Math.pow(1 - up, 3);
+      let r = 60 + 190 * t, gg = 110 + 110 * t, b = 190 + 30 * t;
+      const halo = Math.pow(near, 8) * 0.8 + Math.pow(near, 200) * 2;
+      r += 255 * halo * 0.9; gg += 200 * halo * 0.8; b += 120 * halo * 0.5;
+      if (y < 0) { r = 150; gg = 150; b = 160; }
+      d[k] = Math.min(255, r); d[k + 1] = Math.min(255, gg); d[k + 2] = Math.min(255, b); d[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -196,7 +238,7 @@ function start() { if (!state.raf && renderer && !state.lost) state.raf = reques
 window.__street = {
   state, signs, goTo, SIGNS,
   get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; },
-  get surfaces() { return surfaces; }, get splats() { return splats; },
+  get surfaces() { return surfaces; }, get splats() { return splats; }, get scenery() { return scenery; },
   render() { placeCamera(performance.now()); scene.updateMatrixWorld(); surfaces.update(); renderer.render(scene, camera); },
   frames: (n = 3) => new Promise((r) => { const s0 = state.frames; const t = () => (state.frames - s0 >= n ? r() : setTimeout(t, 16)); t(); }),
   ready: null,
