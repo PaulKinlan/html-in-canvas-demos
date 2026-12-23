@@ -120,7 +120,7 @@ function start() {
     const s = $('speed'); part.value.set(s.offsetLeft / cluster.offsetWidth, 1 - (s.offsetTop + s.offsetHeight) / cluster.offsetHeight, s.offsetWidth / cluster.offsetWidth, s.offsetHeight / cluster.offsetHeight); surfaces.invalidate();
   }
 
-  let wipe = 9, lastFrame = 0, frames = 0; const REST = [0, 2.6, 1.0, 0.25];
+  let placed = -1, wipe = 9, lastFrame = 0, frames = 0; const REST = [0, 2.6, 1.0, 0.25];
   function frame(ms, still) {
     const now = ms / 1000, dt = still ?? Math.min(0.05, lastFrame ? now - lastFrame : 0.016); lastFrame = now; frames++; fit(); sky();
     for (let i = 0; i < 2; i++) drive(dt / 2, world); const r = world.route.sample(car.s, car.x), rain = value('rain') / 100; world.update(dt, u.uTime.value + dt, car);
@@ -133,6 +133,8 @@ function start() {
     renderer.toneMappingExposure = mix(0.95, 1.25, u.uNight.value); renderer.setRenderTarget(view); renderer.clear(); renderer.render(world.scene, out);
     if (frames % 3 === 1) { world.halo.material.uniforms.uTall.value = 330; renderer.setRenderTarget(cabin.back); renderer.clear(); renderer.render(world.scene, behind); world.halo.material.uniforms.uTall.value = FOCAL * view.q; }
     renderer.setRenderTarget(null); renderer.clear(); renderer.render(cabin.scene, eye);
+    // Put the hit boxes in place as soon as there's a picture, so that the very first touch can be a drag.
+    if (surfaces.stats.uploads !== placed) { placed = surfaces.stats.uploads; surfaces.update(); }
   }
 
   // #region press
