@@ -2,6 +2,7 @@
 // and red, green and blue go at different speeds in there, so they come apart.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -10,7 +11,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)'); if (reduced.matc
 const FAST = 0.6, WAVE = 14, STEPS = 480, TURN = 2 * Math.asin(FAST * Math.sin(Math.PI / WAVE));   // cells a step, cells in a wave, steps a second, and how far a wave turns in a step
 const LONG = 5 * 2 * Math.PI / TURN;                                                                 // a flash is five waves long
 
-const COMMON = 'float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\nfloat inkOf(vec4 t) { return max(t.r, max(t.g, t.b)); }\n';
+const COMMON = 'float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }\nfloat inkOf(vec4 t) { return max(t.r, max(t.g, t.b)); }\n';
 // #region light
 // Three waves at once, one for each colour, in r, g and b. Each step works out the next height from the last
 // two. The only thing the page does is set how fast each colour goes at each point.
@@ -88,6 +89,7 @@ const scene = pageScene(canvas, page, {
 const shows = (W, H) => [[10, 34, W * 0.62, H * 0.40, 30], [W - 12, H * 0.60, W * 0.20, H * 0.10, 26], [W * 0.5, H - 14, W * 0.40, 0, 110]];
 function shine(x, y, tx, ty, w = 24) { const d = Math.hypot(tx - x, ty - y); beam = d > 14 ? [x, y, (tx - x) / d, (ty - y) / d] : [x, y, 0, 0]; wide = w; flash = 0; next = clock + 4.6; scene.wake(); }
 const spot = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+dragDraws(canvas);
 canvas.addEventListener('pointerdown', (e) => { if (e.target.closest('input, button, label, h2')) return; aim = { from: spot(e), id: e.pointerId }; });
 addEventListener('pointerup', (e) => { if (aim?.id !== e.pointerId) return; calm = 0; turnOf ||= 1; shine(...aim.from, ...spot(e)); aim = null; });
 addEventListener('pointercancel', () => { aim = null; });

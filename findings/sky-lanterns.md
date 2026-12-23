@@ -9,6 +9,11 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Can a kept picture take input? | no | Only the element has a hit box. The canvas works out which lantern was tapped, and a list of buttons does the same for a keyboard. |
 | Can text be ink that blocks light? | yes | The form has no background, and its alpha darkens the lit paper. |
 
+## Found in the review of 2026-12-23
+
+- The tenth lantern you let go replaces the oldest, whose picture was never freed. It's freed at the next frame now.
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), the sky was black with white bars. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+
 ## Not verified
 
 - Touch on the phone, beyond opening the page.
