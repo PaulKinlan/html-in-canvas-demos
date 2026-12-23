@@ -16,6 +16,17 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 - The bells ring on `pointerdown`, not `click`. On a phone a touch activates the page only when the finger lifts (found on `/cracker/`), so the bells are silent until Start or one lifted finger.
 
+## Second check, 2026-12-23
+
+By simulated touch at 412 px in headless Chromium 159. Fixed:
+
+- A press on the brass did nothing. Only the handle is a button, and the brass under it is the bigger part. A `pointerdown` on the canvas now rings the bell whose brass is there.
+- A finger that slid down a bell scrolled the page (75 px). The handles are `touch-action: none` now. A slide on the brass still scrolls.
+- There was no way to stop the song. Start turns into Stop while it plays.
+- "Four beats to count in." stayed up for the whole song.
+- Ctrl+C, and the other shortcuts on C to G, rang a bell.
+- A click with no pointer, which is what a screen reader sends, rang nothing.
+
 ## Not verified
 
 - Latency on Paul's phone. The page shows the press-to-script delay and the reported audio latency after each press, and sends `handbells-latency` after eight presses in time.

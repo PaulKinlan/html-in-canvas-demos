@@ -65,13 +65,13 @@ function strike(n, when) {
 
 // #region clock
 // The song runs from `startAt`, a time on performance.now()'s clock, at `bpm` beats a minute, after four beats of count-in.
-let startAt = null, bpm = 100, played = new Set(), together = false;
+let startAt = null, bpm = 100, played = new Set(), together = false, counting = false;
 const beatNow = (now = performance.now()) => (startAt === null ? null : ((now - startAt) / 60000) * bpm - 4);
 const mine = () => mineEl.value;
 const holds = (n) => mine() === 'all' || mine() === n;
 /** Start now, or at the next time the wall clock's seconds are a multiple of 8, so that phones start together. */
 function start(withOthers) {
-  together = withOthers; audio(); bpm = Number(tempoEl.value); played = new Set(); hits = [];
+  together = withOthers; counting = true; audio(); bpm = Number(tempoEl.value); played = new Set(); hits = [];
   if (withOthers) {
     const wall = Date.now(), next = Math.ceil((wall + 1500) / 8000) * 8000;
     startAt = performance.now() + (next - wall);
@@ -79,9 +79,11 @@ function start(withOthers) {
     say(`Starting at ${new Date(next).toLocaleTimeString()} by this phone's clock, with four beats to count in. Every phone that pressed this in the same 8 seconds starts then too.`);
   } else { startAt = performance.now() + 300; say('Four beats to count in.'); }
   for (const b of bells) b.el.dataset.mine = holds(b.n) ? 'yes' : 'no';
-  stage.request();
+  $('start').textContent = 'Stop'; stage.request();
 }
-$('start').addEventListener('click', () => start(false));
+/** The song is over, or you stopped it. */
+function stop(text) { startAt = null; $('start').textContent = 'Start'; say(text); stage.request(); }
+$('start').addEventListener('click', () => (startAt === null ? start(false) : stop('Stopped.')));
 $('together').addEventListener('click', () => start(true));
 mineEl.addEventListener('change', () => { for (const b of bells) b.el.dataset.mine = holds(b.n) ? 'yes' : 'no'; stage.request(); });
 /** The page plays the bells nobody here is holding, but only when you're on your own with one bell. */
@@ -99,10 +101,18 @@ function autoplay(beat) {
 let hits = [], reported = false;
 function ring(b) { b.v += (Math.random() < 0.5 ? -1 : 1) * 9; b.rings.push({ t: 0 }); }
 for (const b of bells) {
-  b.el.addEventListener('pointerdown', (e) => press(b, e.timeStamp));
+  b.el.addEventListener('pointerdown', (e) => { b.down = performance.now(); press(b, e.timeStamp); });
+  // A screen reader or a switch sends only a click. After a finger or a mouse the bell has already rung.
+  b.el.addEventListener('click', (e) => { if (performance.now() - (b.down ?? -1e9) > 1500 && e.detail === 0) press(b, e.timeStamp); });
   b.el.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(b, e.timeStamp); } });
 }
-addEventListener('keydown', (e) => { const b = bells.find((x) => x.n === e.key.toUpperCase()); if (b && !e.repeat && !e.target.closest?.('input, select, [contenteditable]')) press(b, e.timeStamp); });
+// The brass is only paint, so a press on it lands on the canvas. Ring the bell it belongs to.
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.target !== canvas) return; const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const b = bells.find((q) => { const [bx, by] = spot(q.el, r.width, r.height); return Math.abs(x - bx - q.el.offsetWidth / 2) < 36 && y > by && y < by + 128; });
+  if (b) press(b, e.timeStamp);
+});
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; const b = bells.find((x) => x.n === e.key.toUpperCase()); if (b && !e.repeat && !e.target.closest?.('input, select, [contenteditable]')) press(b, e.timeStamp); });
 function press(b, stamp) {
   const now = performance.now(), toScript = now - stamp, sounded = strike(b.n);
   ring(b);
@@ -179,8 +189,9 @@ const stage = mount(canvas, (ctx, W, H, now) => {
   drawLight(ctx, beat, sx, sy);
   if (beat !== null && beat < 0) { const cx = W / 2, cy = sy + sheet.offsetHeight / 2; ctx.fillStyle = 'rgba(42,23,16,.88)'; ctx.beginPath(); ctx.arc(cx, cy, 46, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffe9b8'; ctx.font = '700 56px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(Math.ceil(-beat)), cx, cy + 2); ctx.textBaseline = 'alphabetic'; }
   if (beat !== null) autoplay(beat);
+  if (beat > 0 && counting) { counting = false; if (!hits.length) say('Press the bell that lights up.'); }
   for (const b of bells) { const [x, y] = spot(b.el, W, H); drawBell(ctx, b, x, y, b.el.offsetWidth, dt, beat); put(ctx, b.el, x, y); }
-  if (beat !== null && beat > LENGTH + 2) { startAt = null; say(hits.length ? `${status.textContent}\nThe end.` : 'The end.'); }
+  if (beat !== null && beat > LENGTH + 2) stop(hits.length ? `${status.textContent}\nThe end.` : 'The end.');
   const busy = startAt !== null || bells.some((b) => b.rings.length || Math.abs(b.swing) + Math.abs(b.v) > 0.01 || b.last || b.glow > 0.01);
   if (!busy) last = 0;
   return busy;
