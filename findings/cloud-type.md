@@ -11,7 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Is there a 3D texture? | No. The noise is 64 slices laid out in one 512 by 512 texture, made once. Two reads give one value |
 | Does it work by touch? | Yes: a sideways drag blows a gap that fills again in about six seconds. Typing, the range and the button work |
 | What if the words are too long? | The type gets smaller, down to 44 px, and the last line can sink behind the hills because the clouds are drawn before them. Past that the page says that the end is hidden. Paul found the first version cut them off in a straight line and drew the rest flat on the fields |
-| How fast is it on a phone? | 31 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-23. After that the fields were drawn once, the thin cloud at half size, and the big cloud at 0.7 pixels per CSS pixel where it was 0.8. In the test browser at scale 3 that went from 4.2 to 6.8 frames a second |
+| How fast is it on a phone? | 31 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-23. After that the fields were drawn once, the thin cloud at half size, and the big cloud at 0.7 pixels per CSS pixel where it was 0.8. In the test browser at scale 3 that went from 4.2 to 6.8 frames a second, and on the phone to 64 paints a second, 2026-12-23 |
 | Does it stop? | Yes, 40 s after the last input. 0 frames drawn at rest. With reduced motion the clouds don't drift |
 
 ## Facts for the index
@@ -20,7 +20,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone since it was made lighter.
+- Nothing left.
 
 ## Open ideas
 
