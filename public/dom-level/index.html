@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<title>The DOM as the level</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors.">
+<link rel="canonical" href="https://html-in-canvas.page/dom-level/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="The DOM as the level">
+<meta property="og:description" content="An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors.">
+<meta property="og:url" content="https://html-in-canvas.page/dom-level/">
+<meta property="og:image" content="https://html-in-canvas.page/dom-level/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;The DOM as the level&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="The DOM as the level">
+<meta name="twitter:description" content="An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors.">
+<meta name="twitter:image" content="https://html-in-canvas.page/dom-level/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;The DOM as the level&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/dom-level/",
+   "url": "https://html-in-canvas.page/dom-level/",
+   "mainEntityOfPage": "https://html-in-canvas.page/dom-level/",
+   "headline": "The DOM as the level",
+   "name": "The DOM as the level",
+   "description": "An ordinary HTML page built into a torch-lit 3D level: sections are rooms, links are doors, headings are signs and forms are barred doors. Pictures, a video, two JavaScript puzzles and a mirror that is a canvas inside the canvas hang on the walls and still work, and the same elements also play as a plain page dressed by CSS, by touch or by typed commands.",
+   "abstract": "Can one HTML document be a 3D game level and a text adventure at once, with its own links, headings and forms working in both?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/dom-level/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "game, 3D, WebGL, ElementGL, accessibility, forms, text adventure, puzzles, mirror, nested canvas, video, texElementSubImage2D\u0028), updateElementGeometry\u0028), paint, changedElements, requestPaint\u0028), drawElementImage\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "The DOM as the level",
+     "item": "https://html-in-canvas.page/dom-level/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .world { display: block; width: 100%; max-width: 480px; height: 540px; border-radius: 14px; background: #030408; touch-action: pan-y; }
+  /* Every piece of the level is a direct child of the canvas, laid out at a fixed width and hung on a wall. */
+  .world > *, .text-view > * { all: revert; box-sizing: border-box; display: block; margin: 0; }
+  /* A drag on the stone turns you, so it mustn't start a text selection on the walls. */
+  .world > * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .world input { user-select: text; -webkit-user-select: text; }
+  .world > [data-kind="sign"], .text-view > [data-kind="sign"] { width: 380px; padding: 12px 18px 14px; background: #2b180c; border: 3px solid #5d3a1c; color: #f0cf83; font: 700 34px/1.1 Georgia, 'Times New Roman', serif; text-align: center; letter-spacing: 0.01em; outline: none; }
+  .world > [data-kind="note"], .text-view > [data-kind="note"] { width: 300px; padding: 16px 18px; background: #eadfc4 linear-gradient(170deg, #f3ead3, #dccda8); color: #2a2017; font: 18px/1.38 Georgia, 'Times New Roman', serif; }
+  .world > ul[data-kind="note"], .world > ol[data-kind="note"] { padding-left: 38px; }
+  :is(.world, .text-view) > :is([data-kind="door"], [data-kind="plaque"]) { width: 230px; padding: 9px 12px; background: #1c1109; border: 2px solid #6f4a24; color: #f6dea6; font: 700 19px/1.2 Georgia, serif; text-align: center; text-decoration: none; outline: none; }
+  :is(.world, .text-view) > [data-kind="form"] { width: 300px; padding: 14px 16px 16px; background: #1d2026 linear-gradient(#262a31, #17191e); border: 3px solid #4a505b; color: #dfe4ec; font: 17px/1.35 system-ui, sans-serif; }
+  :is(.world, .text-view) > [data-kind="form"] * { font: inherit; color: inherit; }
+  :is(.world, .text-view) > [data-kind="form"] p { margin: 0 0 10px; }
+  :is(.world, .text-view) > [data-kind="form"] label { display: block; margin: 0 0 6px; }
+  :is(.world, .text-view) > [data-kind="form"] input { box-sizing: border-box; display: block; width: 100%; height: 46px; margin: 0 0 10px; padding: 0 12px; border: 2px solid #8a93a3; border-radius: 4px; background: #0c0d10; color: #fff; font-size: 20px; outline: none; }
+  :is(.world, .text-view) > [data-kind="form"] input:user-invalid { border-color: #d8664a; }
+  :is(.world, .text-view) > [data-kind="form"] button { display: block; width: 100%; height: 46px; border: 0; border-radius: 4px; background: #c9a25a; color: #1b1206; font-weight: 700; outline: none; }
+  :is(.world, .text-view) > [data-kind="form"] button:disabled { background: #4a4030; color: #cbb98e; }
+  /* Focus rings go inside the box: a ring outside the border box isn't in the element's picture. */
+  :is(.world, .text-view) > :focus-visible, :is(.world, .text-view) > [data-kind="form"] :focus-visible { box-shadow: inset 0 0 0 4px #ffd56b; }
+  /* Pictures, videos and the mirror. */
+  :is(.world, .text-view) > [data-kind="picture"] { width: 300px; padding: 10px; background: #15100b; color: #e7d3a8; font: italic 16px/1.3 Georgia, serif; }
+  :is(.world, .text-view) > [data-kind="picture"] :is(img, video) { display: block; width: 100%; height: auto; }
+  :is(.world, .text-view) > [data-kind="picture"] figcaption { margin: 8px 2px 0; }
+  .mirror-glass { display: block; box-sizing: border-box; width: 300px; height: 390px; position: relative; }
+  .mirror-glass > * { all: revert; box-sizing: border-box; display: block; margin: 22px 22px 0; color: #e9f0f7; font: 19px/1.35 Georgia, serif; }
+  .mirror-glass > h3 { font-size: 28px; margin-top: 34px; }
+  .mirror-glass > a { padding: 12px; border: 2px solid #c9d6e3; text-align: center; text-decoration: none; font-weight: 700; outline: none; }
+  .mirror-glass > a:focus-visible { box-shadow: inset 0 0 0 4px #ffd56b; }
+  /* Notes can be selected. A drag that starts on the stone still turns you. */
+  .world > [data-kind="note"], .world > [data-kind="note"] * { user-select: text; -webkit-user-select: text; }
+  .ink { color: transparent; }
+  .ink::selection, [data-kind="note"] ::selection { background: #3b2a17; color: #fff1cf; }
+  /* The puzzles. */
+  :is(.world, .text-view) > [data-kind="form"] code { font: 700 24px/1 ui-monospace, monospace; letter-spacing: 0.15em; color: #ffd98a; }
+  :is(.world, .text-view) > [data-kind="form"] output { display: block; margin: 4px 0 12px; font: 700 26px/1.2 ui-monospace, monospace; letter-spacing: 0.15em; color: #ffd98a; }
+  :is(.world, .text-view) > :is(.puzzle-lights, .puzzle-lamp) output { font: 18px/1.3 system-ui, sans-serif; letter-spacing: 0; }
+  :is(.world, .text-view) > [data-kind="form"] input[type=range] { height: 40px; padding: 0; border: 0; background: none; accent-color: #c9a25a; }
+  .puzzle-lights .grid { display: grid; grid-template-columns: repeat(3, 60px); gap: 10px; justify-content: center; margin: 6px 0 12px; }
+  :is(.world, .text-view) > .puzzle-lights .grid input { appearance: none; width: 60px; height: 60px; margin: 0; border: 3px solid #5a4a3a; border-radius: 50%; background: radial-gradient(#3a302a, #1a1410); }
+  :is(.world, .text-view) > .puzzle-lights .grid input:checked { border-color: #ffcf6e; background: radial-gradient(#fff3c4, #ffb63c 45%, #7a3e10); }
+  :is(.world, .text-view) > .puzzle-lights .grid input:focus-visible { box-shadow: 0 0 0 4px #ffd56b inset; }
+  :is(.world, .text-view) > .puzzle-lights.solved { border-color: #c9a25a; }
+  /* #endregion styles */
+  /* The display values above and below would otherwise beat the hidden attribute. */
+  :is(.level-stage, .world, .text-view)[hidden], .text-view > [hidden], :is(.world, .text-view) [data-kind="form"] output[hidden] { display: none !important; }
+  .level-stage { position: relative; max-width: 480px; }
+  .level-stage > button { position: absolute; bottom: 14px; width: 48px; height: 48px; border: 1px solid #f0cf8355; border-radius: 50%; background: #0009; color: #f0cf83; font: 30px/1 Georgia, serif; }
+  #turn-left { left: 14px; } #turn-right { right: 14px; }
+  /* #region plain */
+  /* The plain page. The same elements as on the walls, in a room made of CSS: no canvas and no script draws any of this. */
+  .text-view {
+    --wall: url(stone.svg) 0 0 / 280px; --trim: #6f4a24; --glow: #ff9a3c; --dark: 0.62;
+    position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; max-width: 860px; padding: 26px 16px 0; border-radius: 14px; scroll-margin-top: 64px;
+    display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-flow: dense; align-content: start; gap: 18px 12px; background: var(--wall); container-type: inline-size;
+  }
+  .text-view[data-theme="carriage"] { --wall: repeating-linear-gradient(90deg, #0005 0 2px, #0000 2px 88px, #fff1 88px 90px), linear-gradient(#8a7f66 0 170px, #a8803a 170px 178px, #54240f 178px); --trim: #a8803a; --glow: #ffe2a8; --dark: 0.42; }
+  .text-view[data-theme="mirror"] { --wall: repeating-linear-gradient(90deg, #8fb6e0 0 2px, #0000 2px 96px), repeating-linear-gradient(#8fb6e0 0 2px, #0000 2px 130px), linear-gradient(160deg, #1b2c44, #070c16); --trim: #7f9dbd; --glow: #8fc3ff; --dark: 0.3; transform: scaleX(-1); }
+  /* The dark, with a torch either side of the sign and one in your hand. */
+  .text-view::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; transition: opacity 2s;
+    background:
+      radial-gradient(circle 210px at var(--mx, 50%) var(--my, 45%), color-mix(in srgb, var(--glow) 26%, #0000), #0000),
+      radial-gradient(circle 230px at 0 70px, color-mix(in srgb, var(--glow) 60%, #0000), #0000),
+      radial-gradient(circle 230px at 100% 70px, color-mix(in srgb, var(--glow) 60%, #0000), #0000),
+      rgb(0 0 0 / var(--dark));
+    animation: flicker 2.6s infinite;
+  }
+  .text-view > :is(ul, ol)[data-kind="note"] { padding-left: 38px; }
+  .text-view.lit::before { background: radial-gradient(circle 620px at 50% 100%, #ffd88ac0, #ffc45a30), #ffc45a22; }
+  @keyframes flicker { 0%, 100% { opacity: 1; } 22% { opacity: 0.93; } 31% { opacity: 0.98; } 47% { opacity: 0.9; } 70% { opacity: 0.97; } }
+  /* The floor, with whatever stands in the room (its prop- class). */
+  .text-view::after { content: ''; grid-column: 1 / -1; order: 9; height: 46px; margin: -18px -16px 0; z-index: -1; background: linear-gradient(#0009, #0000 60%), repeating-linear-gradient(100deg, #0006 0 2px, #0000 2px 74px), #3a3029; }
+  .text-view[data-theme="carriage"]::after { background: linear-gradient(#0009, #0000), #571016; }
+  .text-view[data-theme="mirror"]::after { background: linear-gradient(#0008, #0000), repeating-conic-gradient(#dfe9f5 0 25%, #0b1220 0 50%) 0 0 / 60px 46px; }
+  .text-view:is([data-prop="table"], [data-prop="well"], [data-prop="coffins"], [data-prop="lantern"])::after { height: 110px; margin-top: -10px; background: var(--prop) center 4px / auto 88px no-repeat, linear-gradient(#0000 52px, #0009 52px, #0000 100px), linear-gradient(#0000 52px, #3a3029 52px); }
+  .text-view[data-prop="table"] { --prop: url(prop-table.svg); } .text-view[data-prop="well"] { --prop: url(prop-well.svg); }
+  .text-view[data-prop="coffins"] { --prop: url(prop-coffins.svg); } .text-view[data-prop="lantern"] { --prop: url(prop-lantern.svg); }
+  .text-view.lit[data-prop="lantern"] { --prop: radial-gradient(closest-side, #fff6d0, #ffc45a 22%, #ffb03c55 55%, #0000); }
+
+  .text-view > [data-kind] { grid-column: 1 / -1; width: auto; max-width: 100%; }
+  /* The sign hangs from two chains. */
+  .text-view > [data-kind="sign"] { position: relative; justify-self: center; min-width: 62%; max-width: 88%; margin-bottom: 4px; border-color: var(--trim); border-radius: 4px; box-shadow: 0 8px 18px #000a; }
+  .text-view > [data-kind="sign"]::before { content: ''; position: absolute; inset: -34px 16% 100%; border: dashed #8d8d92; border-width: 0 3px; }
+  .text-view > [data-kind="note"] { box-shadow: 0 6px 14px #0009; rotate: -0.5deg; } .text-view > [data-kind="note"]:nth-of-type(even) { rotate: 0.6deg; }
+  .text-view > p[data-kind="note"]::first-letter { font-size: 1.7em; font-weight: 700; color: #7a2413; }
+  .text-view > [data-kind="picture"] { justify-self: center; width: min(340px, 100%); border: 9px ridge #a47c33; box-shadow: 0 10px 22px #000b; }
+  .text-view > [data-kind="form"] { position: relative; box-shadow: 0 8px 18px #000a; }
+  /* A form that guards a door has the door above it, and its bars go up when it's answered. */
+  .text-view > form[data-way] { padding-top: 158px; }
+  .text-view > form[data-way]::before, .text-view > form[data-way]::after { content: ''; position: absolute; top: 14px; left: calc(50% - 70px); box-sizing: border-box; width: 140px; height: 130px; border-radius: 70px 70px 0 0; }
+  .text-view > form[data-way]::before { background: radial-gradient(ellipse 40px 60px at 50% 100%, #5b3413, #0000), #050304; border: 6px solid var(--trim); border-bottom: 0; }
+  .text-view > form[data-way]::after { background: repeating-linear-gradient(90deg, #6c717b 0 5px, #0000 5px 19px) 7px 0, linear-gradient(#6c717b 0 0) 0 38% / 100% 6px no-repeat, linear-gradient(#6c717b 0 0) 0 78% / 100% 6px no-repeat; clip-path: inset(6px 6px 0 6px round 64px 64px 0 0); transition: clip-path 0.7s ease-in; }
+  .text-view > form[data-way].open::after { clip-path: inset(6px 6px 88% 6px round 64px 64px 0 0); }
+  /* Each door is a link shaped like a doorway, on the side of the room it's on. */
+  .text-view > a[data-way] { position: relative; order: 1; grid-column: span 2; align-self: end; display: flex; flex-direction: column; justify-content: end; gap: 4px; min-height: 158px; padding: 58px 8px 12px; border: 7px solid var(--trim); border-bottom: 0; border-radius: 70px 70px 0 0; background: linear-gradient(#0000 45%, #000c 78%), radial-gradient(ellipse 60% 55% at 50% 62%, #b5651f, #3a1c08 50%, #070404); font-size: 16px; text-wrap: balance; transition: filter 0.2s; }
+  .text-view > a[data-way]::before { content: '↑ north'; position: absolute; inset: 24px 0 auto; font: 14px/1 Georgia, serif; color: #f6dea6; }
+  .text-view > a[data-way="east"]::before { content: 'east →'; } .text-view > a[data-way="south"]::before { content: '↓ south'; } .text-view > a[data-way="west"]::before { content: '← west'; }
+  .text-view > a[data-way]:is(:hover, :focus-visible) { filter: brightness(1.35); }
+  .text-view > a[data-wall="3"] { grid-column: 1 / span 2; } .text-view > a:is([data-wall="0"], [data-wall="2"]) { grid-column: 3 / span 2; } .text-view > a[data-wall="1"] { grid-column: 5 / span 2; }
+  .text-view > a[data-way="south"] { order: 2; }
+  .text-view > a[data-way="portal"] { background: linear-gradient(#0000 40%, #000b 75%), repeating-conic-gradient(from 20deg at 50% 50%, #0b1a33, #4f8fe0 9%, #0b1a33 18%); }
+  .text-view > a[data-way="portal"]::before { content: 'a portal'; }
+  .text-view > [data-kind="plaque"] { justify-self: center; }
+  /* The mirror: CSS turns its words round. */
+  .mirror-plain { container-type: normal; justify-self: center; transform: scaleX(-1); width: min(300px, 100%) !important; padding: 26px 22px 30px; border: 10px ridge #b08a3c; border-radius: 150px 150px 6px 6px; background: linear-gradient(115deg, #0000 38%, #fff3 45%, #0000 52%), linear-gradient(160deg, #6b7c8c, #26313c 50%, #10161d); color: #e9f0f7; font: 18px/1.4 Georgia, serif; text-align: center; box-shadow: 0 10px 22px #000b; }
+  .mirror-plain > * { all: revert; display: block; margin: 14px 0 0; }
+  .mirror-plain > h3 { margin-top: 44px; font-size: 26px; }
+  .mirror-plain > a { padding: 12px; border: 2px solid #c9d6e3; color: inherit; font-weight: 700; text-decoration: none; }
+  /* Room for two things side by side on a wide screen. */
+  @media (min-width: 760px) {
+    .text-view > :is([data-kind="note"], [data-kind="picture"], [data-kind="form"], .mirror-plain) { grid-column: span 3; align-self: start; }
+    .text-view > a[data-way] { width: 170px; justify-self: center; }
+  }
+  /* Going through a door slides the rooms past each other, whichever way the door was. */
+  .dom-level-turning .text-view { view-transition-name: level-room; }
+  .dom-level-turning::view-transition-old(root), .dom-level-turning::view-transition-new(root) { animation: none; }
+  .dom-level-turning::view-transition-group(level-room) { overflow: clip; animation-duration: 0.45s; }
+  .dom-level-turning::view-transition-old(level-room) { height: auto; animation: room-out 0.45s both ease-in; }
+  .dom-level-turning::view-transition-new(level-room) { height: auto; animation: room-in 0.45s both ease-out; }
+  @keyframes room-out { to { translate: var(--out, 0 0); scale: var(--grow, 1); opacity: 0; } }
+  @keyframes room-in { from { translate: var(--in, 0 0); scale: var(--shrink, 1); opacity: 0; } }
+  .dom-level-turning:has([data-going="east"]) { --out: -60% 0; --in: 60% 0; } .dom-level-turning:has([data-going="west"]) { --out: 60% 0; --in: -60% 0; }
+  .dom-level-turning:has([data-going="north"]) { --grow: 1.5; --shrink: 0.7; } .dom-level-turning:has([data-going="south"]) { --grow: 0.7; --shrink: 1.4; }
+  .dom-level-turning:has([data-going="portal"]) { --grow: 0.3 1; --shrink: 0.3 1; }
+  @media (prefers-reduced-motion: reduce) { .text-view::before { animation: none; } }
+  /* #endregion plain */
+  .typed { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; max-width: 480px; }
+  .typed label { grid-column: 1 / -1; }
+  .typed :is(input, button) { box-sizing: border-box; min-height: 44px; font-size: 16px; } .typed input { min-width: 0; width: 100%; padding: 0 12px; }
+  .map { display: block; width: 100%; max-width: 480px; margin: 14px 0; background: #e6d8b4; border-radius: 6px; }
+  .map .way { fill: none; stroke: #8a6a3c; stroke-width: 4; } .map .way.portal { stroke: #a33a26; stroke-width: 2; stroke-dasharray: 3 5; } .map .way.shut { stroke-dasharray: 2 4; }
+  .map .room { fill: #efe5c8; stroke: #5b4526; stroke-width: 2; stroke-dasharray: 3 3; } .map .room.seen { fill: #d3bd88; stroke-dasharray: none; } .map .room.here { fill: #b8431f; }
+  .map text { fill: #4a3820; font: 14px Georgia, serif; text-anchor: middle; } .map text.here { font-weight: 700; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; max-width: 480px; }
+  .controls button { min-height: 44px; }
+  .controls button[aria-pressed="true"] { outline: 2px solid var(--accent, #7aa2ff); }
+  #where { font: 15px/1.4 system-ui, sans-serif; min-height: 2.8em; margin: 10px 0; max-width: 480px; }
+  #source { box-sizing: border-box; width: 100%; height: 320px; font: 13px/1.4 var(--mono, monospace); }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>The DOM as the level</h1>
+  <p class="lede">
+    I wanted to know if an ordinary HTML page could be a game level as it is. Every <code>&lt;section&gt;</code> below is a room, every link is a door to the room it points at, every heading is the sign on the wall, and a form is a barred door that opens when the form is valid. The signs, notes and forms on the walls are the page's own elements, drawn into WebGL and still working. There are pictures, a video, notes you can select, two puzzles that run JavaScript, and a mirror that's a canvas inside the canvas, with another world behind it. Drag sideways or use the arrows to look round, tap a doorway to go through it, and tap anything on a wall to go up to it. You can also type what you want to do, or see the same level as a plain page.
+  </p>
+  <p id="support"></p>
+  <!-- #region markup -->
+  <div id="stage" class="level-stage">
+  <canvas id="world" class="world" content="drawable" layoutsubtree aria-label="The level, drawn in 3D">
+    <article>
+      <h1>The keep</h1>
+      <section id="gate">
+        <h2>The gatehouse</h2>
+        <p>You've come in out of the rain and the portcullis has dropped behind you. Everything in here is part of one HTML page: this sign is an <code>h2</code>, this note is a <code>p</code>, and the doors are links. Tap this note to read it up close.</p>
+        <figure>
+          <img src="keeper.svg" alt="A painting of the keeper: a hooded figure holding a lit lantern" width="240" height="300">
+          <figcaption>The keeper, painted the year the lamp was lit.</figcaption>
+        </figure>
+        <nav><a href="#hall">Into the great hall</a></nav>
+      </section>
+      <section id="hall" class="prop-table">
+        <h2>The great hall</h2>
+        <p>A long table laid for nobody. A note on the chair says the keeper went to look something up and didn't come back.</p>
+        <form action="#vault">
+          <p>The vault is barred. A brass plate says: <em>say the word the keeper signs with.</em></p>
+          <label for="word">The word</label>
+          <input id="word" name="word" required pattern="[Ee][Mm][Bb][Ee][Rr]" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button>Say it</button>
+        </form>
+        <nav>
+          <a href="#library">To the library</a>
+          <a href="#well">To the well room</a>
+          <a href="#gate">Back to the gatehouse</a>
+        </nav>
+      </section>
+      <section id="library">
+        <h2>The library</h2>
+        <form class="puzzle-cipher">
+          <p>The keeper signed every page with the same word, in his own code: <code>HPEHU</code></p>
+          <label for="shift">Turn the code wheel</label>
+          <input id="shift" type="range" min="0" max="25" value="0">
+          <output for="shift">HPEHU</output>
+        </form>
+        <p>A page that looks blank and smells of lemons. Select it to warm the ink. <span class="ink">Each letter of the keeper's code is three further along the alphabet than the real one.</span></p>
+        <figure>
+          <img src="map.svg" alt="A hand-drawn map of the keep: the gatehouse, the hall north of it, the vault north again, the library, stair and lamp to the east, the well and crypt to the west, and a dotted line from the crypt back to the hall marked a draught" width="400" height="250">
+          <figcaption>Pinned to a shelf: the keeper's map.</figcaption>
+        </figure>
+        <nav>
+          <a href="#stair">Up the narrow stair</a>
+          <a href="#hall">Back to the hall</a>
+        </nav>
+      </section>
+      <section id="well" class="prop-well">
+        <h2>The well room</h2>
+        <p>A well with no bottom you can see. Something down there is humming, and the water never stops moving.</p>
+        <figure>
+          <video src="water.webm" muted loop autoplay playsinline width="320" height="240" aria-label="Rings spreading on dark water"></video>
+          <figcaption>Looking down the well.</figcaption>
+        </figure>
+        <nav>
+          <a href="#crypt">Climb down the well</a>
+          <a href="#hall">Back to the hall</a>
+        </nav>
+      </section>
+      <section id="crypt" class="prop-coffins">
+        <h2>The crypt</h2>
+        <p>Stone coffins in rows. One lid has been pushed aside.</p>
+        <form class="puzzle-lights">
+          <p>Nine lamps are carved into the lid. Pressing one flips it and the ones next to it. Light all nine.</p>
+          <span class="grid">
+            <input type="checkbox" aria-label="Lamp 1" checked><input type="checkbox" aria-label="Lamp 2"><input type="checkbox" aria-label="Lamp 3" checked>
+            <input type="checkbox" aria-label="Lamp 4" checked><input type="checkbox" aria-label="Lamp 5"><input type="checkbox" aria-label="Lamp 6">
+            <input type="checkbox" aria-label="Lamp 7"><input type="checkbox" aria-label="Lamp 8"><input type="checkbox" aria-label="Lamp 9">
+          </span>
+          <output hidden>The lid slides back. Scratched inside it: <strong>7</strong></output>
+          <button type="reset">Start again</button>
+        </form>
+        <nav>
+          <a href="#hall">Follow the draught through the crack in the wall</a>
+          <a href="#well">Climb back up</a>
+        </nav>
+      </section>
+      <section id="stair">
+        <h2>The tower stair</h2>
+        <form action="#lantern">
+          <p>The door at the top has a dial on it, numbered 0 to 12.</p>
+          <label for="dial">Turn the dial to</label>
+          <input id="dial" name="dial" inputmode="numeric" pattern="0?7" title="One number from 0 to 12" autocomplete="off" required>
+          <button>Open the door</button>
+        </form>
+        <nav><a href="#library">Back down to the library</a></nav>
+      </section>
+      <section id="vault">
+        <h2>The vault</h2>
+        <p>Empty, apart from a tall mirror and a letter on the floor: <em>the lamp at the top of the tower has gone out. Somebody has to light it.</em></p>
+        <aside class="mirror" aria-label="A tall mirror">
+          <h3>Through the glass</h3>
+          <p>On the wall this mirror is a canvas inside the canvas. On the plain page it's CSS. You can press its words either way.</p>
+          <a href="#other">Step through the glass</a>
+        </aside>
+        <nav><a href="#hall">Back to the hall</a></nav>
+      </section>
+      <section id="other" class="theme-mirror">
+        <h2>The other side</h2>
+        <p>Everything here is the wrong way round, the words too. You can still press the way back.</p>
+        <nav><a href="#vault">Step back through the glass</a></nav>
+      </section>
+      <section id="lantern" class="prop-lantern">
+        <h2>The lantern room</h2>
+        <p>The top of the tower. The great lamp is cold, and beyond the glass the sea is completely dark.</p>
+        <form class="puzzle-lamp">
+          <p>There's one match left in the box.</p>
+          <button>Light the lamp</button>
+          <output hidden>The light goes round and out over the water. A long way off, a ship's horn answers.</output>
+        </form>
+        <nav><a href="#stair">Back down the stair</a></nav>
+      </section>
+    </article>
+  </canvas>
+  <button type="button" id="turn-left" aria-label="Turn left">‹</button>
+  <button type="button" id="turn-right" aria-label="Turn right">›</button>
+  </div>
+  <!-- #endregion markup -->
+  <div id="text-view" class="text-view" hidden></div>
+  <p id="where" aria-live="polite">&nbsp;</p>
+  <form id="typed" class="typed">
+    <label for="command">Type what you'd do</label>
+    <input id="command" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="look, read, north">
+    <button>Do it</button>
+  </form>
+  <svg id="map" class="map" viewBox="0 0 432 182" role="img" aria-label="Map"></svg>
+  <div class="controls">
+    <button type="button" data-level="keep" aria-pressed="true">Level 1: the keep</button>
+    <button type="button" data-level="train" aria-pressed="false">Level 2: the night train</button>
+    <button type="button" id="as-text" aria-pressed="false">See it as a plain page</button>
+  </div>
+  <details class="level-editor">
+    <summary>Edit the level's HTML</summary>
+    <p>Change it and press Build. Only sections, headings, paragraphs, lists, in-page links and forms are kept. Put <code>class="theme-carriage"</code> on the article for wood panels instead of stone. Scripts, styles, frames and links to other pages are taken out first.</p>
+    <textarea id="source" spellcheck="false" aria-label="The level's HTML"></textarea>
+    <p><button type="button" id="build">Build this level</button></p>
+  </details>
+
+  <details class="show-code">
+    <summary>Show the code <small>the level, the builder, the world and the game, a piece at a time</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The level.</b> Plain HTML inside the canvas.</li>
+      <li data-code="level.js#plan"><b>Rooms and doors.</b> Breadth first from the first section, each link takes the free grid cell its wall faces.</li>
+      <li data-code="level.js#slots"><b>What hangs where.</b> The sign on the back wall, forms beside their doors, notes on what's left.</li>
+      <li data-code="level.js#mount"><b>Into the canvas.</b> Each piece becomes a direct child of the canvas.</li>
+      <li data-code="level.js#clean"><b>Cleaning HTML you paste in.</b></li>
+      <li data-code="world.js#placement"><b>Where a piece is in 3D, and its hit box.</b> The draw matrix with the element's size divided out.</li>
+      <li data-code="world.js#draw"><b>Drawing.</b> The stone with its own program, then the elements with ElementGL's, in one context.</li>
+      <li data-code="world.js#hit"><b>Hit boxes.</b> Only for the room you're in, and only when you've stopped moving.</li>
+      <li data-code="world.js#shaders"><b>Stone, torches and the lit elements.</b></li>
+      <li data-code="game.js#walk"><b>Walking through a door.</b></li>
+      <li data-code="game.js#doors"><b>Links and forms.</b> A click on a link and a valid submit move you.</li>
+      <li data-code="game.js#hand"><b>Touch and focus.</b> Drag to turn, tap to step closer, and focus by keyboard turns you to face what you're on.</li>
+      <li data-code="game.js#text"><b>The switch to the plain page.</b> The same nodes moved out of the canvas, one room at a time.</li>
+      <li data-code="game.js#look"><b>Going up to something.</b> The camera stands square on to it, just far enough back for all of it to fit.</li>
+      <li data-code="game.js#bar"><b>Bars that stop Tab.</b> Rooms you can't reach yet are inert.</li>
+      <li data-code="#plain"><b>The plain page.</b> The rooms in CSS.</li>
+      <li data-code="commands.js#commands"><b>Typed commands.</b> Each one presses, fills in or sends something on the page.</li>
+      <li data-code="map.js#map"><b>The map.</b></li>
+      <li data-code="puzzles.js#lights"><b>The lamp puzzle.</b> Its own inputs' change events, and a custom validity message until it's solved.</li>
+      <li data-code="puzzles.js#cipher"><b>The code wheel.</b> A range input and an output.</li>
+      <li data-code="mirror.js#mirror"><b>The mirror.</b> A canvas inside the canvas that draws its children back to front.</li>
+      <li data-code="level.js#rules"><b>What a level may hold.</b></li>
+      <li data-code="world.js#props"><b>Things standing in the rooms.</b> Named by classes on the section.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p><b>The level is the HTML in the canvas.</b> When the page loads I read it, find the sections and work out the rooms. The first section is where you start. Each link to another section is a door, and the room it goes to is put on the grid on the side of the room that the door's in. If that room's already somewhere else, because another door got to it first, the door is a portal and you go through it in the dark. The draught in the crypt is one of those.</p>
+  <p><b>The elements on the walls are the real ones.</b> The heading, the notes, the door signs and the forms are moved into the canvas as its direct children (only a direct child is drawn whole), uploaded with <code>texElementSubImage2D()</code> and drawn on quads in the 3D room. The same matrix that draws each one goes to <code>updateElementGeometry()</code>, so typing in the form by the vault door and pressing its button works where you see them.</p>
+  <p><b>There's one WebGL context.</b> ElementGL makes it and draws the elements. The stone, the corridors, the torches and the iron bars are a mesh with a second, small program on the same context.</p>
+  <p><b>Hit boxes are only in the room you're in,</b> and only once you've stopped turning or walking. Everything else is moved far off the canvas, so a press can't land on a sign in the next room that you can see down a corridor.</p>
+  <p><b>A screen reader gets the page, not the picture.</b> The elements are still in document order in the canvas, so headings go room to room and the links are doors. Focusing something by keyboard turns you to face it, and focusing something in another room takes you there. Rooms behind a door that's still barred are <code>inert</code>, so Tab and a screen reader stop at the bars too.</p>
+  <p><b>The plain page is the same elements with CSS.</b> <b>See it as a plain page</b> moves the nodes out of the canvas and shows one room at a time. The stone, the torches, the arched doors and the bars are backgrounds and pseudo-elements, and each door goes on the side of the room it's really on. The builder writes that on the link as a data attribute. A view transition slides the rooms past each other in the direction you went. This is also what you get in a browser without HTML-in-canvas, and nothing in it needs the API: the mirror is an <code>aside</code> with <code>scaleX(-1)</code>.</p>
+  <p><b>Rooms are places in the browser's history.</b> Going through a door adds <code>#library</code> or wherever to the address, so the back button takes you back a room in either view. A link to a room works too, unless you'd have to get past a locked door.</p>
+  <p><b>The box under the game takes typed commands.</b> There's no separate game behind it. "North" goes through the door in the north wall, "say" fills in the room's form and sends it, "press 5" clicks the fifth checkbox. The map is an SVG drawn from the same plan, and it only shows rooms you've been in or seen a door to.</p>
+  <p><b>The puzzles run JavaScript, but the level doesn't carry any.</b> The builder takes every script out of a level. A puzzle is a form with a class this page knows (<code>puzzle-lights</code>, <code>puzzle-cipher</code>), and the page wires it up by listening to the form's own inputs. So the same code runs when the form is on a wall and when it's on the plain page. An unsolved puzzle keeps a custom validity message, so a puzzle with an <code>action</code> is a barred door like any other form.</p>
+  <p><b>The mirror in the vault is HTML in canvas in HTML in canvas.</b> The builder turns an <code>&lt;aside class="mirror"&gt;</code> into a canvas of its own, inside the level's canvas. That inner canvas draws its children with <code>drawElementImage()</code> under <code>scale(-1, 1)</code>, so the words are back to front and so are their hit boxes. The outer canvas uploads the whole mirror as one more element. Pressing <b>Step through the glass</b> goes through two drawings and still lands on the link. Behind it is a room with <code>class="theme-mirror"</code>, which is drawn with left and right swapped, signs and all.</p>
+  <p><b>The pictures and the video are ordinary elements.</b> The keeper's portrait and the map are SVG files in <code>&lt;img&gt;</code>. The water in the well is a <code>&lt;video&gt;</code> that a script made with ffmpeg (<code>tools/dom-level/water.mjs</code>), four seconds that loop. A playing video raises a paint event for each frame, and only the video in the room you're in plays.</p>
+  <p><b>The second level was written by Claude.</b> I asked for a level as plain HTML with no styling and committed it as <a href="train.html"><code>train.html</code></a>. It builds with the same code. So does whatever you type in the editor.</p>
+
+  <h2>Live checks</h2>
+  <p>Most of these read the level the page built. One draws a button in its own small canvas, and the last one runs in a hidden copy of the page, because it moves focus.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li>Only a direct child of the canvas is drawn whole, so the sections can't stay as sections in the canvas. The builder moves each heading, note, link and form out of its section and into the canvas in document order. The headings still split the page into rooms for a screen reader, but the <code>section</code> elements themselves are gone from the canvas.</li>
+    <li>On my phone the links didn't take me anywhere on the first version. The likely reason is that I tapped the dark of the doorway, and only the small sign in it was a link: with emulated touch, a tap 22 pixels below the sign did nothing but step you closer. So a tap anywhere in a doorway now goes through it, worked out from the camera, not from hit testing. It works on my phone now.</li>
+    <li>The notes were too small to read from the middle of the room on a phone, and moving the camera on <code>pointerdown</code> would have pulled a control out from under the finger. Going up to something on <code>click</code> works, because the press has already landed.</li>
+    <li>You could tab through a locked door. Focus takes you to the room it's in, so tabbing on from the hall walked you into the vault without the word. <code>inert</code> on the rooms behind bars stops that, and an inert element still draws.</li>
+    <li>The tower's dial was a number input with <code>min="7" max="7"</code>, and the browser's message for a wrong guess was "Value must be 7". It's a <code>pattern</code> now, and the message only says the format's wrong.</li>
+    <li><code>offsetTop</code> reads 0 for every child of a canvas that is itself inside a canvas, so the mirror stacks its children from their heights and margins.</li>
+    <li>A press that focuses a control can't also turn you to face it. Turning moves the control out from under your finger before the click lands. So focus turns you only when it didn't come with a press.</li>
+    <li>When the answer's wrong, the browser's own message bubble points at the input where it's drawn on the wall, not where it's laid out in the canvas. So the bubble follows <code>updateElementGeometry()</code>. The form never gets a <code>submit</code> event then, so I listen for <code>invalid</code> to say it in the status line too.</li>
+    <li>The version before this one drew at 55 to 60 paints a second on my phone. I haven't measured this one there yet.</li>
+  </ul>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>

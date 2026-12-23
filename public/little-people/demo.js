@@ -269,7 +269,9 @@ const stage = mount(canvas, (ctx, W, H, now) => {
 });
 // The map is built again whenever the browser repaints the page: an edit, a font arriving, a resize.
 canvas.addEventListener('paint', (e) => { if ([...(e.changedElements ?? [])].some((el) => el === page || page.contains(el))) stale = true; }, true);
-new ResizeObserver(() => { stale = true; }).observe(page);
+// Typing makes the page taller. The canvas grows with it, so the buttons and the floor stay in reach. It stops at 1200 px
+// so that the canvas doesn't get too big for a phone.
+new ResizeObserver(() => { stale = true; if (!stage.plain) canvas.style.height = page.offsetHeight > 640 ? `${Math.min(1200, page.offsetHeight)}px` : ''; }).observe(page);
 document.fonts?.ready.then(() => { stale = true; metrics.clear(); });
 let said = '';
 function say() {
