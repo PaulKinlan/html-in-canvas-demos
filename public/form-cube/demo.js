@@ -190,6 +190,7 @@ function step(now) {
     turn.angle = turn.from + (turn.goal - turn.from) * smooth(t);
     if (t >= 1) finish();
   }
+  if (wantBack && !turn && !drag) putBack();
   if (!turn && !drag && queue.length && open === openGoal) next();
 }
 function next() {
@@ -271,7 +272,10 @@ function mix() {
   for (let i = 0; i < 22; i++) { let k; do k = Math.floor(Math.random() * 3); while (k === prev); prev = k; out.push({ k, layer: [-1, 1][Math.floor(Math.random() * 2)], q: Math.random() < 0.5 ? 1 : -1, ms: 110 }); }
   play(out);
 }
-const putBack = () => { const back = history.splice(0).reverse().map((m) => ({ k: m.k, layer: m.layer, q: -m.q, ms: 120, record: false })); play(back); };
+// A mix that's still waiting its turn would run before the moves that undo it, and then nothing would line up. So drop
+// those, keep any undo that's waiting (it's out of the history already), and let a turn that's under way finish first.
+let wantBack = false;
+const putBack = () => { const undos = queue.filter((m) => m.record === false); queue.length = 0; queue.push(...undos); if (turn) { wantBack = true; stage.request(); return; } wantBack = false; const back = history.splice(0).reverse().map((m) => ({ k: m.k, layer: m.layer, q: -m.q, ms: 120, record: false })); play(back); };
 $('mix').addEventListener('click', mix);
 $('solve').addEventListener('click', putBack);
 $('open').addEventListener('click', () => play([{ open: openGoal === 0 }]));
@@ -301,7 +305,7 @@ const ACT = {
   style: (s) => { const k = s.el.dataset.label, on = !styles.has(k); on ? styles.add(k) : styles.delete(k); s.el.setAttribute('aria-pressed', String(on)); sample(); },
   lights: (s) => { const on = s.el.getAttribute('aria-pressed') !== 'true'; s.el.setAttribute('aria-pressed', String(on)); s.el.querySelector('b').textContent = on ? '●' : '○'; $('lit').textContent = `Lights on: ${stickers.filter((x) => x.form === 'lights' && x.el.getAttribute('aria-pressed') === 'true').length} of 9`; },
   view: (s) => { const i = s.index; if (i === 4) goalView = [-0.62, 0.5]; else { const dx = (i % 3) - 1, dy = Math.floor(i / 3) - 1; goalView = [yaw + dx * 0.5, Math.max(-1.3, Math.min(1.3, pitch + dy * 0.4))]; } stage.request(); },
-  moves: (s) => { const l = s.el.dataset.label; if (l === 'undo') { const m = history.pop(); if (m) play([{ ...m, q: -m.q, record: false }]); } else if (l === 'mix') mix(); else if (l === 'open') play([{ open: true }]); else play([faceTurn(l)]); },
+  moves: (s) => { const l = s.el.dataset.label; if (l === 'undo') { if (turn?.record || queue.some((m) => m.k !== undefined && m.record !== false)) return; const m = history.pop(); if (m) play([{ ...m, q: -m.q, record: false }]); } else if (l === 'mix') mix(); else if (l === 'open') play([{ open: true }]); else play([faceTurn(l)]); },
 };
 for (const s of stickers) s.el.addEventListener('click', () => {
   ACT[s.form](s);
