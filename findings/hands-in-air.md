@@ -19,6 +19,15 @@ Paul, on his computer: "the pinch doesn't actually press the button, the shaddow
 - The tracker runs in a classic worker (`hand-worker.js`, MediaPipe's IIFE bundle), fed one `ImageBitmap` at a time. Measured headless with the fake camera: it started on the GPU route in the worker, ran 143 frames in 30 s at about 168 ms a frame on SwiftShader, and the page's guard counted 1 WebGL context and no readbacks.
 - The look: a kitchen in one shader (tiled wall, oak worktop with flour), the recipe on a tablet through a homography that is also its `canvasTransform`, the hand drawn see-through and flour-dusted over its shadow, glowing fingertips, floury fingerprints left by each press, and the camera's view with the tracked points in a corner.
 
+## Third version (23 December, Paul: "It detects my hand I go over the button but it doesn't press it")
+
+Paul was on the PR 218 preview (Chrome 159). His report: 60 frames a second, the tracker on the GPU route in the worker at 11 ms a frame, 156 frames with a result.
+
+- Test with real hands: three photos of thumb and first finger touching (two OK-sign photos from Wikimedia Commons, MediaPipe's own `fist.jpg`) gave a gap of 0.13 to 0.17 of the hand's size; MediaPipe's open-hand test photos gave 0.97 to 1.14. Depth between the two tips was 0.02 to 0.04 of the hand's size.
+- Fed as a fake camera (`--use-file-for-fake-video-capture`, open hand and OK sign every 1.5 s, placed so the pinch falls on "Next step"), the pinch went down on `button.next` and was cancelled every time, with no click. Cause: the hand counted as gone 400 ms after the tracker last saw it, and SwiftShader's tracker frame took about 470 ms. Fixed: gone means two tracker frames with no hand (or three frame times), the pinch test runs once per tracker frame, and losing the hand mid pinch lets go and clicks where it was. After the fix the photo pinches advanced the recipe step on every cycle.
+- Thresholds loosened to 0.4 and 0.6, and the gap is measured flat (the size stays 3D).
+- Not verified: why it failed at 11 ms a frame on Paul's computer. The page now shows the gap, thresholds and outcome under the buttons and sends `hands-in-air-pinch` reports (up to 12 a visit) with the outcome and closest gap.
+
 ## Things that bit
 
 - The first hand shadow was blurred by up to 28 px, which turned the fingers into faint lines and lost the palm. The blur now goes from 1.5 to 10.5 px with the hand's height.

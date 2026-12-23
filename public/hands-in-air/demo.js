@@ -19,9 +19,14 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] ?? 0) - (b[2] 
 /** The hand's size: the longer of its palm's length and its knuckles' width. A hand turned towards the camera
  *  keeps one of them. */
 const handSize = (pts) => Math.max(dist(pts[0], pts[9]), dist(pts[5], pts[17]) * 1.25) || 1;
-/** Whether a hand is pinching, with a gap between the two thresholds so it doesn't flicker. The gap is measured
- *  in 3D when the tracker gives depth. */
-export function pinching(pts, was) { const g = dist(pts[4], pts[8]) / handSize(pts); return was ? g < 0.55 : g < 0.35; }
+/** The gap between the thumb and first finger tips as a share of the hand's size. The size is measured in 3D
+ *  when the tracker gives depth, so a tilted hand keeps it; the gap is measured flat, because the tracker's depth
+ *  for two tips that hide each other is its least certain number. */
+export const gapOf = (pts) => Math.hypot(pts[4][0] - pts[8][0], pts[4][1] - pts[8][1]) / handSize(pts);
+/** Whether a hand is pinching, with a gap between the two thresholds so it doesn't flicker. MediaPipe gave 0.13
+ *  to 0.17 for three photos of thumb and finger touching and about 1.0 for open hands. */
+export function pinching(pts, was) { const g = gapOf(pts); return was ? g < 0.6 : g < 0.4; }
+const name = (el) => el ? `${el.localName}${el.className ? `.${String(el.className).split(' ')[0]}` : ''}` : 'nothing';
 const pointOf = (pts) => [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) / 2];
 // #endregion hand
 
@@ -30,7 +35,7 @@ const pointOf = (pts) => [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) /
 // fingers part, the point between them jumps, so the point is only followed while they are together. end() is
 // for a hand that goes away: 'lift' lets go and clicks, 'cancel' lets go without a click.
 class Pincher {
-  pinch = false; pressed = null; last = null; run = 0;
+  pinch = false; pressed = null; last = null; run = 0; gap = 1; minGap = 1; log = [];
   constructor(root, { cover = null, focus = true, frames = 1 } = {}) { Object.assign(this, { root, cover, focus, frames }); }
   at(x, y) {
     if (this.cover) this.cover.style.pointerEvents = 'none';
@@ -43,12 +48,13 @@ class Pincher {
    *  for a pinch on nothing, null otherwise. */
   update(pts) {
     const p = pointOf(pts), now = pinching(pts, this.pinch);
+    this.gap = gapOf(pts); if (this.pinch) this.minGap = Math.min(this.minGap, this.gap);
     this.run = now === this.pinch ? 0 : this.run + 1;   // a change has to hold for `frames` frames
     if (this.pinch && now) this.last = p;           // followed only while the fingers stay together
     if (this.run < this.frames) return null;
     this.run = 0; this.pinch = now;
     if (now) {
-      this.last = p;
+      this.last = p; this.minGap = this.gap;
       const el = this.pressed = this.at(...p);
       if (el) { this.send(el, 'pointerdown', ...p, 1); if (this.focus) el.closest('input, textarea, button, select')?.focus({ preventScroll: true }); }
       return el ?? false;
@@ -59,11 +65,14 @@ class Pincher {
   end(how) { if (this.pinch) { this.pinch = false; this.#letGo(how === 'lift'); } this.run = 0; }
   #letGo(click) {
     const el = this.pressed; this.pressed = null;
-    if (!el) return;
+    if (!el) { this.note('nothing under the pinch', null); return; }
     const [x, y] = this.last;
     this.send(el, click ? 'pointerup' : 'pointercancel', x, y, 0);
-    if (click && this.at(x, y) === el) { (el.closest('label, button, input, a') ?? el).click(); this.onpress?.(x, y, el); }
+    const under = this.at(x, y);
+    if (click && under === el) { (el.closest('label, button, input, a') ?? el).click(); this.onpress?.(x, y, el); this.note('clicked', el); }
+    else this.note(click ? `let go over ${name(under)}` : 'cancelled', el);
   }
+  note(what, el) { this.log.push({ what, on: name(el), minGap: +this.minGap.toFixed(2) }); this.onnote?.(this.log.at(-1)); }
 }
 const pincher = new Pincher(card, { cover });
 // #endregion press
@@ -71,7 +80,7 @@ const pincher = new Pincher(card, { cover });
 // #region sources
 // The hand comes from MediaPipe's hand landmarker, run in a worker and loaded on a tap, or from a pretend hand
 // that follows a finger or the mouse.
-let worker = null, busy = false, video = null, mode = 'none', hand = null, lastSeen = 0, trackMs = 0, detected = 0, route = '';
+let worker = null, busy = false, video = null, mode = 'none', hand = null, lastSeen = 0, trackMs = 0, detected = 0, route = '', fresh = false, missed = 0;
 async function useCamera() {
   say('Loading the hand tracker (about 21 MB the first time) and asking for the camera…');
   try {
@@ -96,7 +105,8 @@ function onHand(e) {
   busy = false;
   if (e.data.type === 'error') { say(`The hand tracker stopped (${e.data.message}).`); window.__gfx?.report?.('hands-in-air-error', e.data.message, {}); return; }
   trackMs = trackMs * 0.85 + e.data.ms * 0.15; detected++;
-  if (e.data.lm) { raw = e.data.lm; lastSeen = performance.now(); }
+  if (e.data.lm) { raw = e.data.lm; lastSeen = performance.now(); missed = 0; } else missed++;
+  fresh = true;
   wake();
 }
 async function sendFrame() {
@@ -289,6 +299,20 @@ pincher.onpress = (x, y) => {                          // a floury fingerprint w
   const b = canvas.getBoundingClientRect(), [u, v] = apply(T.inv, x - b.left, y - b.top);
   prints.set([u, v, performance.now() / 1000, 0.1 + Math.random()], printAt * 4); printAt = (printAt + 1) % 8;
 };
+// What the pinch test sees, on the page and in the site's reports: the gap between the fingertips as a share of
+// the hand's size, the two thresholds, and what each pinch ended as. Numbers only; no picture leaves the page.
+let said = '', shownAt = 0, sent = 0;
+function readout(live) {
+  const now = performance.now(); if (now - shownAt < 100) return; shownAt = now;
+  const last = pincher.log.at(-1);
+  state.textContent = live
+    ? `Gap ${pincher.gap.toFixed(2)} (press under 0.4, let go over 0.6) · ${pincher.pinch ? `pinching on ${name(pincher.pressed)}` : 'open'} · tracker ${trackMs.toFixed(0)} ms${last ? ` · last pinch: ${last.what}` : ''}`
+    : `No hand in view${last ? ` · last pinch: ${last.what}` : ''}.`;
+}
+pincher.onnote = (n) => {
+  if (mode !== 'camera' || sent >= 12) return; sent++;
+  window.__gfx?.report?.('hands-in-air-pinch', `A pinch on ${n.on}: ${n.what} (closest gap ${n.minGap})`, { ...n, trackMs, route, n: sent });
+};
 function wake() { if (!visible || queued || !stage) return; queued = true; requestAnimationFrame(() => { queued = false; canvas.requestPaint(); }); }
 function draw(e) {
   if (!stage || stage.lost) return;
@@ -303,19 +327,23 @@ function draw(e) {
     if (!fake.touch) fake.amount = fakeDown ? 1 : 0;
     hand = fakeHand(fake.x, fake.y, fake.amount); lastSeen = now;
   } else if (mode === 'pretend') hand = null;
-  const live = hand && now - lastSeen < 400;
+  // With the camera the hand counts as gone after two frames from the tracker with no hand in them, however long
+  // its frames take. Timing it out at a fixed 400 ms cancelled every pinch on a tracker slower than that.
+  const live = hand && (mode === 'camera' ? missed < 2 && now - lastSeen < Math.max(400, trackMs * 3) : now - lastSeen < 400);
   show += ((live ? 1 : 0) - show) * (dt ? 1 - Math.exp(-dt * 10) : 1);
   let lift = 0.6, size = 60;
   if (hand) {
     const b = canvas.getBoundingClientRect();
     size = handSize(hand.map(([x, y]) => [x, y]));
     lift = Math.max(0, Math.min(1, 1.6 - size / (Math.min(W, 460) * 0.22)));   // a bigger hand is nearer the screen
-    if (live) {
+    // The pinch test runs once per tracker frame with the camera (the two-frame hold is two of its frames), and
+    // once per drawn frame for the pretend hand.
+    if (live && (mode !== 'camera' || fresh)) {
+      fresh = false;
       const el = pincher.update(hand.map(([x, y, z]) => [b.left + x, b.top + y, z]));
-      if (el !== null) state.textContent = el ? `Pinched on ${el.localName}${el.className ? `.${el.className.split(' ')[0]}` : ''}.` : 'Pinched on nothing.';
-    } else pincher.end('cancel');                      // the camera lost the hand mid pinch
-    const gap = dist(hand[4], hand[8]) / handSize(hand);
-    amount = pincher.pinch ? 1 : Math.max(0, Math.min(0.95, (0.95 - gap) / 0.6));
+      if (el !== null) said = el ? `Pinched on ${name(el)}.` : 'Pinched on nothing.';
+    } else if (!live) pincher.end('lift');             // the camera lost the hand mid pinch: let go where it was
+    amount = pincher.pinch ? 1 : Math.max(0, Math.min(0.95, (0.95 - gapOf(hand)) / 0.55));
   }
   if (!stage.begin([0, 0, 0, 1])) return;
   const gl = stage.gl, flat = new Float32Array(42);
@@ -343,7 +371,8 @@ function draw(e) {
     if (dt && mode === 'camera') { frames++; active += dt; }
     if (!reported && active > 3) { reported = true; window.__gfx?.report?.('hands-in-air-perf', `${(frames / active).toFixed(0)} frames a second, the hand tracker (${route}, in a worker) took ${trackMs.toFixed(0)} ms a frame`, { w: canvas.width, h: canvas.height, fps: frames / active, trackMs, detected, route }); }
   } else last = 0;
-  if (mode === 'camera') state.textContent = live ? `${pincher.pinch ? 'Pinching' : 'Hand seen'}. The tracker takes ${trackMs.toFixed(0)} ms a frame.` : 'No hand in view.';
+  if (mode === 'camera') readout(live);
+  else if (said) state.textContent = said;
 }
 // #endregion draw
 
