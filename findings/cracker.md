@@ -14,7 +14,12 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does changing the die's number raise a paint event for it? | Yes, one element named in `changedElements` |
 | Can the joke be selected? | Yes. A `Range` over a drawn paragraph reads back as the text |
 
+| Does the bang sound on time on a phone? | Not the first one. On Paul's phone (Chrome 161, Android, 2026-12-23) the sound came late and `navigator.vibrate()` was refused: "Blocked call to navigator.vibrate because user hasn't tapped on the frame or any embedded frame yet". A touch activates the page on `pointerup`, and the first tug bangs before any finger is lifted. Sound now starts on the first lifted finger, and a bang before that is silent rather than late, with a note in the status line |
+| Speed on a phone | 59 paints a second after the bang on Paul's phone (`cracker-perf`, 2026-12-23) |
+
 ## Facts for the index
+
+- A touch activates the page on `pointerup`, not `pointerdown`. A gesture that does its thing mid-drag (a tug, a swipe) on a fresh page can't start Web Audio or call `navigator.vibrate()` (Chrome 161, Android).
 
 - Every direct child of a drawable canvas is laid out at the canvas's top left corner (Chromium 157). `position: absolute` computes to `static` there (also found on `/date-pickers/`), and margins don't move it.
 - An element with `inert` is still drawn by `drawElementImage()`, and hit testing passes through it to the canvas.
@@ -22,9 +27,8 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 ## Not verified
 
 - Two real fingers on a phone, and whether a sideways pull with `touch-action: pan-y` ever starts a scroll instead. Needs Paul's phone.
-- `navigator.vibrate()` on the bang and as the pull gets harder (no vibration in headless).
-- The bang and the whistle (Web Audio, no sound in headless).
-- Speed on a phone. The page sends `cracker-perf` 1.5 s after the bang.
+- `navigator.vibrate()` after the page has been activated.
+- That the second bang is on time on the phone.
 
 ## Open ideas
 

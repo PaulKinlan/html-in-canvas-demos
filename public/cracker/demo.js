@@ -97,7 +97,6 @@ const restOf = (i, b) => [b.L + GRIP[i] * b.PW, b.T + b.PH / 2];
 const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 
 canvas.addEventListener('pointerdown', (e) => {
-  audio();
   if (phase !== 'whole') return;
   const b = box(), [x, y] = local(e);
   if (Math.abs(y - (b.T + b.PH / 2)) > b.PH * 0.95) return;
@@ -132,7 +131,7 @@ function pull(dt, b) {
   const gap = Math.max(0, stretch) * 0.5, reach = rest / 2 + gap / 2, tension = clamp(stretch / snapAt);
   const shake = tension * tension * 1.8, jit = () => (Math.random() - 0.5) * shake;
   const steps = Math.floor(tension * 3);
-  if (steps > buzzed) { buzzed = steps; navigator.vibrate?.(8); } else if (steps < buzzed) buzzed = steps;
+  if (steps > buzzed) { buzzed = steps; buzz(8); } else if (steps < buzzed) buzzed = steps;
   return { at: [[mid[0] - dir[0] * reach + jit(), mid[1] - dir[1] * reach + jit()], [mid[0] + dir[0] * reach + jit(), mid[1] + dir[1] * reach + jit()]], angle: Math.atan2(dy, dx), dir, gap, tension };
 }
 // #endregion tug
@@ -163,9 +162,9 @@ function snap(pose, b) {
     for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2, v = 180 + Math.random() * 260; sparks.push({ x: tx, y: ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.25 + Math.random() * 0.25 }); }
   }
   bang();
-  navigator.vibrate?.([45, 30, 20]);
+  buzz([45, 30, 20]);
   launch(tx, ty, still);
-  say(`Bang. The joke: ${joke.textContent.replace(/\?/, '? ')}`);
+  say(`Bang${sound.checked && !ready() ? ' (no sound this time: a phone lets a page make sound only once a finger has been lifted, so pull another)' : ''}. The joke: ${joke.textContent.replace(/\?/, '? ')}`);
 }
 function movePieces(dt) {
   for (const p of pieces) {
@@ -183,10 +182,18 @@ function drawBang(ctx) {
 }
 
 let ac = null;
-/** Web Audio needs a tap before it makes a sound, so it's started on the first touch. */
-function audio() { if (!sound.checked) return null; try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); } catch { ac = null; } return ac; }
+// Web Audio only starts after the page has been activated, and on a phone a finger going down doesn't activate it:
+// lifting it does. A cracker pulled straight after the page opens bangs before the first finger is lifted, so the
+// sound came late on my phone. So the sound starts from the tick box or from any finger lifted, and a bang with no
+// running sound is silent rather than late, and says so.
+function audio() { if (!sound.checked) return null; try { ac ??= new AudioContext({ latencyHint: 'interactive' }); if (ac.state === 'suspended') ac.resume(); } catch { ac = null; } return ac; }
+const ready = () => (audio()?.state === 'running' ? ac : null);
+for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (sound.checked) audio(); }, { capture: true });
+sound.addEventListener('change', () => { if (sound.checked) audio(); else ac?.suspend(); });
+/** navigator.vibrate() is refused before the page has been activated, so ask first. */
+const buzz = (p) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(p); };
 function bang() {
-  const a = audio(); if (!a) return;
+  const a = ready(); if (!a) return;
   const t = a.currentTime, n = a.createBufferSource(), buf = a.createBuffer(1, a.sampleRate * 0.5, a.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (a.sampleRate * 0.06));
   n.buffer = buf;
@@ -247,7 +254,7 @@ function drawToy(ctx, el, x, y, w, h, dt) {
   ctx.restore();
 }
 function whistle() {
-  const a = audio(); if (!a) return;
+  const a = ready(); if (!a) return;
   const t = a.currentTime, o = a.createOscillator(), g = a.createGain(), v = a.createOscillator(), vg = a.createGain();
   o.type = 'sine'; o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(2100, t + 0.35); o.frequency.exponentialRampToValueAtTime(1300, t + 0.8);
   v.frequency.value = 14; vg.gain.value = 40; v.connect(vg).connect(o.frequency);
