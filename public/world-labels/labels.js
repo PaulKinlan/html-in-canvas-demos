@@ -206,7 +206,7 @@ function cardCentre(anchor, w, h) {
 }
 // One quad per label covers the card, the leader and the dot; the shader works out which is which.
 const LABEL_VERT = /* glsl */`
-uniform sampler2D uPos; uniform float uIndex; uniform vec2 uView; uniform vec2 uSize; uniform float uActive;
+uniform sampler2D uPos; uniform float uIndex; uniform vec2 uView; uniform vec2 uSize; uniform float uActive; uniform float uDpr;
 varying vec2 vPx; varying vec2 vA; varying vec2 vC; varying float vHide;
 vec2 decodePos(vec4 c) { vec4 b = floor(c * 255.0 + 0.5); return vec2(b.r * 256.0 + b.g, b.b * 256.0 + b.a) / 32.0 - 256.0; }
 void main() {
@@ -214,6 +214,9 @@ void main() {
   vec2 a = decodePos(texture2D(uPos, vec2((uIndex + 0.5) / ${N}.0, 0.25))) * sx + (uView - vec2(${VW}.0, ${VH}.0) * sx) * 0.5;
   vHide = (uActive < 0.5 || a.x < 0.0 || a.y < 0.0 || a.x > uView.x || a.y > uView.y) ? 1.0 : 0.0;
   vec2 c = vec2(clamp(a.x, uSize.x * 0.5 + 4.0, uView.x - uSize.x * 0.5 - 4.0), clamp(a.y - 22.0 - uSize.y * 0.5, uSize.y * 0.5 + 4.0, uView.y - uSize.y * 0.5 - 4.0));
+  // Put the card's corner on a whole device pixel, so its texels land 1:1 on the screen. Between
+  // pixels, every texel is spread over two and the text goes soft as the label moves.
+  c = floor((c - uSize * 0.5) * uDpr + 0.5) / uDpr + uSize * 0.5;
   vec2 lo = min(c - uSize * 0.5, a - 6.0), hi = max(c + uSize * 0.5, a + 6.0);
   vPx = mix(lo, hi, vec2(position.x + 0.5, 0.5 - position.y));
   vA = a; vC = c;
@@ -251,7 +254,7 @@ function buildLabels() {
     const size = new THREE.Vector2(el.offsetWidth, el.offsetHeight);
     const colour = new THREE.Color(el.dataset.colour || '#ffd166');
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: null }, uPos: { value: null }, uIndex: { value: i }, uView: { value: view }, uSize: { value: size }, uActive: { value: 0 }, uColor: { value: colour } },
+      uniforms: { map: { value: null }, uPos: { value: null }, uIndex: { value: i }, uView: { value: view }, uSize: { value: size }, uActive: { value: 0 }, uColor: { value: colour }, uDpr: { value: 1 } },
       vertexShader: LABEL_VERT, fragmentShader: LABEL_FRAG, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     });
     // The mesh is what the hit box follows: it is moved only from positions read back on the CPU.
@@ -329,7 +332,9 @@ function resize() {
   const { sx } = cover();
   backdrop.scale.set(VW * sx, VH * sx, 1);
   backdrop.position.set(w / 2, -h / 2, -1);
-  for (const l of labels) l.view.set(w, h);
+  // The canvas's own backing scale, which is what the label textures are made at.
+  const dpr = canvas.width / w;
+  for (const l of labels) { l.view.set(w, h); l.mat.uniforms.uDpr.value = dpr; }
 }
 let backdrop;
 
