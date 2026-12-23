@@ -18,6 +18,7 @@ Results measured in headless Chromium 157 (C157) in the cloud container on 2026-
 
 ## Things that bit
 
+- The page was fixed at 640 px tall, so a few more lines typed in the first paragraph pushed the checkbox and the floor off the bottom of the canvas, out of reach. The canvas now grows with the page, up to 1,200 px (found by typing 172 characters at 412 px wide, 2026-12-23, C159).
 - The first version threw everyone off the top of the canvas. `scrollIntoView()` in the test moved the canvas hundreds of pixels in one frame, which gave a speed of 30,000 px/s. The speed is clamped to 2,500 px/s and the push to 700.
 - The sign of the push is easy to get wrong. When the canvas speeds up downwards on the screen (scrolling up), the people are thrown up. When it speeds up upwards, they're pressed into the floor.
 - A dark night background made the dark page text unreadable. A `multiply` fill over the drawn page turns the paper blue and keeps the ink dark.
