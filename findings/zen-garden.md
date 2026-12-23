@@ -10,6 +10,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | When does it rake again after an edit? | after 350 ms without a key | A choice, so that the sweep doesn't start again with every key. Raking on each key wasn't tried. |
 | Does it stop drawing? | yes | No frames while nothing moves. |
 
+## Found in the review of 2026-12-23
+
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Not verified
 
 - Speed on the phone: `zen-garden-perf` report after 2.5 seconds of movement.

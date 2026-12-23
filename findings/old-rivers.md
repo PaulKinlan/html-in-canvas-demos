@@ -12,6 +12,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 
 The bends follow Howard and Knutson (1984). The weight of the bends upstream has to fade over about 1.25 river widths. At 3.2 widths, bends shorter than about 16 widths died out and the river went straight.
 
+## Found in the review of 2026-12-23
+
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Not verified
 
 - Touch on the phone, beyond opening the page.

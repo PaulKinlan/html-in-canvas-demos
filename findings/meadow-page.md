@@ -9,6 +9,11 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Does it need a depth buffer? | no | Instances are numbered in rows from back to front and drawn in that order. |
 | Does it stop drawing? | yes | 35 seconds after the last input, or at once with reduced motion. |
 
+## Found in the review of 2026-12-23
+
+- The petal colour could go just under zero before a `pow()`, which GLSL leaves undefined. It's held at zero now.
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Not verified
 
 - Touch on the phone, beyond opening the page. Each frame has 168,000 grass vertices and 96,000 flower vertices, most of them thrown away.
