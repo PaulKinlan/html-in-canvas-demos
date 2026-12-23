@@ -12,6 +12,11 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can you shake it by touch, and does the page stay put? | Yes. A sideways drag stirred the water to its limit and the page didn't scroll |
 | Does it stop? | Yes, 22 s after the last touch. 0 frames drawn at rest. With reduced motion the flakes are drawn already settled |
 
+## Found in the review of 2026-12-23
+
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), the globe and most of its base were black or white. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+- An up and down drag scrolled the page instead of drawing. Since the 2026-12-23 review `lib/drag-draws.js` cancels the scroll when the finger goes down on bare canvas. On the heading or a control it still scrolls. Checked with simulated touch in headless Chromium 159: a 200 px vertical drag moved the page 0 px and sent no `pointercancel`.
+
 ## Facts for the index
 
 - The focus underline of the heading is in the picture too, so snow settles on it.

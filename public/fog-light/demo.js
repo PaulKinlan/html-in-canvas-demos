@@ -16,6 +16,8 @@ const FORM = 150, eye = (W) => [W / 2, 336, FORM + 700], lamp = (W) => [W / 2, 1
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 uniform sampler2D uPage; uniform vec2 uSize; uniform vec3 uEye, uLamp; uniform vec2 uWay; uniform float uClock, uFog;
@@ -52,7 +54,7 @@ void main() {
     float t = (SEA - uEye.y) / dir.y; vec3 at = uEye + dir * t; float dist = length(at - uEye); vec2 w = at.xz * vec2(0.030, 0.050); float wave = noise(w + vec2(uClock * 0.35, uClock * 0.5)) + 0.5 * noise(w * 2.6 - vec2(uClock * 0.5, 0)), tip = noise(w * 5.0 + vec2(0, uClock * 1.2)); vec3 deep = mix(vec3(0.012, 0.030, 0.045), vec3(0.050, 0.080, 0.115), exp(-(p.y - horizon) / 30.0)) * (0.7 + 0.5 * wave); float light = lit(at), shine = pow(clamp(wave * 0.62 + tip * 0.35, 0.0, 1.0), 6.0) * 5.0; c = deep + vec3(1.0, 0.80, 0.50) * light * (0.05 + 0.62 * shine); 
   }
   // The rock and the tower.
-  float k = (uEye.z - FORM) / uEye.z; vec2 L = uEye.xy + (uLamp.xy - uEye.xy) * k, q = p - L; float foot = uEye.y + (SEA - uEye.y) * k, rock = foot - (30.0 + 9.0 * noise(vec2(p.x * 0.08, 1.0)) + 5.0 * noise(vec2(p.x * 0.3, 4.0))) * exp(-pow(q.x / 78.0, 4.0)); if (p.y > rock && p.y < foot && abs(q.x) < 130.0) c = vec3(0.022, 0.026, 0.034) * (0.6 + 0.9 * noise(p * vec2(0.18, 0.4)));
+  float k = (uEye.z - FORM) / uEye.z; vec2 L = uEye.xy + (uLamp.xy - uEye.xy) * k, q = p - L; float foot = uEye.y + (SEA - uEye.y) * k, rock = foot - (30.0 + 9.0 * noise(vec2(p.x * 0.08, 1.0)) + 5.0 * noise(vec2(p.x * 0.3, 4.0))) * exp(-sq(sq(q.x / 78.0))); if (p.y > rock && p.y < foot && abs(q.x) < 130.0) c = vec3(0.022, 0.026, 0.034) * (0.6 + 0.9 * noise(p * vec2(0.18, 0.4)));
   float up = (p.y - L.y) / (foot - 26.0 - L.y), wide = mix(11.0, 19.0, up); if (up > 0.045 && up < 1.0 && abs(q.x) < wide) { float round1 = q.x / wide, band = step(0.5, fract(up * 2.6 + 0.20)); c = mix(vec3(0.42, 0.44, 0.48), vec3(0.34, 0.055, 0.05), band) * (0.10 + 0.24 * smoothstep(1.0, -0.6, round1)); }
   if (abs(q.y - 9.5) < 2.0 && abs(q.x) < 17.0) c = vec3(0.05); if (q.y < -8.0 && q.y > -19.0 && abs(q.x) < (q.y + 19.0) * 1.0) c = vec3(0.08, 0.02, 0.02); if (abs(q.y) < 8.0 && abs(q.x) < 8.0) c = vec3(0.16, 0.12, 0.08) + vec3(1.0, 0.8, 0.5) * 0.35;
   // The words: pale in the moonlight, and black when the beam's behind them.
@@ -65,12 +67,12 @@ void main() {
 // #endregion look
 
 // #region run
-let clock = 0, calm = 0, angle = -1.15, going = true, speed = 0.62, goal = null, held = false;
+let clock = 0, calm = 0, angle = reduced.matches ? 0.10 : -1.15, going = true, speed = 0.62, goal = null, held = false;
 const scene = pageScene(canvas, page, {
   name: 'fog-light', status: $('status'),
   setup({ sim, W, H }) { const k = { fog: sim.target(W, H, 'rgba16f'), p1: sim.program(FOG), p2: sim.program(LOOK) }; k.free = () => { sim.free(k.fog); sim.gl.deleteProgram(k.p1.p); sim.gl.deleteProgram(k.p2.p); }; return k; },
   frame({ sim, kit: k, page: tex, dt, W, H }) {
-    const still = reduced.matches; calm += dt; clock += still ? 0 : dt; if (goal !== null) { const by = Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle)); angle += by * (still ? 1 : Math.min(1, dt * 8)); if (!held && Math.abs(by) < 0.01) goal = null; } else if (still) angle = 0.10; else { speed += ((going ? 0.62 : 0) - speed) * Math.min(1, dt * 2); angle += speed * dt; }
+    const still = reduced.matches; calm += dt; clock += still ? 0 : dt; if (goal !== null) { const by = Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle)); angle += by * (still ? 1 : Math.min(1, dt * 8)); if (!held && Math.abs(by) < 0.01) goal = null; } else if (!still) { speed += ((going ? 0.62 : 0) - speed) * Math.min(1, dt * 2); angle += speed * dt; }
     // An angle of nothing is straight at you.
     const all = { uPage: tex, uSize: [W, H], uEye: eye(W), uLamp: lamp(W), uWay: [Math.sin(angle), Math.cos(angle)], uClock: clock, uFog: fog.valueAsNumber / 50 }; sim.run(k.p1, k.fog, all); sim.run(k.p2, null, { ...all, uFogTex: k.fog }); return !still && calm < REST;
   },

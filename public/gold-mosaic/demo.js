@@ -2,6 +2,7 @@
 // area it's nearest to, turned to face the closest letter, again and again, until they lie in rows.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { InkDistance } from '/lib/ink-distance.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
@@ -132,6 +133,7 @@ const scene = pageScene(canvas, page, {
 
 // #region hand
 const wake = () => { calm = 0; scene.wake(); };
+dragDraws(canvas);
 canvas.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); aim = [e.clientX - r.left, e.clientY - r.top]; wake(); });
 canvas.addEventListener('pointerleave', () => { aim = null; }); addEventListener('pointercancel', () => { aim = null; });
 page.addEventListener('input', () => { moved = 1; wake(); }); page.addEventListener('change', () => { moved = 1; wake(); });

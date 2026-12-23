@@ -9,6 +9,10 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Are they right in the `paint` event that follows an edit? | yes | A paragraph that wrapped to a third line had three boxes in the handler. |
 | Can drawn things go behind the letters and in front of the wall? | yes | Two layers of pieces with the element's picture between them. |
 
+## Found in the review of 2026-12-23
+
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), the left edge of the wall was black. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+
 ## Not verified
 
 - Speed on the phone: `ivy-perf` report after 2.5 seconds of growing.

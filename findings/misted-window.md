@@ -12,6 +12,10 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can a quick stroke be lost? | It was, when it started and finished between two frames. Every point is now queued |
 | Does it stop? | Yes, 30 s after the last input. 0 frames drawn at rest. With reduced motion it's shown after ten seconds of rain and nothing runs |
 
+## Found in the review of 2026-12-23
+
+- `pow()` of a negative number is undefined in GLSL. The shaders squared signed distances with `pow(x, 2.0)`. With a `pow()` that returns NaN for a negative base (what a GPU is allowed to do), the bottom of the glass was white. They multiply now, and the same test draws the picture correctly (headless Chromium 159, 2026-12-23). I haven't seen a phone do it.
+
 ## Facts for the index
 
 - `touch-action` on an element inside a drawable element works by touch (Chromium 157), so an empty box in the form can take a drawing finger.
