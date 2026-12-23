@@ -21,6 +21,8 @@ Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide) o
 - A justified flex item with `min-width: 0` lets its text overflow under the next item, so the rect of "so close" first ran under the door and left a gap at the finish button.
 - A text input in the doorway leaves a 30 px hole in the floor when it opens. The doorway gets a ledge of its own at the height of the line beside it.
 - The first layout put the step under the "Ink" line so close to the far side of the gap that you could jump to it without typing. The ledges have to be placed so that the only routes are the ones the controls open.
+- `overflow: hidden` on the level didn't stop a long typed line scrolling it sideways: the caret scrolls a hidden-overflow box. It's `overflow: clip` now, the line stops at 48 characters, and a scroll on the level is put back to 0. (Found by another thread with emulated touch.)
+- Enter (Go on a phone keyboard) in the door input submitted the form through Finish. Enter in the door now closes the keyboard instead.
 - Walking onto a link from the word next to it is not a landing. The spring is checked every step the runner stands on a link, not only on landing.
 
 ## Not verified

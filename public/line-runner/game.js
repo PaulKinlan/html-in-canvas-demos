@@ -181,7 +181,13 @@ door.addEventListener('input', () => {
   if (open !== door.classList.contains('open')) say(open ? 'The door is open.' : 'The door has shut again.');
   door.classList.toggle('open', open);
 });
-grow.addEventListener('beforeinput', (e) => { if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') e.preventDefault(); });
+grow.addEventListener('beforeinput', (e) => {
+  if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') { e.preventDefault(); grow.blur(); return; }
+  if (e.inputType.startsWith('insert') && grow.textContent.length >= 48) e.preventDefault();   // long enough to reach, short of the wall
+});
+// Enter (Go on a phone keyboard) in the door would submit the form through Finish. Close the keyboard instead.
+door.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); door.blur(); } });
+level.addEventListener('scroll', () => { level.scrollLeft = 0; level.scrollTop = 0; });   // a caret can scroll even a clipped box
 slow.addEventListener('change', () => say(slow.checked ? 'Slow motion is on.' : 'Slow motion is off.'));
 form.addEventListener('submit', (e) => {
   e.preventDefault();
