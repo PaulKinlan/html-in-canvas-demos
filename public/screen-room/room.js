@@ -69,7 +69,7 @@ function screenMaterial() {
   float fy = fract(texel.y);
   float gap = smoothstep(0.0, 0.12, fy) * smoothstep(1.0, 0.88, fy);
   page.rgb = mix(page.rgb, page.rgb * stripe * 2.6 * gap + 0.012, k);
-  float g = exp(-pow((vMapUv.x * 0.8 + vMapUv.y * 0.5 - uGlare.x) * 5.0, 2.0)) * uGlare.y * (1.0 - k);
+  float g = exp(-pow(abs((vMapUv.x * 0.8 + vMapUv.y * 0.5 - uGlare.x) * 5.0), 2.0)) * uGlare.y * (1.0 - k);
   page.rgb += vec3(0.9, 0.95, 1.0) * g;
   diffuseColor *= page;
 #endif
