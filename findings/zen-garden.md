@@ -7,7 +7,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Can a form's picture give the distance to its nearest ink, on the GPU? | yes | Jump flooding at 1.5 cells for each CSS pixel, only after a `paint` event that names the form. |
 | Is jump flooding exact? | yes, on the grid in the live check | It can miss in rare cases. All 4,096 cells of the check were right. |
 | Can one map make the rings, the stones and the moss? | yes | Rings are lines of equal distance outside the ink. The stones' domes use the distance inside it. |
-| Should it rake after each key? | no | The sweep restarts all the time. It waits for 350 ms without a key. |
+| When does it rake again after an edit? | after 350 ms without a key | A choice, so that the sweep doesn't start again with every key. Raking on each key wasn't tried. |
 | Does it stop drawing? | yes | No frames while nothing moves. |
 
 ## Not verified

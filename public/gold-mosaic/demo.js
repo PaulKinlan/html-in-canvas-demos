@@ -136,7 +136,7 @@ page.addEventListener('input', () => { moved = 1; wake(); }); page.addEventListe
 $('glass').addEventListener('change', (e) => { $('words').style.color = e.target.value; });
 page.addEventListener('submit', (e) => { e.preventDefault(); start = true; shown = reduced.matches ? 9 : 0; wake(); });
 // #endregion hand
-window.__wall = { get frames() { return scene.frames; }, get clock() { return clock; }, get calm() { return calm; }, set calm(v) { calm = v; }, get left() { return left; } };
+window.__wall = { get kit() { return scene.kit; }, get frames() { return scene.frames; }, get clock() { return clock; }, get calm() { return calm; }, set calm(v) { calm = v; }, get left() { return left; } };
 
 // ---------------------------------------------------------------- live checks
 const tests = [

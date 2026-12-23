@@ -8,7 +8,7 @@ Measured in Chromium 157 (headless shell, software rendering, 412 px wide) on 20
 | Do the rows follow the letters? | yes | The area is measured with a square distance, turned to face the nearest ink (Hausner, SIGGRAPH 2001). |
 | Do letters keep their edges? | yes | Texels within 0.9 px of an edge don't vote, so tiles back away from it. |
 | Can the tiles spell small text? | no | Tiles are about 8 px. Pale grey boxes in the form are drawn as whole slabs of marble, with their text as it is. |
-| Does an edit rebuild everything? | no | Tiles start from where they were. |
+| Does an edit rebuild everything? | no | Tiles start from where they were. After changing "Pure gold" to "Real ruby", tiles in the top half moved 0.5 px at the median and 1.9 px at the 90th percentile. In the bottom half it was 0.0 and 0.5 px. |
 | Does it stop drawing? | yes | 20 seconds after the last input, or at once with reduced motion. |
 
 ## Not verified
