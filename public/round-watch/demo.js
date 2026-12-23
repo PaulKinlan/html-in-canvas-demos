@@ -139,18 +139,22 @@ const say = (t) => { $('status').textContent = t; };
 function show(id) { for (const s of app.querySelectorAll('section')) s.hidden = s.id !== id; app.scrollTop = 0; entering = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1; scene.wake(); }
 let seconds = 180, ends = 0;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+/** Bring every clock up to date. Returns true if the timer has just finished. */
 function clock() {
+  let finished = false;
   for (const el of app.querySelectorAll('[data-clock]')) { const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); if (el.textContent !== t) el.textContent = t; }
-  if (ends) { seconds = Math.max(0, Math.round((ends - Date.now()) / 1000)); if (!seconds) { ends = 0; $('run').textContent = 'Start'; say('The timer finished.'); navigator.vibrate?.([80, 60, 80]); } }
+  if (ends) { seconds = Math.max(0, Math.round((ends - Date.now()) / 1000)); if (!seconds) { ends = 0; $('run').textContent = 'Start'; finished = true; say('The timer finished.'); navigator.vibrate?.([80, 60, 80]); } }
   const text = mmss(seconds); if ($('count').textContent !== text) $('count').textContent = text; const left = ends ? text : ''; if ($('left').textContent !== left) $('left').textContent = left;
+  return finished;
 }
 clock(); setInterval(clock, 500);
 app.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const { go, say: words, add, reply } = b.dataset;
   if (go) { show(go); say(`Opened ${go === 'home' ? 'the list' : go}.`); if (go === 'messages') $('unread').textContent = ''; }
   if (words) say(`${words}.`); if (reply) say(`Sent “${reply}”.`);
-  if (add) { if (ends) ends += add * 1000; seconds = Math.max(0, seconds + +add); clock(); say(`Timer: ${mmss(seconds)}.`); }
-  if (b === $('run')) { if (ends) ends = 0; else if (seconds) ends = Date.now() + seconds * 1000; b.textContent = ends ? 'Stop' : 'Start'; say(ends ? 'The timer is running.' : 'The timer stopped.'); clock(); }
+  if (add) { if (ends) ends += add * 1000; seconds = Math.max(0, seconds + +add); if (!clock()) say(`Timer: ${mmss(seconds)}.`); }
+  if (b === $('run') && !ends && !seconds) say('Add some time first.');
+  else if (b === $('run')) { if (ends) ends = 0; else if (seconds) ends = Date.now() + seconds * 1000; b.textContent = ends ? 'Stop' : 'Start'; say(ends ? 'The timer is running.' : 'The timer stopped.'); clock(); }
 });
 $('reply').addEventListener('submit', (e) => { e.preventDefault(); const i = e.target.querySelector('input'); say(i.value ? `Sent “${i.value}”.` : 'Type something first.'); i.value = ''; });
 $('bend').addEventListener('input', (e) => { bendGoal = e.target.value / 100; say(`Bend at ${e.target.value}%.`); scene.wake(); });

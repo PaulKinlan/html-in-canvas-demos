@@ -50,9 +50,15 @@ function readDoor() {
   for (const row of rows) row.sort((a, b) => (a.x - a.w / 2) - (b.x - b.w / 2));
   return rows;
 }
+/** The lines of the poem. A line that was broken because the door isn't wide enough is still one line. */
+function readLines() {
+  const lines = []; let above = null;
+  for (const row of readDoor()) { if (above && row.some((m) => m.soft && above.some((o) => o.line === m.line))) lines.at(-1).push(...row); else lines.push([...row]); above = row; }
+  return lines;
+}
 /** The door has changed: put it in the textarea and the paragraph. */
 function doorToText() {
-  const rows = readDoor(), text = rows.map((r) => r.map((m) => m.word).join(' ')).join('\n');
+  const rows = readLines(), text = rows.map((r) => r.map((m) => m.word).join(' ')).join('\n');
   if (text === poem.value) return;
   poem.value = text; write(rows);
 }
@@ -94,11 +100,30 @@ function space(m, top, bottom) {
 }
 /** Give every magnet on the top door a place in its line. Long lines are broken. */
 let wantTidy = null;
-function tidy(rows = readDoor()) { wantTidy = rows; stage.request(); }
-function lineUp(rows) {
-  const left = 26, right = W - 44; let y = 58;
-  for (const row of rows) { let x = left; for (const m of row) { if (x + m.w > right && x > left) { x = left; y += HIGH + 6; } m.tx = x + m.w / 2; m.ty = y; x += m.w + 5; } y += HIGH + 12; }
+function tidy(rows = readLines()) { wantTidy = rows; stage.request(); }
+const LEFT = 26, TOP = 58, wide = () => W - 44 - LEFT;
+/** Where each word of some lines goes, given their widths. Lines are pushed closer together if they have to be. Returns null if there's no room. */
+function layout(lines) {
+  if (lines.flat().some((w) => w > wide())) return null;
+  for (const [wrap, gap] of [[6, 12], [4, 7], [2, 4]]) {
+    let y = TOP; const out = lines.map((line) => { let x = LEFT, soft = false; const spots = line.map((w) => { if (x + w > LEFT + wide() && x > LEFT) { x = LEFT; y += HIGH + wrap; soft = true; } const s = { x: x + w / 2, y, soft }; x += w + 5; return s; }); y += HIGH + gap; return spots; });
+    if (y - HIGH - gap <= seam() - HIGH / 2 - 8) return out;
+  }
+  return null;
 }
+function lineUp(rows) {
+  // Anything there's no room for goes to the bottom door, from the end of the poem.
+  let spots, moved = 0; while (!(spots = layout(rows.map((r) => r.map((m) => m.w))))) { rows = rows.filter((r) => r.length); down(rows.at(-1).pop()); moved++; rows = rows.filter((r) => r.length); }
+  rows.forEach((row, i) => row.forEach((m, j) => { const s = spots[i][j]; m.tx = s.x; m.ty = s.y; m.soft = s.soft; m.line = i; }));
+  if (moved) { poem.value = rows.map((r) => r.map((m) => m.word).join(' ')).join('\n'); write(rows); say(FULL); stage.request(); }
+}
+/** Would this text fit on the top door? The words are measured in the paragraph's own font. */
+let ruler = null;
+function fits(text) {
+  if (!ruler) { const s = getComputedStyle(words); ruler = document.createElement('canvas').getContext('2d'); ruler.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; }
+  return !!layout(text.split('\n').map((l) => l.split(/\s+/).filter(Boolean).map((w) => Math.ceil(ruler.measureText(w).width) + PAD * 2)).filter((l) => l.length));
+}
+const FULL = 'There isn’t room for any more on the door.';
 // #endregion reading
 
 // #region draw
@@ -177,6 +202,7 @@ canvas.addEventListener('pointermove', (e) => {
   const [x, y] = place(e), nx = Math.max(held.w / 2 + 4, Math.min(W - held.w / 2 - 4, x + from.dx)), ny = Math.max(HIGH / 2 + 4, Math.min(H - HIGH / 2 - 6, y + from.dy)), now = performance.now(), dt = Math.max(4, now - from.t);
   travelled += Math.hypot(nx - held.x, ny - held.y); held.vx += ((nx - held.x) / dt * 1000 - held.vx) * 0.35; held.x = nx; held.y = ny; from.t = now;
   held.up = held.y < seam();
+  if (travelled > 5) { held.soft = false; held.line = -1; }
   if (travelled > 5) doorToText();
   stage.request();
 });
@@ -208,14 +234,23 @@ function clack() {
   try { audio ??= new AudioContext(); const t = audio.currentTime, b = audio.createBuffer(1, 1200, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 6; const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = b; f.type = 'bandpass'; f.frequency.value = 1500 + Math.random() * 500; f.Q.value = 1.4; g.gain.value = 0.7; n.connect(f).connect(g).connect(audio.destination); n.start(t); } catch {}
 }
 // #endregion drag
-poem.addEventListener('input', textToDoor);
+// Typing or pasting more than the door holds is stopped. A phone's keyboard can't be stopped while it's composing a word,
+// so a word like that is taken off again.
+poem.addEventListener('beforeinput', (e) => {
+  if (!e.inputType.startsWith('insert') || e.inputType === 'insertCompositionText') return;
+  const data = e.inputType === 'insertLineBreak' ? '\n' : e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+  if (!fits(poem.value.slice(0, poem.selectionStart) + data + poem.value.slice(poem.selectionEnd))) { e.preventDefault(); say(FULL); }
+});
+let good = poem.value;
+poem.addEventListener('input', () => { if (fits(poem.value)) say(''); else { const at = poem.selectionEnd - (poem.value.length - good.length); poem.value = good; poem.setSelectionRange(at, at); say(FULL); } textToDoor(); good = poem.value; });
+poem.addEventListener('beforeinput', () => { good = poem.value; }, true);
 $('tidy').addEventListener('click', () => tidy());
-$('scatter').addEventListener('click', () => { for (const m of magnets) if (m.up) { [m.tx, m.ty] = space(m, 60, seam() - 30); m.tilt = (Math.random() - 0.5) * 0.3; } settle(); });
+$('scatter').addEventListener('click', () => { for (const m of magnets) if (m.up) { m.soft = false; m.line = -1; [m.tx, m.ty] = space(m, 60, seam() - 30); m.tilt = (Math.random() - 0.5) * 0.3; } settle(); });
 /** After a scatter, read the door from where the magnets are going, not where they are. */
 function settle() { const was = magnets.map((m) => [m.x, m.y]); for (const m of magnets) if (m.tx !== null) { m.x = m.tx; m.y = m.ty; } doorToText(); magnets.forEach((m, i) => { [m.x, m.y] = was[i]; }); stage.request(); }
-$('clear').addEventListener('click', () => { for (const m of magnets) if (m.up) down(m); poem.value = ''; write([]); stage.request(); });
+$('clear').addEventListener('click', () => { for (const m of magnets) if (m.up) down(m); poem.value = ''; write([]); found = null; say('The top door is empty.'); stage.request(); });
 let set = 0;
-$('fresh').addEventListener('click', () => { for (let i = magnets.length - 1; i >= 0; i--) if (!magnets[i].up) magnets.splice(i, 1); set = (set + 1) % SPARE.length; spare(); write(readDoor()); stage.request(); });
+$('fresh').addEventListener('click', () => { for (let i = magnets.length - 1; i >= 0; i--) if (!magnets[i].up) magnets.splice(i, 1); set = (set + 1) % SPARE.length; spare(); write(readLines()); stage.request(); });
 /** Spare words, in loose rows on the bottom door. */
 function spare() {
   let x = 22, y = seam() + 30;

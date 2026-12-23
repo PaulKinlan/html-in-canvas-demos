@@ -124,22 +124,24 @@ void main() {
 // #endregion copies
 
 // #region drive
-const car = { v: 20, x: -1.6, gone: 0, heading: 0, other: 180, wipe: 0, top: 0, off: 0, shake: 0, metric: false };      // metres and seconds
+const car = { v: 20, x: -1.6, gone: 0, heading: 0, other: 180, wipe: 0, power: 0, top: 0, off: 0, shake: 0, metric: false };      // metres and seconds
 const bendAt = (s) => 0.0034 * Math.sin(s * 0.0061) * Math.sin(s * 0.0017 + 0.6) + 0.0012 * Math.sin(s * 0.019);         // how tightly the road turns
 const limitAt = (s) => Math.floor(s / 900) % 3 === 1 ? 30 : 60;
 let shown = '';
 function drive(dt) {
-  const goal = $('want').value * 0.447; car.v += Math.max(-9 * dt, Math.min(4.5 * dt, goal - car.v));
+  const goal = $('want').value * 0.447, was = car.v; car.v += Math.max(-9 * dt, Math.min(4.5 * dt, goal - car.v));
   const to = $('steer').value / 100 * 5.2; car.x += Math.max(-3.4 * dt, Math.min(3.4 * dt, (to - car.x) * Math.min(1, dt * 3))) * Math.min(1, car.v / 6);
   const rough = Math.abs(car.x) > 3.2; if (rough && car.v > 0.5) { car.off += dt; car.v = Math.max(Math.min(car.v, 9), car.v - 12 * dt); car.shake = reducedMotion() ? 0 : Math.sin(car.gone * 9) * 1.8; } else car.shake *= 0.8;
   car.gone += car.v * dt; car.heading += bendAt(car.gone) * car.v * dt; car.top = Math.max(car.top, car.v);
   car.other -= (car.v + 20) * dt; if (car.other < 0) car.other = 320 + Math.random() * 500;
   if ($('wipers').checked || car.wipe % 1.5 > 0.03) { car.wipe += dt; if (!$('wipers').checked && car.wipe % 1.5 < dt) car.wipe = 0; }
+  // The power it takes to push the air away, roll, and speed up a car of 1,700 kg, in kilowatts.
+  const kw = Math.max(0, dt ? (0.4 * car.v ** 3 + 200 * car.v + 1700 * car.v * (car.v - was) / dt) / 1000 : 0); car.power += (kw - car.power) * Math.min(1, dt * 5); const dial = Math.round(Math.min(240, 240 * Math.sqrt(car.power / 180)));
   // Put the numbers back into the HTML, only when what they say has changed.
   const f = car.metric ? 3.6 : 2.237, n = Math.round(car.v * f), limit = limitAt(car.gone), ahead = [60, 120, 180].find((m) => Math.abs(bendAt(car.gone + m)) > 0.0022), way = ahead ? `Bend ${bendAt(car.gone + ahead) > 0 ? 'right' : 'left'} ${ahead} m` : `Limit ${car.metric ? Math.round(limit * 1.609 / 10) * 10 : limit}`;
-  const over = car.v * 2.237 > limit + 2, text = [n, way, over, Math.round(car.gone / 50), Math.floor(car.off)].join(); if (text === shown) return; shown = text;
+  const over = car.v * 2.237 > limit + 2, text = [n, way, over, Math.round(car.gone / 50), Math.floor(car.off), dial].join(); if (text === shown) return; shown = text;
   $('now').textContent = n; $('ahead').textContent = way; $('speed').classList.toggle('over', over);
-  $('needle').setAttribute('transform', `rotate(${-120 + Math.min(240, car.v * 5.4)} 56 56)`);
+  $('needle').setAttribute('transform', `rotate(${dial - 120} 56 56)`);
   $('far').textContent = `${(car.gone / (car.metric ? 1000 : 1609)).toFixed(1)} ${car.metric ? 'km' : 'miles'}`; $('top').textContent = `${Math.round(car.top * f)} ${$('unit').textContent}`; $('off').textContent = Math.floor(car.off);
   $('charge').value = Math.max(5, 82 - car.gone / 900); $('grip').value = rough ? 35 : 96 - $('rain').value * 0.4;
 }

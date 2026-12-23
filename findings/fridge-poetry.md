@@ -19,6 +19,11 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 - A draw with a source rectangle changes what `getBoundingClientRect()` says about the paragraph. A whole draw inside an empty clip at the end of each frame puts it back.
 - Words need wide gaps in the paragraph (`word-spacing: 22px`), so that a piece doesn't catch its neighbour.
 
+## How much fits
+
+- The top door holds what can be laid out in it with the lines pushed together. At 412 px that was four lines of seven short words. Typing or pasting more is stopped in `beforeinput`; a word composed by a phone's keyboard is taken off again in `input`.
+- A line that's broken because the door is narrow is still one line in the text, until one of its magnets is moved away.
+
 ## Not verified
 
 - A phone: dragging, scrolling from the bare door, and speed.
