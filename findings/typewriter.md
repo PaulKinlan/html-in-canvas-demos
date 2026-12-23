@@ -14,7 +14,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can the machine's keys type with the phone's keyboard closed? | Touch taps on the keys typed with focus still on `<body>`, so nothing asks for a keyboard |
 | Cost of striking every letter every frame | About 600 draws a frame with 24 lines on the sheet. Striking a line once and copying it to a plain canvas brought a carriage move to 37 draws a frame |
 | Margin | Typing past column 64 is cancelled in `beforeinput`. `insertCompositionText` can't be cancelled, so a composed word runs past and the line is broken at `compositionend` |
-| Jank | `check:jank` passes (5.6 MB of drawable canvas, no GL context) |
+| Jank | `check:jank` passes (13.8 MB in both canvases, no GL context) |
 
 ## Things that bit
 
