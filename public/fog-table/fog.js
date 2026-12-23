@@ -72,7 +72,7 @@ here.addEventListener('click', (e) => { const b = e.target.closest('[data-do]');
 function show() {
   for (let i = 0; i < N; i++) write(i);
   panel(); ['ada', 'bo'].forEach((id, n) => { $(id).textContent = `${g.scouts[n].name}: ${g.scouts[n].left}`; $(id).setAttribute('aria-pressed', who === n); $(id).setAttribute('aria-label', `${g.scouts[n].name}, ${g.scouts[n].left} steps left`); });
-  $('turn').textContent = `End turn ${g.turn}/${TURNS}`; $('turn').disabled = !!g.over; stage?.request();
+  $('turn').textContent = `End turn ${Math.min(g.turn, TURNS)}/${TURNS}`; $('turn').disabled = !!g.over; stage?.request();
 }
 function start() { g = deal(); who = 0; thick.fill(1); squares.forEach((b, i) => { b.inert = true; b.ariaHidden = 'true'; b.dataset.key = 'x'; write(i); }); people.clear(); hereKey = ''; say('Tap a square next to Ada to walk there. A white edge means she can reach it.'); show(); }
 $('ada').addEventListener('click', () => choose(0)); $('bo').addEventListener('click', () => choose(1));
