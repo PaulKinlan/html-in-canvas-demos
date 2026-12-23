@@ -15,6 +15,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can the joke be selected? | Yes. A `Range` over a drawn paragraph reads back as the text |
 
 | Does the bang sound on time on a phone? | Not the first one. On Paul's phone (Chrome 161, Android, 2026-12-23) the sound came late and `navigator.vibrate()` was refused: "Blocked call to navigator.vibrate because user hasn't tapped on the frame or any embedded frame yet". A touch activates the page on `pointerup`, and the first tug bangs before any finger is lifted. Sound now starts on the first lifted finger, and a bang before that is silent rather than late, with a note in the status line |
+| Can it be broken from its far ends on a narrow screen? | Not at first: at 412 px wide there was room for a stretch of 90 px with two fingers and 58 with one, and it needed 70 to 120. The pull it needs is now at most three quarters of the room the held fingers have |
 | Speed on a phone | 59 paints a second after the bang on Paul's phone (`cracker-perf`, 2026-12-23) |
 
 ## Facts for the index

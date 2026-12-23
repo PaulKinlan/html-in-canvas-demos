@@ -135,6 +135,8 @@ function drawBulbs(ctx, levels, dt) {
 let held = null;
 const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const nearest = (x, y, reach = 13) => { let best = -1, bd = reach * reach; bulbs.forEach((b, i) => { const d = (b.x - x) ** 2 + (b.y - y + 4) ** 2; if (d < bd) { bd = d; best = i; } }); return best; };
+// The canvas lets a finger scroll the page up and down, except when it lands on a bulb.
+canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (nearest(...local(t)) >= 0) e.preventDefault(); }, { passive: false });
 canvas.addEventListener('pointerdown', (e) => {
   const [x, y] = local(e), i = nearest(x, y);
   if (i < 0) return;

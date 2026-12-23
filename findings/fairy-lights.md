@@ -11,6 +11,8 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Is the heading legible as bulbs? | At 132 px, yes. Below about 60 px, with bulbs 9 px apart, the letters are hard to read. The heading's type shrinks to fit two lines, so long text ends up small |
 | Does the light fall on the text below? | Yes. The live check measures the cream card under a red bulb against the same card away from it |
 | Can a bulb be pulled loose and found? | Yes. A drag of more than 8 px on a bulb takes it out and the string goes dark. The heading is `inert` while it's dark, and pressing the loose bulb brings the string back |
+| Speed on a phone | 60 paints a second with 94 bulbs on Paul's phone (`fairy-lights-perf`, Chrome 161, Android, 2026-12-23) |
+| Can a bulb be pulled straight down without scrolling the page? | Only with a non-passive `touchstart` listener that cancels a touch on a bulb. With `touch-action: pan-y` alone the page scrolled 75 px |
 
 ## Facts for the index
 
@@ -20,7 +22,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone with the animated modes. The page sends `fairy-lights-perf` after 3 s of animation.
 - Whether pressing a bulb by touch ever puts the caret in the heading on a phone. The page calls `preventDefault()` on `pointerdown` over a bulb and focuses the heading itself on a tap.
 - The clicks (Web Audio, no sound in headless).
 

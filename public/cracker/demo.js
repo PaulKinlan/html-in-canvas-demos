@@ -44,7 +44,8 @@ const GRIP = [0.09, 0.91];
 
 /** One half as a picture of its own, with the point you hold it by. */
 function half(side, PW, PH, k) {
-  const u0 = side ? tearU - 0.03 : 0, u1 = side ? 1 : tearU + 0.03, pad = 8, w = (u1 - u0) * PW + pad * 2, h = PH * 1.2 + pad * 2, cy = h / 2;
+  // The half starts on a whole device pixel of the paper, so that the strips below line up with the pixels.
+  const first = side ? Math.round((tearU - 0.03) * PW * k) : 0, u0 = first / k / PW, u1 = side ? 1 : tearU + 0.03, edge = Math.round(8 * k), pad = edge / k, w = (u1 - u0) * PW + pad * 2, h = PH * 1.2 + pad * 2, cy = h / 2;
   const cv = document.createElement('canvas'); cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
   const g = cv.getContext('2d'); g.scale(k, k);
   const X = (u) => (u - u0) * PW + pad;
@@ -57,18 +58,13 @@ function half(side, PW, PH, k) {
   path.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.closePath(); g.clip();
   // The paper in strips, each as tall as the tube is there, then a strip of shading over each one.
-  const step = 2;
-  for (let x = Math.floor(u0 * PW); x < u1 * PW; x += step) {
-    const u = (x + step / 2) / PW, f = profile(u), t = PH * f;
-    if (u < 0 || u > 1) continue;
-    g.drawImage(copy, x * k, 0, step * k, PH * k, X(x / PW), cy - t / 2, step + 0.6, t);
-  }
+  // Whole device pixels and no overlap: a doubled column of shading shows as a fine line.
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const wide = Math.max(1, Math.round(2 * k)), strips = [];
+  for (let x = first; x < Math.min(copy.width, u1 * PW * k); x += wide) { const f = profile((x + wide / 2) / k / PW); strips.push([x, edge + x - first, f, PH * f * k]); }
+  for (const [x, to, , t] of strips) g.drawImage(copy, x, 0, wide, PH * k, to, cy * k - t / 2, wide, t);
   g.globalCompositeOperation = 'source-atop';
-  for (let x = Math.floor(u0 * PW); x < u1 * PW; x += step) {
-    const u = (x + step / 2) / PW, f = profile(u), t = PH * f;
-    g.globalAlpha = clamp(0.85 + 1.2 * (1 - f));
-    g.drawImage(shade, X(x / PW), cy - t / 2, step + 0.6, t);
-  }
+  for (const [, to, f, t] of strips) { g.globalAlpha = clamp(0.85 + 1.2 * (1 - f)); g.drawImage(shade, to, cy * k - t / 2, wide, t); }
   return { cv, w, h, gx: X(GRIP[side]), gy: cy, cut: tear.map(([dx, y]) => [X(tearU) + dx - X(GRIP[side]), y]) };
 }
 
@@ -89,7 +85,7 @@ function capture(ctx, PW, PH) {
 // #region tug
 // Each end is held by one pointer, or by nobody. Where it is, as an offset from where it rests.
 const ends = [{ x: 0, y: 0, by: null, from: null }, { x: 0, y: 0, by: null, from: null }];
-let phase = 'whole', stretch = 0, snapAt = 90, auto = 0, buzzed = 0;
+let phase = 'whole', stretch = 0, snapAt = 90, limit = 90, auto = 0, buzzed = 0;
 /** Where each thing goes on the table, in CSS pixels. Every child of the canvas is laid out at 0, 0, so its place is decided here. */
 const spot = (el, W = canvas.clientWidth) => el === paper ? [W * 0.08, 70] : el === crown ? [W * 0.05, 218] : el === toy ? [W * 0.94 - toy.offsetWidth, 210] : [W * 0.05, 362];
 const box = () => { const [L, T] = spot(paper); return { L, T, PW: paper.offsetWidth, PH: paper.offsetHeight }; };
@@ -103,7 +99,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const u = (x - b.L) / b.PW, want = u < 0.38 ? 0 : u > 0.62 ? 1 : -1;
   if (want < 0 || ends[want].by !== null) return;
   const end = ends[want], [rx, ry] = restOf(want, b);
-  end.by = e.pointerId; end.from = [x - (rx + end.x), y - (ry + end.y)];
+  end.by = e.pointerId; end.room = Math.max(0, (want ? innerWidth - e.clientX : e.clientX) - 6); end.from = [x - (rx + end.x), y - (ry + end.y)];
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   e.preventDefault();
   stage.request();
@@ -127,8 +123,11 @@ function pull(dt, b) {
   const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1, rest = bx - ax;
   stretch = len - rest;
   const dir = [dx / len, dy / len], mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+  // A finger that starts near the side of the screen can't go far, so the cracker needs no more pull than there's room for.
+  const room = ends.reduce((sum, end) => sum + (end.by === null ? 0 : end.room), 0);
+  limit = auto || !room ? snapAt : Math.min(snapAt, Math.max(10, room * 0.75));
   // The paper gives a little and the finger runs ahead of it.
-  const gap = Math.max(0, stretch) * 0.5, reach = rest / 2 + gap / 2, tension = clamp(stretch / snapAt);
+  const gap = Math.max(0, stretch) * 0.5, reach = rest / 2 + gap / 2, tension = clamp(stretch / limit);
   const shake = tension * tension * 1.8, jit = () => (Math.random() - 0.5) * shake;
   const steps = Math.floor(tension * 3);
   if (steps > buzzed) { buzzed = steps; buzz(8); } else if (steps < buzzed) buzzed = steps;
@@ -272,6 +271,7 @@ function fill() {
   tearU = 0.5 + (Math.random() - 0.5) * 0.18; snapAt = 70 + Math.random() * 50;
   tear = []; for (let y = -70, i = 0; y <= 70; y += 7, i++) tear.push([(i % 2 ? 5 : -5) + (Math.random() - 0.5) * 3, y]);
   fibres = Array.from({ length: 9 }, () => ({ y: (Math.random() - 0.5) * 0.8, breaks: 0.25 + Math.random() * 0.7 }));
+  auto = 0; for (const end of ends) { end.x = end.y = 0; end.by = null; }
   for (const el of inside) { el.inert = true; el.removeAttribute('data-landed'); }
   spin = turn = wobble = tumble = 0; flights = []; pieces = []; dirty = true; phase = 'whole';
 }
@@ -329,7 +329,7 @@ const stage = mount(canvas, (ctx, W, H, now) => {
     drawGap(ctx, pose, b);
     const lift = ends.some((n) => n.by !== null) || auto ? 8 : 0;
     drawHalf(ctx, 0, ...pose.at[0], pose.angle, lift); drawHalf(ctx, 1, ...pose.at[1], pose.angle, lift);
-    if (stretch >= snapAt) snap(pose, b);
+    if (stretch >= limit) snap(pose, b);
     busy ||= ends.some((n) => n.by !== null || Math.abs(n.x) + Math.abs(n.y) > 0.3) || !!auto;
   }
   if (phase === 'snapped') {
@@ -350,7 +350,7 @@ $('pull').addEventListener('click', () => { audio(); if (phase === 'whole' && !a
 $('again').addEventListener('click', () => { count++; fill(); slide = reducedMotion() ? 0 : 1; say('A new cracker. Pull it.'); stage.request(); });
 fill();
 if (stage.plain) for (const el of inside) el.inert = false;
-window.__cracker = { spot, get phase() { return phase; }, get stretch() { return stretch; }, get snapAt() { return snapAt; }, ends, get flights() { return flights; } };
+window.__cracker = { spot, get phase() { return phase; }, get stretch() { return stretch; }, get snapAt() { return snapAt; }, get limit() { return limit; }, ends, get flights() { return flights; } };
 
 // ---------------------------------------------------------------- live checks
 const press = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, bubbles: true }));
