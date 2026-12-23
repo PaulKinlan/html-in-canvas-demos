@@ -1,6 +1,6 @@
 # The DOM as the level (`/dom-level/`)
 
-Added 2026-12-23. An HTML page of sections, headings, paragraphs, links and forms is built into a 3D level: sections are rooms, links are doors, headings are signs, forms are barred doors that open when the form is valid. The page's own elements hang on the walls in one WebGL 2 context and still work. "Read it as text" moves the same nodes out of the canvas and shows one room at a time. Idea 44 in the ambitious experiences list.
+Added 2026-12-23. An HTML page of sections, headings, paragraphs, links and forms is built into a 3D level: sections are rooms, links are doors, headings are signs, forms are barred doors that open when the form is valid. The page's own elements hang on the walls in one WebGL 2 context and still work. "See it as a plain page" moves the same nodes out of the canvas and shows one room at a time, dressed by CSS. Typed commands and a map work in both. Idea 44 in the ambitious experiences list.
 
 Measured in the test browser, Chromium headless with software rendering (the user agent says Chrome/159), 2026-12-23, 412 px wide at device scale 2, by the page's live checks and a Playwright script that pressed and typed on the drawn elements.
 
@@ -23,10 +23,18 @@ Measured in the test browser, Chromium headless with software rendering (the use
 | What does `offsetTop` say for a child of a canvas inside a canvas? | measured: 0 | Every child of the mirror canvas read `offsetLeft` and `offsetTop` 0 whatever its margins. The mirror stacks its children from their heights and margins instead |
 | Does a tap in a doorway work without hit testing? | measured: yes | A ray from the camera through the tap, intersected with each doorway rectangle of the room |
 | Does a level written by someone else build? | measured: yes | `train.html` was written by Claude as plain HTML. It builds into six rooms with two portals. HTML typed into the editor is cleaned first (scripts, styles, frames, handlers and outside links removed) |
+| Can the camera go up to an element when it's tapped, without losing the tap? | measured: yes | On `click` the press has landed, so moving the hit box is safe. A tapped note grew from 103 to 331 CSS px wide and a second tap put it back |
+| Does an `inert` element still draw in the canvas? | measured: yes | The rooms behind bars are inert and are still seen through the bars. Their controls take no focus |
+| Can the same elements be a designed page with no canvas? | measured: yes | The plain page is CSS on the same nodes: arched doors placed by a `data-wall` attribute from the plan, bars that lift, a mirror turned by `scaleX(-1)`. With the API's methods deleted from the browser, level 1 can be played to its end |
+| Can typed text play both views? | measured: yes | `commands.js` presses links, fills forms and clicks checkboxes. The same list of commands finished level 1 in the 3D view, the plain page and the browser with no API |
 
 ## Things that bit
 
-- On Paul's phone (Android Chrome 161, 2026-12-23) the first version drew at 60 paints a second with no errors, but tapping a door sign didn't walk through. Not reproduced in the test browser with a mouse, with emulated touch, or at device scale 3. Two changes: a tap in a doorway now walks through it by a ray from the camera, and a tap on the stone within 24 px of an element's box sends a `dom-level-tap` report with both positions.
+- On Paul's phone (Android Chrome 161, 2026-12-23) links in the first version didn't walk through. Likely reason, by emulated touch on that commit: only the 107 by 21 px sign in the doorway was a link, and a tap 22 px or more below it, in the dark of the doorway, only stepped closer. A tap anywhere in a doorway now goes through it (a ray from the camera). He then said it "seems to work well", at 55 to 60 paints a second, and no `dom-level-tap` report came in.
+- Tabbing went through locked doors: focus takes you to the focused element's room, so Tab from the hall walked into the vault. Rooms behind a barred door are now `inert`.
+- `<input type="number" min="7" max="7">` told a wrong guess the answer ("Value must be 7"). A `pattern` doesn't.
+- Switching to the plain page halfway through a door left the walk unfinished and every link dead. Hit boxes stayed where they were when the canvas changed width, until a `ResizeObserver` placed them again.
+- The shader used a `fract()` hash that draws lines on Paul's phone (`findings/aurora-type.md`). It uses the whole-number one now.
 - `display: block` on the text view's children beat the `hidden` attribute, so the text view showed every room at once, and the lamp puzzle's hidden output showed before it was solved.
 - `(cond && take()) ?? take()` gives `false`, not a slot, when the condition is false. Notes lost their slots until it was `(cond ? take() : null) ?? take()`.
 - A level-wide theme was read from the first element with a `theme-` class, which was the mirror world's section, so every room became glass.
@@ -39,7 +47,8 @@ Measured in the test browser, Chromium headless with software rendering (the use
 
 ## Not verified
 
-- Why the door signs didn't take a tap on the phone. The `dom-level-tap` report should say.
+- This version on a phone: going up to a note by tapping it, the plain page's slide between rooms, and its speed now that the stone is redrawn with a costlier hash.
+- The plain page in Safari and Firefox. It was played to the end in Chromium with the API's methods deleted, which is not the same as another engine.
 - Long-press selection of the notes on a phone, and the hidden ink showing when selected.
 
 - Speed on a phone. The page sends `dom-level-perf` after 2.5 seconds of drawing.

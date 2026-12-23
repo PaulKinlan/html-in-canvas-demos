@@ -118,20 +118,21 @@ export function hitMatrix(vp, f, elW, elH, cssW, cssH, eye) {
 
 // #region shaders
 const LIGHT = `
-uniform vec4 uLights[8]; uniform vec3 uEye; uniform float uTime, uFade; uniform vec2 uRes; uniform int uTheme;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+uniform vec4 uLights[8]; uniform vec3 uEye; uniform float uTime, uFade, uLit; uniform vec2 uRes; uniform int uTheme;
+// Whole-number hash: the usual fract() one gives a corner two values on some phones (see findings/aurora-type.md).
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float flick(float i) { return 0.82 + 0.10 * sin(uTime * 11.0 + i * 7.1) + 0.08 * sin(uTime * 23.0 + i * 3.7) * sin(uTime * 3.1 + i); }
 // Torchlight: warm, falling off with distance, a little flicker on each torch of its own.
 vec3 torches(vec3 p, vec3 n) {
-  vec3 sum = vec3(0.020, 0.026, 0.045);
+  vec3 sum = vec3(0.045, 0.045, 0.058) + uLit * vec3(0.16, 0.125, 0.075);
   for (int i = 0; i < 8; i++) {
     vec4 L = uLights[i]; if (L.w <= 0.0) continue;
     // w is 1 + the theme of the torch's room: stone torches are orange, carriage lamps warm white, the mirror world cold.
     int th = int(L.w + 0.5) - 1;
-    vec3 tint = th == 1 ? vec3(1.0, 0.82, 0.58) : th == 2 ? vec3(0.55, 0.75, 1.0) : vec3(1.0, 0.60, 0.30);
+    vec3 tint = th == 1 ? vec3(1.0, 0.82, 0.58) : th == 2 ? vec3(0.55, 0.75, 1.0) : vec3(1.0, 0.67, 0.39);
     vec3 d = L.xyz - p; float r2 = dot(d, d);
-    sum += tint * (th == 0 ? flick(float(i)) : 0.95) * (0.15 + 0.85 * max(dot(n, d * inversesqrt(r2)), 0.0)) / (1.0 + r2 * 0.55);
+    sum += tint * (th == 0 ? flick(float(i)) : 0.95) * (0.15 + 0.85 * max(dot(n, d * inversesqrt(r2)), 0.0)) / (1.0 + r2 * 0.36);
   }
   return sum;
 }
@@ -211,10 +212,13 @@ void main() {
     vec2 q = vUv - 0.5; float a = atan(q.y, q.x), r = length(q * vec2(1.0, 0.66));
     float swirl = noise(vec2(a * 3.0 + uTime * 0.8 - r * 9.0, r * 6.0 - uTime));
     glow = 1.0; c = mix(vec3(0.02, 0.05, 0.10), vec3(0.30, 0.55, 0.95), swirl * smoothstep(0.6, 0.0, r)) + vec3(0.6, 0.8, 1.0) * pow(swirl, 6.0);
+  } else if (vMat == 9) {
+    // The great lamp: dead glass until somebody lights it.
+    glow = uLit; c = mix(vec3(0.05, 0.07, 0.09), vec3(2.4, 1.7, 0.8) * flick(3.0), uLit); shine = 1.0;
   } else if (vMat == 6) {
     glow = 1.0; c = uTheme == 1 ? vec3(1.7, 1.45, 1.0) : vec3(1.6, 0.85, 0.30) * flick(vUv.x * 9.0) + vec3(0.6, 0.5, 0.2) * vUv.y;
   }
-  vec3 lit = glow > 0.0 ? c : c * torches(vPos, n) * 3.0;
+  vec3 lit = glow > 0.0 ? c : c * torches(vPos, n) * (uTheme == 1 ? 3.0 : 4.2);
   if (shine > 0.0) { vec3 v = normalize(uEye - vPos); for (int i = 0; i < 8; i++) { vec4 L = uLights[i]; if (L.w <= 0.0) continue; vec3 l = normalize(L.xyz - vPos); lit += vec3(1.0, 0.6, 0.3) * shine * L.w * pow(max(dot(reflect(-l, n), v), 0.0), 24.0) / (1.0 + dot(L.xyz - vPos, L.xyz - vPos) * 0.5); } }
   outColor = vec4(finish(lit, vPos, 1.0), 1.0);
 }`;
@@ -223,7 +227,7 @@ void main() {
 const ELEMENT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex; in vec2 vUv; out vec4 outColor;
-uniform vec3 uO, uX, uY, uN; uniform float uFocus, uGlass;
+uniform vec3 uO, uX, uY, uN; uniform float uFocus, uGlass, uNear;
 ${LIGHT}
 void main() {
   // A mirror's glass wobbles a little, as old glass does.
@@ -232,7 +236,10 @@ void main() {
   if (t.a < 0.02) discard;
   vec3 p = uO + uX * vUv.x + uY * vUv.y;
   // Never darker than this, so the words stay readable in a dim corner.
-  vec3 light = max(torches(p, uN) * 3.0, vec3(0.80, 0.74, 0.66)) + uFocus * vec3(0.25, 0.22, 0.12);
+  vec3 warm = torches(p, uN) * 3.0;
+  vec3 light = clamp(mix(vec3(dot(warm, vec3(0.3333))), warm, 0.45), vec3(0.88, 0.83, 0.76), vec3(1.25)) + uFocus * vec3(0.25, 0.22, 0.12);
+  // Up close it's in its own colours.
+  light = mix(light, vec3(1.0), uNear);
   vec3 col = t.rgb * light;
   // And a slow band of light moves across it.
   col += uGlass * t.a * vec3(0.5, 0.6, 0.7) * 0.35 * smoothstep(0.08, 0.0, abs(fract(vUv.x * 0.7 + vUv.y * 0.4 - uTime * 0.07) - 0.5));
@@ -240,8 +247,6 @@ void main() {
 }`;
 // #endregion shaders
 
-// #region mesh
-/** Build the stone: floors, walls with their doorways cut out, corridors, door frames, torches, portals and bars. */
 // #region props
 /** Things that stand in a room, named by classes on its section: prop-table, prop-well, prop-coffins, prop-lantern. */
 function props(room, c, box, quad) {
@@ -266,13 +271,19 @@ function props(room, c, box, quad) {
       // One lid has been pushed aside.
       box(at(0.2, 0.51, 1.0), v(0.3, 0, 0.04), [0, 0.03, 0], v(-0.1, 0, 0.75), 0);
     } else if (prop === 'lantern') {
-      box(at(0, 0.45, 1.2), v(0.18, 0, 0), [0, 0.45, 0], v(0, 0, 0.18), 0);
-      box(at(0, 1.05, 1.2), v(0.11, 0, 0), [0, 0.15, 0], v(0, 0, 0.11), 6);
+      // The lamp on its pillar, to the left so that it doesn't stand in front of the back wall.
+      const x = -1.15, z = 1.3;
+      box(at(x, 0.4, z), v(0.24, 0, 0), [0, 0.4, 0], v(0, 0, 0.24), 0);
+      box(at(x, 1.12, z), v(0.17, 0, 0), [0, 0.3, 0], v(0, 0, 0.17), 9);
+      for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(at(x + px * 0.2, 1.12, z + pz * 0.2), v(0.02, 0, 0), [0, 0.32, 0], v(0, 0, 0.02), 7);
+      for (const y of [0.82, 1.46]) box(at(x, y, z), v(0.25, 0, 0), [0, 0.035, 0], v(0, 0, 0.25), 7);
     }
   }
 }
 // #endregion props
 
+// #region mesh
+/** Build the stone: floors, walls with their doorways cut out, corridors, door frames, torches, portals and bars. */
 export const THEMES = { stone: 0, carriage: 1, mirror: 2 };
 function buildMesh(level, parts, sizes) {
   const v = [];
@@ -386,7 +397,7 @@ export class World {
     const gl = this.gl;
     this.prog = program(gl, WORLD_VS, WORLD_FS);
     this.at = (name) => gl.getUniformLocation(this.prog, name);
-    this.u = Object.fromEntries(['uViewProj', 'uShift', 'uLights', 'uEye', 'uTime', 'uFade', 'uRes', 'uTheme'].map((n) => [n, this.at(n)]));
+    this.u = Object.fromEntries(['uViewProj', 'uShift', 'uLights', 'uEye', 'uTime', 'uFade', 'uRes', 'uTheme', 'uLit'].map((n) => [n, this.at(n)]));
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
     gl.bindVertexArray(this.vao);
@@ -431,7 +442,7 @@ export class World {
   }
 
   // #region draw
-  render(cam, time, { fade = 0, lifts = new Map(), focus = null } = {}) {
+  render(cam, time, { fade = 0, lifts = new Map(), focus = null, lit = 0, look = null, near = 0 } = {}) {
     const gl = this.gl, stage = this.stage;
     if (!this.mesh || stage.lost || !this.prog) return false;
     if (!stage.begin([0.006, 0.008, 0.016, 1])) return false;
@@ -449,6 +460,7 @@ export class World {
     gl.uniform3fv(u.uEye, cam.eye);
     gl.uniform1f(u.uTime, time);
     gl.uniform1f(u.uFade, fade);
+    gl.uniform1f(u.uLit, lit);
     gl.uniform2f(u.uRes, this.canvas.width, this.canvas.height);
     gl.uniform3f(u.uShift, 0, 0, 0);
     // Everything but the bars in one call, then each set of bars at its own height.
@@ -472,7 +484,7 @@ export class World {
       if (dist2(f.centre, cam.eye) > 260) continue;
       stage.quad(el, mat4mul(vp, unitToWorld(f)), (g, at) => {
         g.uniform3fv(at('uO'), f.O); g.uniform3fv(at('uX'), f.X); g.uniform3fv(at('uY'), f.Y); g.uniform3fv(at('uN'), f.N);
-        g.uniform1f(at('uFocus'), el === focus ? 1 : 0);
+        g.uniform1f(at('uFocus'), el === focus && el !== look ? 1 : 0); g.uniform1f(at('uNear'), el === look ? near : 0); g.uniform1f(at('uLit'), lit);
         g.uniform4fv(at('uLights'), lights); g.uniform3fv(at('uEye'), cam.eye); g.uniform1f(at('uTime'), time);
         g.uniform1f(at('uFade'), fade); g.uniform1f(at('uGlass'), kind === 'mirror' ? 1 : 0); g.uniform2f(at('uRes'), this.canvas.width, this.canvas.height);
       });
@@ -481,6 +493,17 @@ export class World {
     return true;
   }
   // #endregion draw
+
+  // #region close
+  /** Where to stand to read a piece: square on to it, just far enough back for all of it to fit. */
+  closeTo(el, cam) {
+    const f = this.frames.get(el);
+    if (!f) return null;
+    const aspect = (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1), t = Math.tan(cam.fov / 2);
+    const d = Math.max(0.6, 1.07 * Math.max(f.h / 2 / t, f.w / 2 / (t * aspect)));
+    return add(f.centre, mul(f.N, d));
+  }
+  // #endregion close
 
   // #region hit
   /**

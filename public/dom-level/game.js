@@ -6,15 +6,17 @@ import { clean, plan, mount, reachable, DIR_NAMES } from './level.js';
 import { World, supported, SPACING, R, EYE, viewProj, hitMatrix, frameOf, ray, doorwayHit } from './world.js';
 import { puzzles, solveLights } from './puzzles.js';
 import { mirror } from './mirror.js';
+import { command } from './commands.js';
+import { drawMap } from './map.js';
 import { geometryUnit } from '/lib/surface.js';
 import { need, drawn, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), status = $('where'), textView = $('text-view'), source = $('source');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const REST = 25;
+const REST = 25; // seconds of torchlight after the last thing you did, then the picture holds still
 // Where you stand: a step back from the middle of the room, so the back wall fits a narrow phone screen. A tap steps you up to the wall.
-const BACK = -1.3, NEAR = 0.85; // seconds of torchlight after the last thing you did, then the picture holds still
+const BACK = -1.3, NEAR = 0.85;
 
 // #region state
 const game = {
@@ -22,16 +24,21 @@ const game = {
   cam: { eye: [0, EYE, 0], yaw: 0, pitch: -0.02, fov: 1.3 },
   yaw: 0, lean: BACK, leanGoal: BACK, walk: null, fade: 0,
   lifts: new Map(), open: new Set(), mode: 'world', focus: null,
+  look: null, near: 0, lookEye: null, lookYaw: 0, seen: new Set(), moves: 0, lit: 0, litGoal: 0,
 };
 let world = null, plainNote = '';
 // #endregion state
 
 const say = (text) => { status.textContent = text; };
+const shut = (door) => door.kind === 'form' && !game.open.has(door);
 const centre = (room) => [room.cell[0] * SPACING, EYE, room.cell[1] * SPACING];
 const standAt = (room, yaw, lean) => { const c = centre(room); return [c[0] + Math.sin(yaw) * lean * 1.35, EYE, c[2] - Math.cos(yaw) * lean * 1.35]; };
 const doorsOut = (room) => game.level.doors.filter((d) => d.from === room);
+/** Every way out of a room: its doorways (some have no link of their own) and links that aren't in a wall. */
+const doorsFrom = (room) => [...new Set([...room.doors, ...doorsOut(room)])];
 function describe(room) {
   const ways = doorsOut(room).map((d) => `${d.portal ? 'a portal' : DIR_NAMES[d.wall]} to ${d.to.name}${d.kind === 'form' && !game.open.has(d) ? ' (barred)' : ''}`);
+  if (room.unreached) return `${room.name}. No link in the level comes here.`;
   return `${room.name}. ${ways.length ? 'Ways out: ' + ways.join(', ') + '.' : 'No way out but back.'}`;
 }
 
@@ -45,7 +52,10 @@ async function load(html) {
   game.html = html;
   game.level = level;
   game.lifts = new Map(); game.open = new Set(); game.walk = null; game.lean = game.leanGoal = BACK;
-  game.parts = mount(level, canvas);
+  game.look = null; game.near = 0; game.seen = new Set(); game.moves = 0; game.prev = null; game.lit = game.litGoal = 0;
+  textView.classList.remove('lit');
+  textView.replaceChildren();
+  game.parts = mount(level, canvas, { glass: supported });
   puzzles(canvas);
   for (const glass of canvas.querySelectorAll('canvas.mirror-glass')) mirror(glass);
   if (game.mode === 'text') { toText(); }
@@ -53,7 +63,7 @@ async function load(html) {
   // Two frames for the new children to lay out before their sizes are read.
   await tick(); await tick();
   if (world && game.mode === 'world') { world.build(level, game.parts); wake(); }
-  say(describe(game.room) + (level.title ? '' : ''));
+  say(describe(game.room));
   return true;
 }
 // #endregion load
@@ -61,6 +71,7 @@ async function load(html) {
 /** Stand in the middle of a room, looking at the wall you came in facing. */
 function enter(room, wall) {
   game.room = room;
+  game.look = null; game.near = 0;
   arrive(room);
   game.yaw = game.cam.yaw = wall * Math.PI / 2;
   game.cam.eye = standAt(room, game.cam.yaw, game.lean);
@@ -70,19 +81,77 @@ function enter(room, wall) {
 /** On arriving in a room: only its videos play, and the mirror world is drawn the wrong way round. */
 function arrive(room) {
   game.cam.flip = room.theme === 'mirror';
+  game.seen.add(room);
+  bar();
+  drawMap($('map'), { level: game.level, here: room, seen: game.seen, open: game.open });
   for (const { el, room: r } of game.parts) for (const v of el.querySelectorAll?.('video') ?? []) {
     if (r === room) { v.muted = true; v.play?.().catch(() => {}); } else v.pause?.();
   }
 }
+
+// #region bar
+/**
+ * Rooms behind a door that's still barred are inert: Tab and a screen reader stop at the bars as well.
+ * Without this, tabbing on from the hall walked straight into the locked vault.
+ */
+function bar() {
+  const can = reachable(game.level, shut);
+  can.add(game.room);
+  for (const { el, room } of game.parts) el.inert = !can.has(room) && !room.unreached;
+  return can;
+}
+// #endregion bar
+
+// #region look
+/** Go up to one piece and face it square on, so it fills the view. Null steps back again. */
+function look(part) {
+  if (!world || game.mode !== 'world' || game.walk) return;
+  if (!part) { if (!game.look) return; game.look = null; settle(); return; }
+  const eye = world.closeTo(part.el, game.cam);
+  if (!eye || game.look === part.el) return;
+  // Going from one piece straight to another starts from where you are.
+  game.lookFrom = game.near > 0.01 ? game.cam.eye.slice() : null;
+  game.look = part.el; game.lookEye = eye; game.near = game.lookFrom ? 0 : game.near;
+  game.yaw = nearest(game.cam.yaw, part.slot.wall * Math.PI / 2);
+  world.place(game.cam, game.room, true);
+  settle();
+}
+// A tap on a note, picture, mirror or form takes you up to it. This is on click, not pointerdown, so the
+// control under the finger has had its press before anything moves.
+canvas.addEventListener('click', (e) => {
+  const el = e.target.closest?.('[data-room]'), part = el && game.parts.find((p) => p.el === el);
+  if (!part || !['note', 'picture', 'mirror', 'form'].includes(part.slot.kind) || e.target.closest('a, button')) return;
+  if (!getSelection().isCollapsed && part.slot.kind === 'note') return; // you were selecting words
+  if (game.look === el && part.slot.kind !== 'form') look(null); else look(part);
+});
+/** A quarter turn, for the buttons and the arrow keys. */
+function turn(by) {
+  if (game.walk) return;
+  game.look = null;
+  game.yaw = (Math.round(game.yaw / (Math.PI / 2)) + by * (game.cam.flip ? -1 : 1)) * Math.PI / 2;
+  world?.place(game.cam, game.room, true);
+  settle();
+}
+$('turn-left').addEventListener('click', () => turn(-1));
+$('turn-right').addEventListener('click', () => turn(1));
+$('stage').addEventListener('keydown', (e) => {
+  if (game.mode !== 'world' || e.target.matches('input, select, textarea') || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turn(e.key === 'ArrowLeft' ? -1 : 1); }
+  if (e.key === 'Escape') look(null);
+});
+// #endregion look
 
 // #region walk
 /**
  * Walk through a door: turn to face it, go to it, along the corridor and into the middle of the next
  * room. A portal, or a room that isn't next door, is a fade to black and back.
  */
-function go(door, to = door?.to) {
+function go(door, to = door?.to, { record = true } = {}) {
   if (!to || game.walk) return;
-  if (game.mode === 'text' || !world) { enter(to, door && !door.portal ? door.wall : to.entry); say(describe(to)); return; }
+  if (to !== game.room) { game.moves++; game.prev = game.room; }
+  // Each room is a place in the browser's history, so its back button takes you back a room.
+  if (record && to !== game.room && !isBench) history.pushState({ room: to.id }, '', `#${to.id}`);
+  if (game.mode === 'text' || !world) { turnPage(door, () => enter(to, door && !door.portal ? door.wall : to.entry)); say(describe(to)); return; }
   const from = game.cam.eye.slice(), mid = centre(game.room), turn = door && !door.portal ? door.wall * Math.PI / 2 : game.cam.yaw;
   const path = [];
   if (door && !door.portal && door.from === game.room) {
@@ -90,7 +159,7 @@ function go(door, to = door?.to) {
     path.push(from, [mid[0] + dx * (R - 0.4), EYE, mid[2] + dz * (R - 0.4)], [mid[0] + dx * (SPACING - R + 0.4), EYE, mid[2] + dz * (SPACING - R + 0.4)], standAt(to, turn, BACK));
   }
   game.walk = { door, to, path, turn, t: 0, portal: !path.length, start: game.cam.yaw, lean: game.lean };
-  game.leanGoal = BACK;
+  game.leanGoal = BACK; game.look = null; game.near = 0;
   world.place(game.cam, game.room, true);
   say(`Going to ${to.name}…`);
   wake();
@@ -118,7 +187,7 @@ function step(dt) {
   let t = w.t - T0, i = 0;
   while (i < legs.length - 1 && t > legs[i]) { t -= legs[i]; i++; }
   const k = Math.min(1, t / legs[i]), a = w.path[i], b = w.path[i + 1], e = i === 0 ? k * k : i === legs.length - 1 ? 1 - (1 - k) * (1 - k) : k;
-  game.cam.eye = [a[0] + (b[0] - a[0]) * e, EYE + Math.sin((w.t - T0) * 9) * 0.025, a[2] + (b[2] - a[2]) * e];
+  game.cam.eye = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e + Math.sin((w.t - T0) * 9) * 0.025, a[2] + (b[2] - a[2]) * e];
   game.cam.yaw = w.turn;
   if (w.t >= total) { game.room = w.to; finishWalk(); }
 }
@@ -134,6 +203,12 @@ function finishWalk() {
   // Someone who walked by keyboard or screen reader carries on reading in the new room.
   if (lastInput === 'key') to.heading?.focus({ preventScroll: true });
 }
+addEventListener('popstate', (e) => {
+  const to = game.level?.rooms.find((r) => r.id === (e.state?.room ?? location.hash.slice(1))) ?? (location.hash ? null : game.level?.start);
+  // Only to a room you could walk to: editing the address doesn't open a barred door.
+  if (!to || to === game.room || !bar().has(to)) return;
+  go(doorsFrom(game.room).find((d) => d.to === to && !shut(d)) ?? null, to, { record: false });
+});
 // #endregion walk
 
 // #region doors
@@ -158,26 +233,34 @@ function takeLink(a) {
 }
 // A press on the button of a form that isn't valid never gets as far as submit: the browser shows its
 // own message by the field instead. This says the same thing out loud.
-for (const view of [canvas, textView]) view.addEventListener('invalid', () => say('The bars don\'t move. That isn\'t the answer.'), true);
+const wrong = (form) => say(game.level.doors.some((d) => d.el === form) ? 'The bars don\'t move. That isn\'t the answer.' : 'Not yet.');
+for (const view of [canvas, textView]) view.addEventListener('invalid', (e) => wrong(e.target.form), true);
 for (const view of [canvas, textView]) view.addEventListener('submit', (e) => {
   const form = e.target;
   e.preventDefault();
   const door = game.level.doors.find((d) => d.el === form);
   if (!door) return;
   if (!form.checkValidity()) {
-    say('The bars don\'t move. That isn\'t the answer.');
+    wrong(form);
     form.reportValidity();
     return;
   }
-  if (!game.open.has(door)) { game.open.add(door); game.lifts.set(door, 0); say('The bars go up.'); }
+  if (!game.open.has(door)) { game.open.add(door); game.lifts.set(door, 0); form.classList.add('open'); bar(); say('The bars go up.'); }
   if (game.mode === 'world' && world && !door.portal) {
     // Let the bars rise before walking through.
     const t0 = performance.now();
     const lift = () => { const k = Math.min(1, (performance.now() - t0) / 900); game.lifts.set(door, k * k * (3 - 2 * k)); wake(); if (k < 1) requestAnimationFrame(lift); else go(door); };
     lift();
-  } else go(door);
+  } else setTimeout(() => go(door), reduced.matches ? 0 : 750); // the text view's bars lift too
 });
-for (const view of [canvas, textView]) view.addEventListener('solved', () => say('Solved. Something has changed on the wall.'));
+for (const view of [canvas, textView]) view.addEventListener('solved', (e) => {
+  if (e.detail !== 'lit') { say('Solved. Something has changed on the wall.'); return; }
+  // The end of the level: every light goes up, and stays up.
+  game.litGoal = 1;
+  textView.classList.add('lit');
+  say(`The lamp is lit. You found ${game.seen.size} of ${game.level.rooms.length} rooms in ${game.moves} moves.`);
+  wake();
+});
 // #endregion doors
 
 // #region hand
@@ -194,6 +277,7 @@ addEventListener('pointermove', (e) => {
   const dx = e.clientX - drag.x;
   if (!drag.moved && Math.abs(dx) < 8) return;
   if (!drag.moved && Math.abs(e.clientY - drag.y) > Math.abs(dx)) { drag = null; return; } // a scroll
+  if (!drag.moved) game.look = null;
   drag.moved = true;
   game.yaw = drag.yaw - dx * 0.0065 * (game.cam.flip ? -1 : 1);
   world?.place(game.cam, game.room, true);
@@ -206,8 +290,9 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) =>
   if (!drag.moved && type === 'pointerup') {
     const r = canvas.getBoundingClientRect(), nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = 1 - ((e.clientY - r.top) / r.height) * 2;
     const door = world && doorwayHit(game.room, ray(game.cam, r.width / r.height, nx, ny));
-    if (door && (door.kind !== 'form' || game.open.has(door))) go(door);
+    if (door && !shut(door)) go(door);
     else if (door) say('The bars won\'t move. The form beside the door has to be answered first.');
+    else if (game.look) look(null);
     else { game.leanGoal = game.leanGoal === NEAR ? BACK : NEAR; missed(e, r); }
   }
   drag = null;
@@ -223,6 +308,9 @@ canvas.addEventListener('focusin', (e) => {
   if (!part || performance.now() - pressAt < 700) return;
   const wall = part.slot.wall;
   if (part.room !== game.room) { go(null, part.room); if (game.walk) game.walk.face = wall; return; }
+  // Go up to a form, note or mirror to read it. A sign or a door only needs facing.
+  if (['form', 'note', 'mirror'].includes(part.slot.kind)) { look(part); return; }
+  game.look = null;
   game.yaw = nearest(game.cam.yaw, wall * Math.PI / 2);
   settle();
 });
@@ -286,10 +374,16 @@ function onPaint(e) {
   if (!game.walk) {
     game.cam.yaw += (game.yaw - game.cam.yaw) * k;
     game.lean += (game.leanGoal - game.lean) * Math.min(1, dt * 5 + (reduced.matches ? 1 : 0));
-    game.cam.eye = standAt(game.room, game.cam.yaw, game.lean);
-  }
-  const moving = !!game.walk || Math.abs(game.yaw - game.cam.yaw) > 0.002 || Math.abs(game.leanGoal - game.lean) > 0.002;
-  world.render(game.cam, reduced.matches ? 0 : now / 1000, { fade: game.fade, lifts: liftsByDoor(), focus: game.focus });
+    const goal = game.look ? 1 : 0;
+    game.near += (goal - game.near) * (reduced.matches ? 1 : Math.min(1, dt * 6));
+    if (Math.abs(goal - game.near) < 0.002) game.near = goal;
+    const back = game.look && game.lookFrom ? game.lookFrom : standAt(game.room, game.cam.yaw, game.lean);
+    game.cam.eye = game.near && game.lookEye ? back.map((v, i) => v + (game.lookEye[i] - v) * game.near) : back;
+    game.cam.pitch = -0.02 * (1 - game.near);
+  } else game.cam.pitch = -0.02;
+  game.lit += (game.litGoal - game.lit) * Math.min(1, dt * 1.2);
+  const moving = !!game.walk || Math.abs(game.yaw - game.cam.yaw) > 0.002 || Math.abs(game.leanGoal - game.lean) > 0.002 || game.near !== (game.look ? 1 : 0);
+  world.render(game.cam, reduced.matches ? 0 : now / 1000, { fade: game.fade, lifts: game.lifts, focus: game.focus, lit: game.lit, look: game.look, near: game.near });
   if (moving) world.place(game.cam, game.room, true); else if (painted++ === 0) settle();
   if (moving && !game.walk && Math.abs(game.yaw - game.cam.yaw) < 0.01 && Math.abs(game.leanGoal - game.lean) < 0.01) settle();
   frames++; if (dt) active += dt;
@@ -302,48 +396,116 @@ function onPaint(e) {
   if (!moving && game._wasMoving) settle();
   game._wasMoving = moving;
 }
-const liftsByDoor = () => game.lifts;
 // #endregion loop
 
 // #region text
-/** The same elements, out of the canvas, one room at a time: a text adventure. */
+const moveInto = (parent, el) => (parent.moveBefore && el.isConnected ? parent.moveBefore(el, null) : parent.append(el));
+/**
+ * The same elements, out of the canvas, one room at a time: an ordinary page, dressed by CSS alone.
+ * A mirror's canvas is emptied into an <aside> that CSS flips, so nothing here needs the API.
+ */
 function toText() {
   game.mode = 'text';
-  canvas.hidden = true;
+  // Halfway through a door: you're through it.
+  if (game.walk) { game.room = game.walk.to; game.walk = null; game.fade = 0; }
+  $('stage').hidden = true;
   textView.hidden = false;
-  for (const { el } of game.parts) textView.moveBefore ? textView.moveBefore(el, null) : textView.append(el);
-  showRoom();
+  for (const part of game.parts) {
+    if (part.el.matches('canvas')) {
+      const plain = Object.assign(document.createElement('aside'), { className: 'mirror-plain' });
+      Object.assign(plain.dataset, part.el.dataset);
+      plain.setAttribute('aria-label', part.el.getAttribute('aria-label'));
+      plain.inert = part.el.inert;
+      textView.append(plain);
+      for (const child of [...part.el.children]) moveInto(plain, child);
+      part.glass = part.el; part.el = plain;
+    } else moveInto(textView, part.el);
+  }
+  enter(game.room, Math.round(game.cam.yaw / (Math.PI / 2)) & 3);
 }
 function toWorld() {
   game.mode = 'world';
-  for (const { el } of game.parts) { el.hidden = false; canvas.moveBefore ? canvas.moveBefore(el, null) : canvas.append(el); }
+  // Bars that went up in the text view are up in here too.
+  for (const door of game.open) game.lifts.set(door, 1);
+  for (const part of game.parts) {
+    if (!part.glass) continue;
+    part.glass.inert = part.el.inert;
+    canvas.append(part.glass);
+    for (const child of [...part.el.children]) moveInto(part.glass, child);
+    part.el.remove(); part.el = part.glass; part.glass = null;
+  }
+  for (const { el } of game.parts) { el.hidden = false; moveInto(canvas, el); }
   textView.hidden = true;
-  canvas.hidden = false;
+  $('stage').hidden = false;
   enter(game.room, Math.round(game.cam.yaw / (Math.PI / 2)) & 3);
   requestAnimationFrame(() => requestAnimationFrame(() => { world?.build(game.level, game.parts); last = 0; painted = 0; wake(); }));
 }
 function showRoom() {
   for (const { el, room } of game.parts) el.hidden = room !== game.room;
+  const { theme, props } = game.room;
+  Object.assign(textView.dataset, { theme, prop: props[0] ?? '' });
 }
+/**
+ * Change rooms in the text view. A view transition slides the old room out and the new one in, from the
+ * side the door was on. Where there are no view transitions, or motion is turned down, it just changes.
+ */
+let typed = false;
+function turnPage(door, change) {
+  const room = () => {
+    change();
+    if (typed) return;
+    // The doors are at the bottom of a room, so start the next one at its top.
+    if (textView.getBoundingClientRect().top < 0) textView.scrollIntoView({ block: 'start', behavior: 'instant' });
+    game.room.heading?.focus({ preventScroll: true });
+  };
+  if (!document.startViewTransition || reduced.matches || isBench) { room(); return; }
+  textView.dataset.going = door && !door.portal ? DIR_NAMES[door.wall] : 'portal';
+  document.documentElement.classList.add('dom-level-turning');
+  document.startViewTransition(room).finished.finally(() => document.documentElement.classList.remove('dom-level-turning'));
+}
+// The torch in the text view follows the pointer.
+textView.addEventListener('pointermove', (e) => {
+  const r = textView.getBoundingClientRect();
+  textView.style.setProperty('--mx', `${e.clientX - r.left}px`); textView.style.setProperty('--my', `${e.clientY - r.top}px`);
+});
 // #endregion text
 
 // ------------------------------------------------------------------ controls
+// #region typed
+$('typed').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('command'), line = input.value;
+  if (game.walk) return;
+  typed = true;
+  const reply = command(line, {
+    room: game.room, parts: game.parts.filter((p) => p.room === game.room), doors: doorsFrom(game.room), names: game.level.rooms.map((r) => r.name), describe, prev: game.prev,
+    leave: (door) => (shut(door) ? say('The bars won\'t move. The form beside the door has to be answered first.') : go(door)),
+  });
+  if (reply) say(reply);
+  setTimeout(() => { typed = false; }, 900); // a barred door takes 750 ms to open
+  input.value = '';
+});
+// #endregion typed
 $('as-text').addEventListener('click', (e) => {
   const text = game.mode === 'world';
   if (text) toText(); else toWorld();
   e.currentTarget.setAttribute('aria-pressed', String(text));
-  e.currentTarget.textContent = text ? 'Back to the 3D view' : 'Read it as text';
+  e.currentTarget.textContent = text ? 'Back to the 3D view' : 'See it as a plain page';
   say(describe(game.room));
 });
+/** A new level starts at its first room, so the last one's room comes off the address. */
+const leaveAddress = () => history.replaceState(null, '', location.pathname + location.search);
 for (const b of document.querySelectorAll('[data-level]')) b.addEventListener('click', async () => {
   const name = b.dataset.level;
   const html = name === 'keep' ? KEEP : await (await fetch(`${name}.html`)).text();
   source.value = html.trim();
   for (const o of document.querySelectorAll('[data-level]')) o.setAttribute('aria-pressed', String(o === b));
+  leaveAddress();
   await load(html);
 });
 $('build').addEventListener('click', async () => {
   for (const o of document.querySelectorAll('[data-level]')) o.setAttribute('aria-pressed', 'false');
+  leaveAddress();
   await load(source.value);
 });
 
@@ -364,9 +526,16 @@ if (supported && !isBench) {
   }
 } else if (!supported) plainNote = 'This browser has no HTML-in-canvas API for WebGL, so this is the level as text.';
 await load(KEEP);
+// A link to /dom-level/#library starts in the library, if you could have walked there.
+if (!isBench) {
+  const linked = game.level.rooms.find((r) => r.id === location.hash.slice(1));
+  if (linked && linked !== game.room && bar().has(linked)) { enter(linked, linked.entry); say(describe(linked)); }
+}
 if (!world && !isBench) { toText(); $('as-text').disabled = true; say(plainNote + ' ' + describe(game.room)); }
 // Start drawing only when the canvas is near the screen.
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; last = 0; if (visible) wake(); }, { rootMargin: '80px' }).observe(canvas);
+// A canvas that changes size (a phone turned round) shows everything somewhere else, so its hit boxes move too.
+new ResizeObserver(() => settle()).observe(canvas);
 window.__level = game;
 /** For scripts that look at each room: stand in a room by its id. */
 game.goto = (id) => { const r = game.level.rooms.find((x) => x.id === id); if (r) { enter(r, r.entry); settle(); } };
@@ -391,7 +560,7 @@ const tests = [
     run: async () => { const seen = reachable(game.level); return need(seen.size === game.level.rooms.length, `${seen.size} of ${game.level.rooms.length} rooms reached.`); } },
   { name: 'Tabbing through the page goes through the rooms in order', expect: 'pass', why: 'List the elements in the canvas that take focus, in document order, and see which room each is in',
     run: async () => {
-      const order = [...canvas.querySelectorAll('a[href], input, button, select, [tabindex]')].filter((el) => el.tabIndex >= 0).map((el) => +el.closest('[data-room]').dataset.room);
+      const order = [...canvas.querySelectorAll('a[href], input, button, select, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.closest('[inert]')).map((el) => +el.closest('[data-room]').dataset.room);
       const back = order.findIndex((r, i) => i && r < order[i - 1]);
       return need(back < 0, `${order.length} stops: rooms ${[...new Set(order)].map((r) => r + 1).join(', ')}.`);
     } },
@@ -461,6 +630,23 @@ const tests = [
       const mid = doorwayHit(gate, ray(cam, 0.76, 0, -0.1)), side = doorwayHit(gate, ray(cam, 0.76, 0.8, -0.1));
       return need(mid === door && !side, `Middle: ${mid ? 'the door to ' + mid.to.name : 'nothing'}. Beside it: ${side ? 'a door' : 'the wall'}.`);
     } },
+  { name: 'Tab and a screen reader stop at a barred door', expect: 'pass', why: 'Plan the level again with every door shut: each room that can only be reached through a form must be inert in the page, unless its door has been opened',
+    run: async () => {
+      const can = reachable(game.level, shut), behind = game.level.rooms.filter((r) => !can.has(r) && r !== game.room);
+      const wrongly = game.parts.filter((p) => p.el.inert !== behind.includes(p.room));
+      return need(!wrongly.length, `${behind.length} rooms are behind bars (${behind.map((r) => r.name).join(', ') || 'none'}), and ${wrongly.length} elements disagree.`);
+    } },
+  { name: 'Typed commands press the same links and fill the same forms', expect: 'pass', why: 'A small level in memory: type a direction, a word for a form, and nonsense, and see what each one did',
+    run: async () => {
+      const src = clean('<section id="a"><h2>One</h2><form action="#b"><input required pattern="yes"><button>Say</button></form><a href="#c">Out to the garden</a></section><section id="b"><h2>Two</h2></section><section id="c"><h2>The garden</h2></section>');
+      const lv = plan(src), room = lv.start, form = src.querySelector('form'), went = [], sent = [];
+      testStage().append(form);
+      form.addEventListener('submit', (e) => { e.preventDefault(); sent.push(form.querySelector('input').value); });
+      const c = { room, parts: room.slots.map((slot) => ({ el: slot.el, slot, room })), doors: room.doors, names: lv.rooms.map((r) => r.name), leave: (d) => went.push(d.to.id), describe: () => '' };
+      command('go to the garden', c); command('say yes', c);
+      const lost = command('xyzzy', c);
+      return need(went.join() === 'c' && sent.join() === 'yes' && /don't know/.test(lost), `Went to: ${went.join() || 'nowhere'}. Sent: ${sent.join() || 'nothing'}. "xyzzy": ${lost}`);
+    } },
   { name: 'The pictures and the video have loaded', expect: 'pass', why: 'Each img in the level has a natural size, and each video has a frame to show',
     run: async () => {
       const imgs = [...document.querySelectorAll('#world img, #text-view img')], vids = [...document.querySelectorAll('#world video, #text-view video')];
@@ -471,7 +657,7 @@ const tests = [
     } },
   { name: 'Focusing an element in another room takes you to that room', expect: 'pass', apart: true, why: 'In a hidden copy of the page, focus each element in the canvas in turn and see which room the game says you are in',
     run: async () => {
-      const els = [...canvas.querySelectorAll('a[href], input, button')];
+      const els = [...canvas.querySelectorAll('a[href], input, button')].filter((el) => !el.closest('[inert]'));
       let right = 0;
       for (const el of els) { el.focus(); await tick(); await new Promise((r) => setTimeout(r, 30)); if (game.room.i === +el.closest('[data-room]').dataset.room) right++; }
       return need(right === els.length, `${right} of ${els.length} focused elements had you standing in their room.`);

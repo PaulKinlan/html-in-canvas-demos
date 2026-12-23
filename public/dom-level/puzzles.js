@@ -56,7 +56,23 @@ function cipher(form) {
 }
 // #endregion cipher
 
-const KINDS = { 'puzzle-lights': lights, 'puzzle-cipher': cipher };
+// #region lamp
+/**
+ * <form class="puzzle-lamp">: the end of a level. Sending it shows its <output hidden>, puts its controls
+ * away and says it's solved, and the game turns the lights up.
+ */
+function lamp(form) {
+  form.addEventListener('submit', () => {
+    const out = form.querySelector('output');
+    if (out) out.hidden = false;
+    for (const b of form.querySelectorAll('button')) b.disabled = true;
+    form.classList.add('solved');
+    form.dispatchEvent(new CustomEvent('solved', { bubbles: true, detail: 'lit' }));
+  });
+}
+// #endregion lamp
+
+const KINDS = { 'puzzle-lights': lights, 'puzzle-cipher': cipher, 'puzzle-lamp': lamp };
 
 /** Wire up every puzzle under a root. Safe to call again: each form is wired once. */
 export function puzzles(root) {

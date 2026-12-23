@@ -159,7 +159,7 @@ function slots(room) {
   for (const wall of order) {
     const door = room.doors.find((d) => d.wall === wall);
     if (!door) free.push({ wall, s: 0, y: 1.45, w: 3.3, h: 1.7, wide: true });
-    else free.push({ wall, s: -1.82, y: 1.4, w: 1.4, h: 1.8 }, { wall, s: 1.82, y: 1.4, w: 1.4, h: 1.8 });
+    else free.push({ wall, s: -1.66, y: 1.4, w: 1.36, h: 1.8 }, { wall, s: 1.66, y: 1.4, w: 1.36, h: 1.8 });
   }
   const out = [];
   const take = (pred) => { const i = free.findIndex(pred); return i < 0 ? null : free.splice(i, 1)[0]; };
@@ -199,8 +199,9 @@ function slots(room) {
  * Move the level's pieces into the canvas as its direct children, in document order. Only a direct child
  * of the canvas is drawn whole (a nested one is cut to its parent's window, measured on /keycaps/), so the
  * sections themselves stay behind and the headings carry the structure for a screen reader.
+ * With `glass: false` a mirror stays an <aside>, for a browser that can't draw a canvas's children.
  */
-export function mount(level, canvas) {
+export function mount(level, canvas, { glass: glassy = true } = {}) {
   const parts = [];
   canvas.replaceChildren();
   const used = new Map();
@@ -209,7 +210,7 @@ export function mount(level, canvas) {
     for (let el of room.section.querySelectorAll('*')) {
       const at = used.get(el);
       if (!at) continue;
-      if (at.slot.kind === 'mirror') {
+      if (at.slot.kind === 'mirror' && glassy) {
         // A mirror is a canvas of its own, inside this one, that draws the aside's children back to front.
         // Its picture is one element of the outer canvas, so it is HTML in canvas in HTML in canvas.
         const glass = document.createElement('canvas');
@@ -224,9 +225,12 @@ export function mount(level, canvas) {
         el.replaceWith(glass);
         el = glass;
       }
+      if (at.slot.kind === 'mirror' && !glassy) el.className = 'mirror-plain';
       el.setAttribute('drawable', '');
       el.dataset.room = room.i;
       el.dataset.kind = at.slot.kind;
+      const door = room.doors.find((d) => d.el === el);
+      if (door) { el.dataset.wall = door.wall; el.dataset.way = door.portal ? 'portal' : DIR_NAMES[door.wall]; }
       if (at.slot.kind === 'sign' && !el.hasAttribute('tabindex')) el.tabIndex = -1;
       canvas.append(el);
       parts.push({ el, room, slot: at.slot });
@@ -236,11 +240,10 @@ export function mount(level, canvas) {
 }
 // #endregion mount
 
-/** Every room reachable from the first one through doors and portals. */
-export function reachable(level) {
+/** Every room reachable from the first one through doors and portals. `shut(door)` says which doors to stop at. */
+export function reachable(level, shut = () => false) {
   const seen = new Set();
-  const go = (room) => { if (!room || seen.has(room)) return; seen.add(room); for (const d of room.doors) go(d.to); };
+  const go = (room) => { if (!room || seen.has(room)) return; seen.add(room); for (const d of room.doors) if (!shut(d)) go(d.to); for (const d of level.doors) if (d.from === room && !shut(d)) go(d.to); };
   go(level.start);
-  for (const d of level.doors) if (seen.has(d.from)) go(d.to);
   return seen;
 }
