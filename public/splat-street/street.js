@@ -573,7 +573,8 @@ export function buildStreet(splats, density = 1, part = 'scenery', signs = []) {
         box('lamps', hx - r, hx + r, hy + 0.3 + k * 0.03, hy + 0.33 + k * 0.03, lz - r, lz + r, step(0.025), plain(iron), '-y');
       }
       // Hanging baskets of flowers on some posts.
-      if (lz !== -6 && hash((lx * 10) | 0, lz | 0, 1) < 0.55) basket(lx - out * 0.34, 3.25, lz);
+      // None on the two posts in front of the bakery and café signs.
+      if (lz !== -6 && lz !== -14 && hash((lx * 10) | 0, lz | 0, 1) < 0.55) basket(lx - out * 0.34, 3.25, lz);
     }
   }
 
@@ -717,6 +718,9 @@ export function buildStreet(splats, density = 1, part = 'scenery', signs = []) {
     const by = 4.75;
     line('furniture', new V3(STREET.facade, by, -14.6), new V3(4.45, by, -14.6), 0.025, iron);
     line('furniture', new V3(STREET.facade, by - 0.55, -14.6), new V3(STREET.facade - 0.7, by, -14.6), 0.02, iron);
-    for (const x of [4.62, 5.68]) line('furniture', new V3(x, by, -14.6), new V3(x, 4.2, -14.6), 0.012, iron);
+    // The rods stop at the top of the sign, so they don't cross its text.
+    const blade = blockers.signs.find((r) => r.axis === 'z');
+    const top = blade ? blade.y1 + 0.02 : 4.45;
+    for (const x of [4.62, 5.68]) line('furniture', new V3(x, by, -14.6), new V3(x, top, -14.6), 0.012, iron);
   }
 }
