@@ -2,6 +2,7 @@
 // whatever the words look like. The drum can be turned by hand, and it comes round to face you when you type.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { fitType } from '/lib/fit-type.js';
 import { need, drawn, pixels } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -127,6 +128,8 @@ const scene = pageScene(canvas, page, {
 
 // #region hand
 page.addEventListener('submit', (e) => { e.preventDefault(); if (spring > 0) spring = 0; else { spring = 40; home = false; wakeSound(); wind.dataset.on = '1'; } wind.textContent = spring > 0 ? 'Stop' : 'Wind it up'; scene.wake(); });
+// A pin is 10 px from the next, so type smaller than 48 px wouldn't look like letters.
+fitType($('words'), { most: 100, least: 48, room: (px) => 300, short: (over) => { $('status').textContent = over ? 'That\'s more words than fit here, so the end is hidden.' : ''; } });
 page.addEventListener('input', (e) => { if (e.target === words) stale = true; scene.wake(); });
 // A drag turns the drum. A tap brings the words round to face you, so that you can type.
 let from = null;

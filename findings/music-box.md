@@ -10,6 +10,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can text that's wrapped round a turning drum still be edited? | Yes, by bringing the drum round to face the reader when the heading gets focus. The curve then puts the words within about 6 px of their layout |
 | Does the drum turn by touch? | Yes: a drag up on it turned it 201 px and plucked 15 notes, and the page didn't scroll. A tap focused the heading |
 | How fast is it on a phone? | 59 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-23 |
+| What if the words are too long? | The type gets smaller, down to 48 px, and past that the page says that the end is hidden |
 | Does it stop? | Yes. The spring runs for 40 s, and after that 0 frames are drawn |
 
 ## Facts for the index

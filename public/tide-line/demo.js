@@ -2,6 +2,7 @@
 // wave at a time. The element is never touched, so the words are still words when the sea has taken them.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { fitType } from '/lib/fit-type.js';
 import { dragDraws } from '/lib/drag-draws.js';
 import { InkDistance } from '/lib/ink-distance.js';
 import { need, drawn, namedBy, frame as tick } from '/lib/check-kit.js';
@@ -125,6 +126,8 @@ addEventListener('pointermove', (e) => {
   if (!drawing) { drawing = true; queue.push({ ...from, start: true }); } if (queue.length < 90) queue.push(p); wake();
 });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { from = null; });
+// The words stay clear of the planks.
+fitType($('words'), { most: 112, least: 40, room: (px) => 275, short: (over) => { $('status').textContent = over ? 'That\'s more words than fit here, so the end is hidden.' : ''; } });
 page.addEventListener('input', wake);
 page.addEventListener('submit', (e) => { e.preventDefault(); wait = 4; wake(); });      // the sea goes back a bit first
 // #endregion hand

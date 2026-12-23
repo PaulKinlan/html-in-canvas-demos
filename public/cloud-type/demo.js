@@ -2,6 +2,7 @@
 // pixel takes a walk through it to see how much sun comes out. Type and the letters billow up.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { fitType } from '/lib/fit-type.js';
 import { dragDraws } from '/lib/drag-draws.js';
 import { InkDistance } from '/lib/ink-distance.js';
 import { need, drawn, namedBy, frame as tick } from '/lib/check-kit.js';
@@ -138,6 +139,8 @@ const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX 
 canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('label, button') && document.activeElement !== $('words')) { from = at(e); hand = null; } });
 addEventListener('pointermove', (e) => { if (!from) return; const p = at(e); if (!hand && Math.hypot(p[0] - from[0], p[1] - from[1]) < 6) return; hand = hand && blow ? [hand[0], hand[1], ...p] : [...(hand ? [hand[2], hand[3]] : from), ...p]; blow = 1; wake(); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { from = null; });
+// The last line can go some of the way down behind the hills, but not all of it.
+fitType($('words'), { most: 128, least: 44, room: (px) => 364 + px * 0.45, short: (over) => { $('status').textContent = over ? 'That\'s more words than fit here, so the end is hidden.' : ''; } });
 page.addEventListener('input', wake);
 page.addEventListener('submit', (e) => { e.preventDefault(); raining = !raining; rain.textContent = raining ? 'Stop the rain' : 'Make it rain'; wake(); });
 // #endregion hand
