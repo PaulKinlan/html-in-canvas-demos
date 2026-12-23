@@ -15,7 +15,9 @@ const TOP = 104, SIDE = 14, FOOT = 86;            // the air above the knitting,
 // run back and forth like real knitting, so any stitch's place in the yarn comes from its row and column.
 const YARN = `
 uniform sampler2D uDye; uniform vec2 uGrid; uniform float uOut;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
+// phone can round those differently from one call to the next. Then the noise has edges in it.
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float place(vec2 stitch) { float back = mod(stitch.y, 2.0); return stitch.y * uGrid.x + mix(uGrid.x - 1.0 - stitch.x, stitch.x, back); }
 vec2 stitchAt(float n) { n = clamp(n, 0.0, uGrid.x * uGrid.y - 1.0); float row = floor(n / uGrid.x), i = floor(n - row * uGrid.x); return vec2(mix(uGrid.x - 1.0 - i, i, mod(row, 2.0)), row); }
@@ -27,7 +29,7 @@ vec3 dyeAt(float n) { return texture(uDye, (stitchAt(n) + 0.5) / uGrid).rgb; }
 // An edit dyes the yarn again a stitch at a time. Each frame some of the stitches change, picked at random, so a slider that's still moving keeps up.
 const DYE = `
 uniform sampler2D uPage, uOld; uniform vec2 uGrid; uniform float uChance, uSeed;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 void main() { vec2 s = floor(vUv * uGrid); outColor = vec4(mix(texture(uOld, vUv).rgb, texture(uPage, vUv).rgb, step(hash(s + uSeed), uChance)), 1); }`;
 // #endregion dye
 
