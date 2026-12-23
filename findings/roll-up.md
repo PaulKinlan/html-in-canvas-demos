@@ -1,6 +1,6 @@
 # A ball that rolls up the controls (`/roll-up/`)
 
-Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide, device scale 1) on 2026-12-23. Not run on the phone.
+Measured in headless Chromium 159.0.8154.112 (software rendering, 412 px wide, device scale 1) on 2026-12-23. The frame rate of the game is also from the phone.
 
 | Question | Result | Notes |
 |---|---|---|
@@ -22,9 +22,11 @@ At 400 the misses depend on the angle the ball stopped at: 5 to 22 of about 160 
 
 The script time leaves out rasterising and compositing, which happen after the paint event. The frame time includes them, but it can't go under one screen refresh.
 
+**On an Android phone (Chrome 161, reported by the page on 2026-12-23): 118 paints a second** while rolling with 9 pieces on the ball, 0.5 ms of script a frame, canvas 1248 by 1808.
+
 ## Not verified
 
-- The table above on the phone. The Measure button sends a `roll-up-bench` report, and the game sends `roll-up-perf` after 6 s of rolling.
+- The table above on the phone. The Measure button sends a `roll-up-bench` report.
 - Shaking the phone (`devicemotion`, three jolts over 16 m/s2 inside a second). Only the Shake button was tested.
 - Text entry with the on-screen keyboard on something stuck to the ball, and the native pickers for the date, time and colour inputs.
 - A real gamepad.
