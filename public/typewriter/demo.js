@@ -182,6 +182,7 @@ function place(ctx, b, x, y, w, h) {
 let audio = null, soundOn = true;
 const say = (t) => { $('status').textContent = t; };
 const fits = (text) => { const l = text.split('\n'); return l.length <= ROWS_ON_PAPER && l.every((x) => x.length <= COLS); };
+const roomFor = (text) => text.split('\n').length <= ROWS_ON_PAPER, FULL = `The sheet is full. It holds ${ROWS_ON_PAPER} lines.`;
 const withText = (data) => paper.value.slice(0, paper.selectionStart) + data + paper.value.slice(paper.selectionEnd);
 function jam(text) { shake = 1; sound('jam'); say(text); stage.request(); return false; }
 function hit(data) { for (const ch of data.slice(0, 8)) strikes.push({ bar: (ch.charCodeAt(0) * 7) % BARS, t: performance.now() }); sound(data === ' ' ? 'space' : 'strike'); }
@@ -190,8 +191,8 @@ let word = 0;                                    // the length of the word a pho
 function strike(kind, data = '') {
   stage.request(); say('');
   if (kind === 'insertCompositionText') { if (data.length > word) hit(data.slice(word)); else if (data.length < word) sound('space'); word = data.length; return true; }
-  if (kind === 'insertLineBreak') { if (!fits(withText('\n'))) return jam(`The sheet is full. It holds ${ROWS_ON_PAPER} lines.`); sound('return'); return true; }
-  if (kind.startsWith('insert')) { if (!fits(withText(data))) return jam(`The keys jammed. A line holds ${COLS} characters. Press return.`); hit(data); }
+  if (kind === 'insertLineBreak') { if (!fits(withText('\n'))) return jam(FULL); sound('return'); return true; }
+  if (kind.startsWith('insert')) { if (!fits(withText(data))) return jam(roomFor(withText(data)) ? `The keys jammed. A line holds ${COLS} characters. Press return.` : FULL); hit(data); }
   else if (kind.startsWith('delete')) sound('space');
   return true;
 }
@@ -215,7 +216,12 @@ document.addEventListener('selectionchange', () => { was = at(paper.value, paper
 // A phone keyboard composes a word at a time and that can't be cancelled, so it can run past the margin.
 // When the word is finished the line is broken for you.
 paper.addEventListener('compositionstart', () => { word = 0; });
-paper.addEventListener('compositionend', () => { word = 0; setTimeout(() => { if (fits(paper.value)) return; const end = paper.value.length - paper.selectionEnd; paper.value = wrap(paper.value); paper.setSelectionRange(paper.value.length - end, paper.value.length - end); sound('return'); say('That word went past the margin, so I pressed return.'); stage.request(); }); });
+paper.addEventListener('compositionend', () => { word = 0; setTimeout(() => {
+  if (fits(paper.value)) return;
+  const end = paper.value.length - paper.selectionEnd, all = wrap(paper.value).split('\n'), kept = all.slice(0, ROWS_ON_PAPER).join('\n');
+  paper.value = kept; const caret = Math.max(0, kept.length - (all.length > ROWS_ON_PAPER ? 0 : end)); paper.setSelectionRange(caret, caret);
+  if (all.length > ROWS_ON_PAPER) jam(FULL); else { sound('return'); say('That word went past the margin, so I pressed return.'); stage.request(); }
+}); });
 paper.addEventListener('scroll', () => { paper.scrollTo(0, 0); });
 for (const t of ['input', 'select', 'keyup', 'pointerup', 'focus', 'blur']) paper.addEventListener(t, () => stage.request());
 document.addEventListener('selectionchange', () => stage.request());
@@ -225,7 +231,7 @@ function typeKey(value) {
   // beforeinput runs as usual. Without focus (a phone with its keyboard closed) setRangeText() does it.
   if (document.activeElement === paper) { if (value === 'back') document.execCommand('delete'); else document.execCommand(value === '\n' ? 'insertLineBreak' : 'insertText', false, value); return; }
   if (value === 'back') { if (a === b && a === 0) return; strike('deleteContentBackward'); paper.setRangeText('', a === b ? a - 1 : a, b, 'end'); }
-  else if (value === '\n') { strike('insertLineBreak'); paper.setRangeText('\n', a, b, 'end'); }
+  else if (value === '\n') { if (!strike('insertLineBreak')) return; paper.setRangeText('\n', a, b, 'end'); }
   else { if (!strike('insertText', value)) return; paper.setRangeText(value, a, b, 'end'); }
   paper.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: value === 'back' ? 'deleteContentBackward' : 'insertText', data: value }));
 }

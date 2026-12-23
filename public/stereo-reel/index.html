@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<title>A stereo reel viewer</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="A reel of seven little scenes with real controls in them, each built from HTML layers at different depths and drawn once for each eye. Rock it, look at it side by side, or put on red and cyan glasses.">
+<link rel="canonical" href="https://html-in-canvas.page/stereo-reel/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="A stereo reel viewer">
+<meta property="og:description" content="A reel of seven little scenes with real controls in them, each built from HTML layers at different depths and drawn once for each eye. Rock it, look at it side by side, or put on red and cyan glasses.">
+<meta property="og:url" content="https://html-in-canvas.page/stereo-reel/">
+<meta property="og:image" content="https://html-in-canvas.page/stereo-reel/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;A stereo reel viewer&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="A stereo reel viewer">
+<meta name="twitter:description" content="A reel of seven little scenes with real controls in them, each built from HTML layers at different depths and drawn once for each eye. Rock it, look at it side by side, or put on red and cyan glasses.">
+<meta name="twitter:image" content="https://html-in-canvas.page/stereo-reel/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;A stereo reel viewer&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/stereo-reel/",
+   "url": "https://html-in-canvas.page/stereo-reel/",
+   "mainEntityOfPage": "https://html-in-canvas.page/stereo-reel/",
+   "headline": "A stereo reel viewer",
+   "name": "A stereo reel viewer",
+   "description": "A reel of seven little scenes with real controls in them, each built from HTML layers at different depths and drawn once for each eye. Rock it, look at it side by side, or put on red and cyan glasses. Press the lever for the next view.",
+   "abstract": "Can one element be drawn once for each eye, a few pixels apart, and take a press in either eye’s picture?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/stereo-reel/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "stereo, anaglyph, cardboard, parallax, 2D canvas, hit testing, SVG, drawElementImage\u0028), updateElementGeometry\u0028), paint, requestPaint\u0028)",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "A stereo reel viewer",
+     "item": "https://html-in-canvas.page/stereo-reel/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  main { max-width: 860px; }
+  /* #region styles */
+  .viewer { display: block; width: 100%; max-width: 620px; height: 560px; margin: 0 auto; border-radius: 18px; background: #e6d3ad; touch-action: pan-y; }
+  .viewer:fullscreen { max-width: none; width: 100%; height: 100%; border-radius: 0; background: #000; }
+  .viewer section { all: revert; margin: 0; }
+  .viewer section[hidden] { display: none; }
+  /* Every layer is the same 360 by 320 box. A layer lets presses through, and only its controls take them. */
+  .layer { position: absolute; left: 0; top: 0; width: 360px; height: 320px; overflow: hidden; pointer-events: none; color: #fff; font: 600 16px/1.25 system-ui, sans-serif; text-align: center; user-select: none; -webkit-user-select: none; }
+  .layer svg { position: absolute; inset: 0; width: 360px; height: 320px; display: block; }
+  .layer > :is(.ui, h2) { position: absolute; margin: 0; }
+  .layer h2 { all: revert; position: absolute; left: 40px; right: 40px; margin: 0; }
+  .layer :is(button, input, label) { all: revert; pointer-events: auto; box-sizing: border-box; font: inherit; }
+  .layer button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 22px; background: #fff; color: #222; font-weight: 700; cursor: pointer; }
+  .layer button:active { background: #ffd23c; }
+  .layer :is(button, input):focus-visible { outline: none; box-shadow: inset 0 0 0 3px #1a57ff; }
+  .layer button.fish { position: absolute; padding: 0; width: 86px; height: 52px; background: none; }
+  .layer button.fish svg { position: static; width: 86px; height: 52px; }
+  .layer button.fish.fed { filter: hue-rotate(150deg) saturate(1.4); }
+  .layer label.planet { position: absolute; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+  .layer label.planet input { appearance: none; position: absolute; inset: 0; margin: 0; border-radius: 50%; cursor: pointer; }
+  .layer label.planet input:checked { outline: 3px solid #fff; outline-offset: -3px; }
+  .layer table { all: revert; width: 100%; border-collapse: collapse; font: 700 14px/1.5 ui-monospace, monospace; color: #ffc64a; text-align: left; }
+  #lever { all: revert; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 150px; height: 56px; margin: 0; border: 0; border-radius: 28px 10px 10px 28px; background: linear-gradient(#fff6e2, #d9c39a); color: #4a1510; font: 800 17px system-ui, sans-serif; cursor: pointer; }
+  #lever:active { background: linear-gradient(#e8d6b1, #cbb283); }
+  #lever:focus-visible { outline: none; box-shadow: inset 0 0 0 3px #1a57ff; }
+  #caption { position: absolute; left: 0; top: 0; box-sizing: border-box; width: 190px; height: 56px; margin: 0; display: flex; flex-direction: column; justify-content: center; color: #f8e6c6; font: 700 17px/1.25 Georgia, serif; }
+  #caption small { font: 600 12px/1.3 system-ui, sans-serif; opacity: 0.75; }
+  /* #endregion styles */
+  .plain-fallback .layer { position: relative; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 10px 0 0; }
+  .row button { min-height: 40px; }
+  .row label { display: flex; align-items: center; gap: 8px; }
+  #status { font: 13px var(--mono); color: var(--muted); min-height: 2.8em; margin: 6px 0; text-align: center; }
+</style>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <h1>A stereo reel viewer</h1>
+  <p class="lede">
+    There are seven little scenes on this reel, and each one is made of HTML layers at different depths, with real controls in them. To start with the view rocks from side to side, so you can see the depth without any glasses. You can also see a picture for each eye, for a cardboard viewer or crossed eyes, or put on red and cyan glasses. Press the lever for the next view.
+  </p>
+  <p id="support"></p>
+  <!-- #region markup -->
+  <canvas id="viewer" class="viewer" content="drawable" layoutsubtree>
+    <!-- demo.js adds seven <section>s, each with four or five <div class="layer" drawable data-z="-2"> -->
+    <p id="caption" drawable aria-live="polite"></p>
+    <button id="lever" drawable>Next view</button>
+  </canvas>
+  <!-- #endregion markup -->
+  <div class="row" id="modes" role="group" aria-label="How to look at it">
+    <button data-mode="rock" aria-pressed="true">Rock</button><button data-mode="pair" aria-pressed="false">Side by side</button><button data-mode="glasses" aria-pressed="false">Red and cyan</button>
+  </div>
+  <div class="row"><label>Depth <input type="range" id="depth" min="0" max="100" value="55"></label><button id="swap" aria-pressed="false">Swap eyes</button><button id="full">Full screen</button></div>
+  <p id="status">&nbsp;</p>
+  <details class="show-code">
+    <summary>Show the code <small>the markup, the styles, the scenes, two eyes, either eye's press, the viewer</small></summary>
+    <ol>
+      <li data-code="#markup"><b>The markup.</b> Layers, a caption and a lever.</li>
+      <li data-code="#styles"><b>Styles.</b> Layers let presses through to the ones behind.</li>
+      <li data-code="demo.js#scenes"><b>The scenes.</b> HTML and SVG, with a depth for each layer.</li>
+      <li data-code="demo.js#eyes"><b>Two eyes.</b> The same elements drawn twice, shifted by their depth, and the two pictures mixed for the glasses.</li>
+      <li data-code="demo.js#press"><b>Either eye's press.</b> Moving the hit boxes to the picture you're pointing at.</li>
+      <li data-code="demo.js#viewer"><b>The viewer.</b> The reel, the body and the lever.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p><b>Depth is a shift.</b> Each layer has a depth. For the left eye, a layer behind the window is drawn a little to the left, and for the right eye a little to the right. Layers in front go the other way. Nothing else changes, so each layer is just drawn twice with <code>drawElementImage()</code>.</p>
+  <p><b>Rock</b> draws one eye, and moves that eye from side to side. Drag across the picture and you move it yourself.</p>
+  <p><b>Red and cyan</b> draws the right eye's picture, keeps its green and blue in a second canvas, then draws the left eye's, keeps its red, and adds the two together.</p>
+  <p><b>Either eye can press.</b> An element has one hit box, and it's wherever it was drawn last. When your pointer goes into the other eye's picture, I move the hit boxes of all the layers over there before the browser looks for what's under it.</p>
+  <p><b>The controls are shared.</b> There's only one lamp, one curtain and one text field. Both eyes see the same change in the same frame because they're two pictures of one element.</p>
+
+  <h2>Live checks</h2>
+  <p>These run on their own small canvases, away from the viewer.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2 id="findings">Findings</h2>
+  <ul class="findings">
+    <li><b>Either eye can press.</b> Side by side, I tapped the lamp's button in the left picture, then the right, then the left again, and it switched every time. Only one copy has the hit box at any moment, so I move it as your finger lands.</li>
+    <li><b>Drawing an element twice gives it one hit box, at the second place.</b> The first copy looks the same and does nothing. You don't have to draw again to change which copy that is: <code>updateElementGeometry()</code> moves the hit box and leaves both pictures alone.</li>
+    <li><b>The units caught me out.</b> I passed <code>updateElementGeometry()</code> a matrix in canvas pixels, and on a screen with two pixels to each CSS pixel every hit box landed twice as far from the corner as it should. Here it wants CSS pixels. My live checks all passed at the time because their canvases have one pixel to each.</li>
+    <li><b>Layers can sit on top of each other and still let presses through.</b> Each layer has <code>pointer-events: none</code> and its controls turn it back on, so you can press a fish that's behind the weeds.</li>
+    <li><b>With the glasses, presses go half way.</b> Each control shows up twice, a few pixels apart, so its hit box sits between the two.</li>
+    <li>I haven't looked at it through a real cardboard viewer or real red and cyan glasses, so I don't know yet how deep it looks or how much each eye sees of the other's picture.</li>
+  </ul>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
