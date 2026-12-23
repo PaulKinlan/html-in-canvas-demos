@@ -13,6 +13,7 @@ Idea 36 of the "Ambitious HTML-in-canvas experiences" list. Measured in headless
 ## Things that bit
 
 - The first hand shadow was blurred by up to 28 px, which turned the fingers into faint lines and lost the palm. The blur now goes from 1.5 to 10.5 px with the hand's height.
+- With the pretend hand and a finger, a press never landed on lift: the cover's `pointerup` dropped the hand before the frame that would let go, so the click fired at the start of the next pinch (found in review). The pinch state is now a `Pincher` with `end('lift')`, which lets go and clicks, and `end('cancel')`, which sends `pointercancel` and doesn't click, for a cancelled touch or a hand the camera loses. A live check pinches, lifts, pinches and cancels.
 - A pinch test with one threshold flickers at the edge. It presses below a third of the palm's length and lets go above half.
 
 ## Not verified

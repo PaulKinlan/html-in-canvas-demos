@@ -26,24 +26,41 @@ const pointOf = (pts) => [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) /
 // #region press
 // A press from the camera has to be made from script: pointer events, then click() for the control's own
 // behaviour, and focus for a text field. None of it is trusted, and it gives the page no user activation.
-let pressed = null;
-const at = (x, y) => { cover.style.pointerEvents = 'none'; const el = document.elementFromPoint(x, y); cover.style.pointerEvents = ''; return el && card.contains(el) ? el : null; };
-function press(x, y) {
-  const el = at(x, y);
-  pressed = el;
-  if (!el) return null;
-  const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons: 1 };
-  el.dispatchEvent(new PointerEvent('pointerdown', init));
-  el.closest('input, textarea, button, select')?.focus({ preventScroll: true });
-  return el;
+// One Pincher per drawn root. update() follows the hand each frame; end() is called when the hand goes away:
+// 'lift' (a finger lifted off the pretend hand) lets go and clicks, 'cancel' (pointercancel, or the camera lost
+// the hand) lets go without a click.
+class Pincher {
+  pinch = false; pressed = null; last = null;
+  constructor(root, cover, focus = true) { this.root = root; this.cover = cover; this.focus = focus; }
+  at(x, y) {
+    if (this.cover) this.cover.style.pointerEvents = 'none';
+    const el = document.elementFromPoint(x, y);
+    if (this.cover) this.cover.style.pointerEvents = '';
+    return el && this.root.contains(el) ? el : null;
+  }
+  send(el, type, x, y, buttons) { el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons })); }
+  /** Feed the hand's points (in client pixels) for one frame. Returns the element pressed on a new pinch. */
+  update(pts) {
+    const [x, y] = pointOf(pts), was = this.pinch;
+    this.last = [x, y];
+    this.pinch = pinching(pts, was);
+    if (this.pinch && !was) {
+      const el = this.pressed = this.at(x, y);
+      if (el) { this.send(el, 'pointerdown', x, y, 1); if (this.focus) el.closest('input, textarea, button, select')?.focus({ preventScroll: true }); }
+      return el ?? false;
+    }
+    if (!this.pinch && was) this.#letGo(true);
+    return null;
+  }
+  end(how) { if (this.pinch) { this.pinch = false; this.#letGo(how === 'lift'); } }
+  #letGo(click) {
+    const el = this.pressed, [x, y] = this.last; this.pressed = null;
+    if (!el) return;
+    this.send(el, click ? 'pointerup' : 'pointercancel', x, y, 0);
+    if (click && this.at(x, y) === el) (el.closest('label, button, input, a') ?? el).click();   // only where it began
+  }
 }
-function release(x, y) {
-  const el = pressed; pressed = null;
-  if (!el) return;
-  const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons: 0 };
-  el.dispatchEvent(new PointerEvent('pointerup', init));
-  if (at(x, y) === el) (el.closest('label, button, input, a') ?? el).click();   // only if the pinch let go where it began
-}
+const pincher = new Pincher(card, cover);
 // #endregion press
 
 // #region sources
@@ -95,10 +112,14 @@ cover.addEventListener('pointermove', (e) => {
   fake = { ...(fake ?? { amount: 0, since: performance.now(), touch: false }), x: e.offsetX, y };
   wake();
 });
-for (const t of ['pointerup', 'pointercancel']) cover.addEventListener(t, (e) => { fakeDown = false; if (fake) fake.amount = 0; if (e.pointerType !== 'mouse') fake = null; wake(); });
+for (const t of ['pointerup', 'pointercancel']) cover.addEventListener(t, (e) => {
+  // A lift lets go of the pinch where it is and presses; a cancelled touch lets go without pressing.
+  pincher.end(t === 'pointerup' ? 'lift' : 'cancel'); pinch = false;
+  fakeDown = false; if (fake) fake.amount = 0; if (e.pointerType !== 'mouse') fake = null; wake();
+});
 cover.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { fake = null; wake(); } });
 function setMode(m) {
-  mode = m; cover.hidden = m !== 'pretend'; fake = null; hand = null; pinch = false;
+  pincher.end('cancel'); mode = m; cover.hidden = m !== 'pretend'; fake = null; hand = null; pinch = false;
   $('pretend').setAttribute('aria-pressed', String(m === 'pretend'));
   if (m !== 'camera' && video?.srcObject) { video.srcObject.getTracks().forEach((t) => t.stop()); video.srcObject = null; }
   wake();
@@ -178,12 +199,13 @@ function draw(e) {
     const palm = Math.hypot(hand[9][0] - hand[0][0], hand[9][1] - hand[0][1]), b = canvas.getBoundingClientRect();
     lift = Math.max(0, Math.min(1, 1.5 - palm / (Math.min(W, 420) * 0.2)));   // a bigger hand is nearer the screen
     point = pointOf(hand);
-    const was = pinch;
-    pinch = live && pinching(hand, pinch);
-    const pts = hand, gap = Math.hypot(pts[4][0] - pts[8][0], pts[4][1] - pts[8][1]) / (palm || 1);
+    if (live) {
+      const el = pincher.update(hand.map(([x, y]) => [b.left + x, b.top + y]));
+      if (el !== null) { ringT = now / 1000; ringAt = point; state.textContent = el ? `Pinched on ${el.localName}${el.className ? `.${el.className.split(' ')[0]}` : ''}.` : 'Pinched on nothing.'; }
+    } else pincher.end('cancel');                      // the camera lost the hand mid pinch
+    pinch = pincher.pinch;
+    const gap = Math.hypot(hand[4][0] - hand[8][0], hand[4][1] - hand[8][1]) / (palm || 1);
     amount = pinch ? 1 : Math.max(0, Math.min(0.95, (0.9 - gap) / 0.6));
-    if (pinch && !was) { const el = press(b.left + point[0], b.top + point[1]); ringT = now / 1000; ringAt = point; state.textContent = el ? `Pinched on ${el.localName}${el.className ? `.${el.className.split(' ')[0]}` : ''}.` : 'Pinched on nothing.'; }
-    if (!pinch && was) release(b.left + point[0], b.top + point[1]);
   }
   if (!stage.begin([0, 0, 0, 1])) return;
   const flat = new Float32Array(42);
@@ -235,7 +257,7 @@ timerBtn.addEventListener('click', () => {
 showStep();
 // #endregion recipe
 
-window.__hands = { press, release, pinching, fakeHand, setMode, get mode() { return mode; } };
+window.__hands = { pincher, pinching, fakeHand, setMode, get mode() { return mode; } };
 
 // ---------------------------------------------------------------- live checks
 const tests = [
@@ -261,6 +283,15 @@ const tests = [
       const f = await drawn('<label drawable style="display:block;width:160px;font:15px system-ui"><input type="checkbox"> Eggs</label>', 200, 40);
       const box = f.el.querySelector('input'), named = await namedBy(f, () => box.click());
       return need(box.checked && named?.includes(f.el), `Checked: ${box.checked}. The paint event named ${named ? named.map((n) => n.localName).join(', ') : 'nothing'}.`);
+    } },
+  { name: 'A pinch lets go and presses when the finger lifts, and not when it is cancelled', expect: 'pass', why: 'Pinch a pretend hand over a drawn button with a Pincher, then end it with a lift; pinch again and end it with a cancel; count the clicks',
+    run: async () => {
+      const f = await drawn('<button drawable type="button" style="all:revert;width:120px;height:44px">Next</button>', 200, 60);
+      let clicks = 0; f.el.addEventListener('click', () => clicks++);
+      const r = f.el.getBoundingClientRect(), p = new Pincher(f.el, null, false), here = (shape) => { const [px, py] = pointOf(shape); return shape.map(([x, y]) => [r.left + 60 + (x - px) * 40, r.top + 22 + (y - py) * 40]); };
+      const first = p.update(here(PINCH)) === f.el; p.end('lift'); const afterLift = clicks;
+      p.update(here(OPEN)); p.update(here(PINCH)); p.end('cancel');
+      return need(first && afterLift === 1 && clicks === 1 && !p.pinch, `Pinch pressed the button: ${first}. Clicks after the lift: ${afterLift}. After a second pinch that was cancelled: ${clicks}.`);
     } },
   { name: 'The pinch test lets go only when the fingers part well apart', expect: 'pass', why: 'Run pinching() on the open hand, the pinched hand and a hand 62% of the way between, starting from both states',
     run: async () => {
