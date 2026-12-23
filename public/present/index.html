@@ -15,7 +15,7 @@
 <meta property="og:title" content="A present you wrap and tear open">
 <meta property="og:description" content="A Christmas card that is a live form. Wrap it in paper, tape, a ribbon and a bow, with a tag that shows the card's own To field, then tear it open with a finger.">
 <meta property="og:url" content="https://html-in-canvas.page/present/">
-<meta property="og:image" content="https://html-in-canvas.page/social.jpg">
+<meta property="og:image" content="https://html-in-canvas.page/present/social.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -26,7 +26,7 @@
 <meta name="twitter:creator" content="@Paul_Kinlan">
 <meta name="twitter:title" content="A present you wrap and tear open">
 <meta name="twitter:description" content="A Christmas card that is a live form. Wrap it in paper, tape, a ribbon and a bow, with a tag that shows the card's own To field, then tear it open with a finger.">
-<meta name="twitter:image" content="https://html-in-canvas.page/social.jpg">
+<meta name="twitter:image" content="https://html-in-canvas.page/present/social.jpg">
 <meta name="twitter:image:alt" content="The page &quot;A present you wrap and tear open&quot; on HTML-in-canvas experiments, with its title on a dark band">
 <script type="application/ld+json">
 {
@@ -43,13 +43,13 @@
    "abstract": "Can a tear in the paper over a live form uncover its controls only where it\u0027s torn?",
    "image": {
     "@type": "ImageObject",
-    "url": "https://html-in-canvas.page/social.jpg",
+    "url": "https://html-in-canvas.page/present/social.jpg",
     "width": 1200,
     "height": 630
    },
    "inLanguage": "en",
    "datePublished": "2026-12-23",
-   "keywords": "Christmas, present, wrapping paper, tear, folding, hit testing, inert, WebGL, ElementGL, texElementSubImage2D\u0028), paint, changedElements, updateElementGeometry\u0028), requestPaint\u0028)",
+   "keywords": "Christmas, present, wrapping paper, tear, folding, hit testing, inert, WebGL, ElementGL, texElementSubImage2D\u0028), paint, changedElements, updateElementGeometry\u0028), requestPaint\u0028), clip-path",
    "about": {
     "@type": "Thing",
     "name": "HTML-in-canvas API",
@@ -113,7 +113,7 @@
   .card button { all: revert; box-sizing: border-box; height: 48px; border: 0; border-radius: 8px; background: #9e1b22; color: #fff; font: 700 18px system-ui, sans-serif; outline: none; }
   .card button:active { background: #7a141a; }
   .card button:focus-visible { box-shadow: 0 0 0 3px #fbf6ea, 0 0 0 6px #1d5c34; }
-  .wrapped .card { touch-action: none; user-select: none; -webkit-user-select: none; }
+  .cover { clip-path: inset(100%); touch-action: none; user-select: none; -webkit-user-select: none; }
   /* #endregion styles */
   .table.plain-fallback { height: auto; min-height: 640px; position: relative; }
   .under { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
@@ -150,6 +150,8 @@
         <button id="wrap">Wrap it</button>
       </div>
     </form>
+    <!-- The paper's hit box. It's never drawn, and a clip-path cuts it to the paper that's left. -->
+    <div id="cover" class="cover" drawable></div>
   </canvas>
   <!-- #endregion markup -->
   <div class="under"><button id="rip" disabled>Tear it open</button><button id="sound" aria-pressed="true">Sound on</button></div>
@@ -158,14 +160,14 @@
     <summary>Show the code <small>the markup, the styles, and the script a piece at a time</small></summary>
     <ol>
       <li data-code="#markup"><b>The markup.</b> One form, the card, inside the canvas.</li>
-      <li data-code="#styles"><b>Styles.</b> While it's wrapped the card gets <code>touch-action: none</code>, so a finger tears and doesn't scroll.</li>
+      <li data-code="#styles"><b>Styles.</b> The cover has <code>touch-action: none</code>, so a finger on paper tears and doesn't scroll.</li>
       <li data-code="demo.js#paper"><b>The paper.</b> Four printed patterns, and the plain inside.</li>
       <li data-code="demo.js#wrap"><b>Wrapping.</b> When each fold, the tape, the ribbon and the bow happen.</li>
       <li data-code="demo.js#look"><b>The flaps.</b> Each fold is a flap turning over its hinge, seen from above.</li>
       <li data-code="demo.js#ribbon"><b>Ribbon, bow and tag.</b> The tag's face is read from the card's picture.</li>
       <li data-code="demo.js#tear"><b>The tear.</b> Your finger stamps a mask that spreads along the grain.</li>
-      <li data-code="demo.js#state"><b>Hit testing.</b> A coarse copy of the tear on the CPU, and which controls are inert.</li>
-      <li data-code="demo.js#hand"><b>Your hand.</b> A press on paper is stopped before it reaches the card.</li>
+      <li data-code="demo.js#state"><b>Hit testing.</b> A coarse copy of the tear, the cover that's cut to match it, and which controls are inert.</li>
+      <li data-code="demo.js#hand"><b>Your hand.</b> A press on the cover starts a tear.</li>
       <li data-code="demo.js#scraps"><b>Scraps.</b> Bits that come off as you pull.</li>
       <li data-code="demo.js#sound"><b>Sound.</b> A tear is built from thousands of tiny fibre crackles, played faster the faster you pull.</li>
       <li data-code="demo.js#run"><b>The loop.</b> It only runs while something is moving.</li>
@@ -178,7 +180,8 @@
   <p><b>The card shows through the paper.</b> Where a flap lies flat, the shader takes the dark parts of the card's picture as bumps and lights the paper over them, so you can make out the fields and the button under it.</p>
   <p><b>The tag is the card's own "To" field.</b> The tag reads that rectangle of the card's picture, so it says whatever was typed before it was wrapped.</p>
   <p><b>Tearing stamps a mask.</b> Each bit of your finger's path stamps an ellipse that's wider across the page than down it, and the strip gets wider the further you pull. Where the paper ends is decided by a noise threshold that changes slowly across the page and quickly down it, so a tear across the page has a clean edge and one down the page is ragged. Along the edge the white middle of the paper shows, with fibres in it.</p>
-  <p><b>The paper doesn't block presses by itself.</b> The page keeps the same tear on a 6 px grid on the CPU. A press where the paper is still there is stopped in the capture phase and starts a tear instead. Each control is made <code>inert</code> until at least 60% of it is uncovered, so it can't be pressed, focused or reached with Tab before then. When more than 72% of the card is uncovered, the rest comes away.</p>
+  <p><b>The paper you see doesn't block presses, so there's a second one you can't.</b> It's an empty <code>drawable</code> div over the card that's never drawn. <code>updateElementGeometry()</code> gives it a hit box. The page keeps the tear on a 6 px grid as well, and after each pull it turns what's left into a <code>clip-path</code> on that div. The browser takes the clip into account, so a press on paper lands on the div and starts a tear, and a press through a hole reaches the card. When more than 72% of the card is uncovered, the rest comes away.</p>
+  <p><b>For a keyboard or a screen reader,</b> each control is <code>inert</code> until a quarter of it is uncovered.</p>
 
   <h2>Live checks</h2>
   <p>These run on their own small 2D canvases, away from the demo.</p>
@@ -186,10 +189,11 @@
 
   <h2 id="findings">Findings</h2>
   <ul class="findings">
-    <li>Paper drawn over an element in the canvas doesn't stop a press reaching it. <code>elementFromPoint()</code> still finds a button under a sheet I'd painted over it. There's no way to give an element's hit region a shape, so the page has to keep its own copy of where the paper is.</li>
-    <li>Making a control <code>inert</code> takes it out of hit testing and the tab order and doesn't change its picture, so it's a good way to cover a control without the paper showing a change.</li>
-    <li>The tear on the CPU is coarse. A control that's 60% uncovered takes a press anywhere on it that isn't still under paper; a press on paper is stopped first.</li>
-    <li>I haven't seen it on a phone yet. It sends its speed after two and a half seconds of movement.</li>
+    <li>Painting over an element in the canvas doesn't stop a press reaching it. An empty element that's never drawn does, once <code>updateElementGeometry()</code> has given it a box.</li>
+    <li>A hit region can have a shape. My first version of this page said it couldn't, and stopped presses in script. I hadn't tried <code>clip-path</code>. The browser hit-tests the clipped shape, holes and all.</li>
+    <li>Changing the <code>clip-path</code> drops the hit box, so <code>updateElementGeometry()</code> has to be called again after each cut.</li>
+    <li>Making a control <code>inert</code> doesn't change its picture, so you can't tell from the paper which ones are.</li>
+    <li>My phone ran the first version at 34 frames a second (Chrome 161).</li>
   </ul>
 </main>
 <script type="module" src="demo.js"></script>

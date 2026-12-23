@@ -20,6 +20,9 @@ Measured in the test browser, headless Chromium 159.0.8154.112 with software ren
 - Opening doors to 115 degrees hid a third of the cell to their left behind the door's back, and its hit box blocked the controls there. They open to 100 degrees now.
 - The first version kept a cell `inert` until its door was 60 degrees open, so a press on the uncovered part of a half-open cell fell through to the form. A cell is now inert only while its door is under 20 degrees.
 
+- After a touch drag there is no click, and after a mouse drag there is. The page waited for that click, so the first tap after pulling a door by touch did nothing. Found on review by sending touch through the DevTools protocol, and fixed.
+- Without the API the cells stayed `inert`, so the plain HTML couldn't be used. Fixed.
+
 ## Not verified
 
 - Speed on a phone. The page sends `advent-perf` after 2.5 seconds of doors moving.

@@ -161,8 +161,9 @@ function place(d, i) {
 // #endregion geometry
 
 // #region doors
-let calm = 0, focusIndex = -1, drag = null;
-function syncDoor(d, i) {
+let plainOnly = false, calm = 0, focusIndex = -1, drag = null;
+function syncDoor(d) {
+  if (plainOnly) return; // no doors without the effect, so everything behind them stays usable
   const open = d.angle > 0.35, lockedNow = d.num > allowed();
   if (d.cell.inert === open) d.cell.inert = !open;
   d.el.setAttribute('aria-expanded', String(d.target > 1));
@@ -177,7 +178,7 @@ function toggle(d) {
 function say(t) { status.textContent = t; }
 const wake = () => { calm = 0; scene.wake(); };
 doors.forEach((d, i) => {
-  d.el.addEventListener('pointerdown', (e) => { drag = { d, x: e.clientX, a: d.angle, moved: false }; d.el.setPointerCapture(e.pointerId); });
+  d.el.addEventListener('pointerdown', (e) => { delete d.el.dataset.dragged; drag = { d, x: e.clientX, a: d.angle, moved: false }; d.el.setPointerCapture(e.pointerId); });
   d.el.addEventListener('pointermove', (e) => {
     if (!drag || drag.d !== d) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 6) drag.moved = true; if (!drag.moved) return;
     // Pulling the free edge to the left opens the door. A door for a later day only gives a little.
@@ -193,16 +194,16 @@ doors.forEach((d, i) => {
 
 // #region run
 const scene = pageScene(canvas, cal, {
-  name: 'advent', status, onPlain: (note) => console.warn(note),
+  name: 'advent', status, onPlain() { plainOnly = true; for (const c of cells) c.inert = false; },
   setup({ sim }) { measure(); return { look: sim.program(LOOK), nums: numberSheet(sim.gl), free() { sim.gl.deleteProgram(this.look.p); sim.gl.deleteTexture(this.nums.tex); } }; },
   frame({ sim, kit, page, dt, W, H }) {
     calm += dt; let moving = false; const step = Math.min(dt, 1 / 30);
     doors.forEach((d, i) => {
       if (drag?.d !== d) { if (reduced.matches) { d.angle = d.target; d.vel = 0; } else { d.vel += (60 * (d.target - d.angle) - 9 * d.vel) * step; d.angle += d.vel * step; if (d.angle < 0) { d.angle = 0; d.vel = Math.abs(d.vel) * 0.3; } } }
       if (Math.abs(d.target - d.angle) > 0.002 || Math.abs(d.vel) > 0.01) moving = true; else if (drag?.d !== d) d.angle = d.target;
-      place(d, i); syncDoor(d, i);
+      place(d, i); syncDoor(d);
     });
-    const art = { uSnow: $('snow')?.valueAsNumber / 100 ?? 0.4, uLights: $('lights')?.checked ? 1 : 0, uStar: starOn ? 1 : 0, uBauble: BAUBLES[$('bauble')?.value ?? 'red'] };
+    const art = { uSnow: $('snow').valueAsNumber / 100, uLights: $('lights')?.checked ? 1 : 0, uStar: starOn ? 1 : 0, uBauble: BAUBLES[$('bauble')?.value ?? 'red'] };
     sim.run(kit.look, null, {
       uPage: page, uNums: kit.nums, uSize: [W, H], uGrid: grid, uCellSize: size, uFocus: focusIndex,
       uDoor: { list: doors.map((d) => d.angle), size: 1 }, uNum: { list: doors.map((d) => d.num), size: 1 }, uLock: { list: doors.map((d) => (d.num > allowed() ? 1 : 0)), size: 1 }, ...art,
@@ -233,7 +234,7 @@ $('ring').addEventListener('click', () => {
 $('all').addEventListener('click', () => { const n = allowed(); doors.filter((d) => d.num <= n).sort((a, b) => a.num - b.num).forEach((d, k) => setTimeout(() => { d.target = OPEN; wake(); }, reduced.matches ? 0 : k * 90)); setTimeout(save, 2500); });
 pretend.addEventListener('change', () => { for (const d of doors) if (d.num > allowed()) d.target = 0; say(pretend.checked ? 'Every door can open.' : `Doors 1 to ${allowed()} can open today.`); wake(); });
 try { for (const n of JSON.parse(localStorage.getItem(KEY) ?? '[]')) { const d = doors.find((x) => x.num === n); if (d && n <= allowed()) d.angle = d.target = OPEN; } } catch { /* nothing saved */ }
-doors.forEach(syncDoor);
+doors.forEach((d) => syncDoor(d));
 say(allowed() ? `Doors 1 to ${allowed()} can open today.` : 'No doors open until 1 December.');
 // #endregion contents
 window.__advent = { doors, get frames() { return scene.frames; }, allowed };

@@ -1,12 +1,14 @@
 // A Christmas card that is a live form. Press "Wrap it" and paper folds round it: sides, then ends, tape, a ribbon
 // and a bow, with a tag that shows the card's own "To" field. Then tear it open with a finger. The paper rips more
 // cleanly along its grain than across it, and only the parts of the card you've uncovered can be used.
-import { banner, runTests } from '/shared/support.js';
+import { banner, runTests, testStage } from '/shared/support.js';
+import { fixtureCanvas } from '/lib/stage-2d.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { geometryUnit } from '/lib/surface.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
-const canvas = $('table'), page = $('page'), card = $('card'), status = $('status'), rip = $('rip'), soundButton = $('sound');
+const canvas = $('table'), page = $('page'), card = $('card'), cover = $('cover'), status = $('status'), rip = $('rip'), soundButton = $('sound');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const SCRAPS = 32, CELL = 6, WRAP_TIME = 6.4;
 
@@ -247,7 +249,7 @@ function stampGrid(a, b, wide) {
   }
 }
 const tornShare = () => { let n = 0; for (const v of grid) n += v; return n / grid.length; };
-/** Only a control that's mostly uncovered can be pressed, focused or read out. The rest are inert. */
+/** The cover stops presses. This is for the keyboard and screen readers: a control you can't see yet is inert. */
 function updateControls() {
   for (const el of controls) {
     let free = 1;
@@ -255,10 +257,27 @@ function updateControls() {
       if (state === 'wrapping') free = 0;
       else { const r = el.getBoundingClientRect(), o = page.getBoundingClientRect(); let n = 0, k = 0; for (let y = r.top - o.top + 3; y < r.bottom - o.top; y += CELL) for (let x = r.left - o.left + 3; x < r.right - o.left; x += CELL) { k++; if (!covered(x, y)) n++; } free = k ? n / k : 0; }
     }
-    el.inert = free < 0.6;
+    el.inert = free < 0.25;
   }
+  cutCover();
 }
 function say(text) { status.textContent = text; }
+/** Cut the cover to the paper that's left. The browser hit-tests a clip-path, so presses go through the holes. */
+let coverDirty = true, plainOnly = false;
+function cutCover() {
+  let d = '';
+  if (state === 'wrapping') d = `M0 0H${card.offsetWidth}V${card.offsetHeight}H0Z`;
+  else if (state === 'wrapped') for (let y = 0; y < gridH; y++) for (let x = 0; x < gridW; x++) {
+    if (grid[y * gridW + x]) continue; const from = x; while (x < gridW && !grid[y * gridW + x]) x++;
+    d += `M${from * CELL} ${y * CELL}H${x * CELL}V${(y + 1) * CELL}H${from * CELL}Z`;
+  }
+  cover.style.clipPath = d ? `path("${d}")` : 'inset(100%)'; coverDirty = true; wake();
+}
+/** The cover is never drawn, so this call is what gives it a hit box. A new clip-path drops the box, so it follows each cut. */
+function placeCover() {
+  coverDirty = false; cover.style.width = `${card.offsetWidth}px`; cover.style.height = `${card.offsetHeight}px`; const unit = geometryUnit(canvas, cover, cover.offsetWidth);
+  canvas.updateElementGeometry(cover, { canvasTransform: new DOMMatrix().scale(unit, unit).translate(cardBox[0], cardBox[1]) }); cover.toggleAttribute('data-hit'); page.toggleAttribute('data-hit');
+}
 // #endregion state
 
 // #region run
@@ -270,17 +289,19 @@ const RIBBONS = { red: [0.72, 0.04, 0.08], gold: [0.86, 0.62, 0.22], green: [0.0
 const A = new Float32Array(SCRAPS * 4), B = new Float32Array(SCRAPS * 4);
 const scene = pageScene(canvas, page, {
   name: 'present', status,
+  // Without the effect there's nothing to wrap, so the card stays an ordinary form.
+  onPlain() { plainOnly = true; state = 'open'; for (const c of controls) c.inert = false; page.classList.remove('wrapped'); },
   setup({ sim, W, H }) {
     const gl = sim.gl; measure(); clear = true;
     const k = { none: gl.createVertexArray(), look: sim.program(LOOK), tear: sim.program(TEAR), scrap: program(gl, SCRAP_V, SCRAP_F), mask: sim.pair(W, H, 'rgba8') };
     k.free = () => { sim.free(k.mask); gl.deleteProgram(k.look.p); gl.deleteProgram(k.tear.p); gl.deleteProgram(k.scrap.p); gl.deleteVertexArray(k.none); };
     if (state !== 'open') { // A resize or a lost context: the tear starts again from what the grid remembers.
-      grid.fill(0); if (state !== 'wrapping') state = 'wrapped'; updateControls();
+      grid.fill(0); if (state !== 'wrapping') state = 'wrapped'; held = false; auto = null; updateControls();
     }
     return k;
   },
   frame({ sim, kit: k, page: tex, dt, W, H }) {
-    const gl = sim.gl, still = reduced.matches; calm += dt;
+    const gl = sim.gl, still = reduced.matches; calm += dt; if (coverDirty) placeCover();
     if (state === 'wrapping') { wrapClock = still ? WRAP_TIME : wrapClock + dt; if (wrapClock >= WRAP_TIME) { state = 'wrapped'; rip.disabled = false; updateControls(); say('Wrapped. Tear the paper with your finger, or press "Tear it open".'); } }
     if (auto) autoTear(dt);
     if (clear || lines.length) for (let i = 0; i < Math.max(1, lines.length); i++) {
@@ -322,9 +343,12 @@ function tearTo(p, speed = 0) {
   // The strip you're pulling gets wider the further you pull it.
   const wide = Math.min(50, 24 + stroke * 0.08); lines.push([last, p, wide]); stampGrid(last, p, wide);
   if (sinceScrap > 26) { sinceScrap = 0; scrap(p, [d[0] * 8, d[1] * 8]); }
-  const now = performance.now(), dt = Math.max(4, now - lastTear); lastTear = now; tearSound(speed || (len / dt) * 1000); last = p;
+  pulled += len; if (speed) tearSound(speed); last = p;
 }
-function startTear(p) { held = true; last = p; lastTear = performance.now(); stroke = 0; sinceScrap = 0; if (off === 0) off = 0.001; ensureAudio(); tearTo(p); wake(); }
+/** How fast the finger went since the last move event. One event can hold several points, so they're added up first. */
+let pulled = 0;
+function pullSound() { const now = performance.now(); tearSound(pulled / Math.max(8, now - lastTear) * 1000); lastTear = now; pulled = 0; }
+function startTear(p) { held = true; last = p; lastTear = performance.now(); pulled = 0; stroke = 0; sinceScrap = 0; if (off === 0) off = 0.001; ensureAudio(); tearTo(p); wake(); }
 function endTear() {
   held = false; if (state === 'open') return; tearSound(0); updateControls();
   const share = tornShare(); say(`${Math.round(share * 100)}% of the card is uncovered.`);
@@ -334,22 +358,13 @@ function endTear() {
   }
 }
 function opened() { state = 'open'; openAnim = 0; off = 0; wrapClock = 0; grid.fill(0); page.classList.remove('wrapped'); rip.disabled = true; auto = null; updateControls(); say('Opened.'); }
-canvas.addEventListener('pointerdown', (e) => {
-  if (state === 'open') return;
-  const p = at(e);
-  if (!covered(...p)) return;
-  // Paper here, so this press tears it and goes no further. Without this it would reach the card underneath:
-  // the paper is only pixels, and the card's hit box doesn't know about it.
-  e.preventDefault(); e.stopPropagation(); swallowClick = true;
-  if (state === 'wrapped') startTear(p);
-}, { capture: true });
-let swallowClick = false;
-canvas.addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); } swallowClick = false; }, { capture: true });
-addEventListener('pointermove', (e) => { if (!held) return; for (const one of e.getCoalescedEvents?.() ?? [e]) tearTo(at(one)); wake(); });
+// The cover is only where the paper is, so it hears about a press on paper and nothing else does.
+cover.addEventListener('pointerdown', (e) => { if (state === 'wrapped' && !auto) { e.preventDefault(); startTear(at(e)); } });
+addEventListener('pointermove', (e) => { if (!held) return; const all = e.getCoalescedEvents?.() ?? []; for (const one of all.length ? all : [e]) tearTo(at(one)); pullSound(); wake(); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (held) endTear(); });
 page.addEventListener('input', wake);
 page.addEventListener('submit', (e) => {
-  e.preventDefault(); if (state !== 'open') return;
+  e.preventDefault(); if (state !== 'open' || plainOnly) return;
   measure(); grid.fill(0); clear = true; state = 'wrapping'; wrapClock = 0; off = 0; openAnim = 0; page.classList.add('wrapped'); rip.disabled = true;
   updateControls(); say('Wrapping.'); ensureAudio(); foldSounds(); wake();
 });
@@ -384,6 +399,7 @@ function crackles(seconds, density, grainMin, grainMax) {
   return buf;
 }
 function ensureAudio() {
+  if (audio?.state === 'suspended') audio.resume();
   if (audio || !soundOn) return;
   try {
     audio = new AudioContext(); const out = audio.createDynamicsCompressor(); out.threshold.value = -18; out.ratio.value = 4; out.connect(audio.destination);
@@ -442,12 +458,14 @@ function edgeLength(horizontal) {
   return n;
 }
 const tests = [
-  { name: 'The paper is only pixels, so a press goes through it unless the control is inert', expect: 'pass', why: 'Draw a button, paint a red sheet over it in the canvas, and ask elementFromPoint() what is under the middle of it. Then make the button inert and ask again',
+  { name: 'Paint doesn\'t stop a press, and a cover with a hole in it does except at the hole', expect: 'pass', why: 'Draw a button, paint red over it, and ask elementFromPoint() what is there. Then put a drawable element that is never drawn over it, cut a hole in that with clip-path, and ask again on the cover and in the hole',
     run: async () => {
-      const f = await drawn('<div drawable style="margin:0;width:220px;height:80px;background:#fff"><button style="all:revert;margin:20px;width:120px;height:40px">Under</button></div>', 220, 80, (f) => { f.ctx.drawElementImage(f.el, 0, 0, f.el.offsetWidth, f.el.offsetHeight); f.ctx.fillStyle = '#b11'; f.ctx.fillRect(0, 0, 220, 80); });
-      const b = f.el.querySelector('button'), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, before = document.elementFromPoint(x, y);
-      b.inert = true; await tick(); const after = document.elementFromPoint(x, y);
-      return need(before === b && after !== b, `Under the red sheet: ${before?.localName ?? 'nothing'}. Inert: ${after?.localName ?? 'nothing'}.`);
+      const f = fixtureCanvas(testStage(), '<div drawable style="margin:0;width:220px;height:80px"><button style="all:revert;margin:0;width:220px;height:80px">Under</button></div><div drawable style="width:220px;height:80px"></div>', 220, 80), [el, lid] = f.cv.children, b = el.firstChild;
+      await new Promise((r) => { f.cv.addEventListener('paint', () => { f.ctx.reset(); f.ctx.drawElementImage(el, 0, 0, 220, 80); f.ctx.fillStyle = '#b11'; f.ctx.fillRect(0, 0, 220, 80); r(); }, { once: true }); f.cv.requestPaint(); }); await tick();
+      const r = f.cv.getBoundingClientRect(), at = (x, y) => document.elementFromPoint(r.left + x, r.top + y), painted = at(110, 40) === b;
+      lid.style.clipPath = 'path(evenodd, "M0 0H220V80H0Z M80 20H140V60H80Z")'; await tick(); await tick(); f.cv.updateElementGeometry(lid, { canvasTransform: new DOMMatrix() }); lid.toggleAttribute('data-hit'); await tick();
+      const onLid = at(30, 40) === lid, inHole = at(110, 40) === b;
+      return need(painted && onLid && inHole, `Under paint: ${painted ? 'the button' : 'not the button'}. On the cover: ${onLid ? 'the cover' : 'not the cover'}. In the hole: ${inHole ? 'the button' : 'not the button'}.`);
     } },
   { name: 'Making a control inert doesn\'t change the picture', expect: 'pass', why: 'Draw a card with a field and a button, read it, make both inert, draw again and compare',
     run: async () => {
