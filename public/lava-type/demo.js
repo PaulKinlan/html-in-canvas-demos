@@ -2,6 +2,7 @@
 // cracks open again wherever there's heat under it.
 import { banner, runTests } from '/shared/support.js';
 import { pageScene, supported } from '/lib/page-scene.js';
+import { dragDraws } from '/lib/drag-draws.js';
 import { need, drawn, pixels, namedBy, frame as tick } from '/lib/check-kit.js';
 banner();
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,8 @@ const STEP = 1 / 60, REST = 40, SPARKS = 70;
 const COMMON = `
 // A random number for a place. It's done in whole numbers on purpose. The usual version uses fract() on big numbers, and a
 // phone can round those differently from one call to the next. Then the noise has edges in it.
+// Not pow(x, 2.0): GLSL leaves pow() of a negative number undefined, and some GPUs answer NaN.
+float sq(float x) { return x * x; }
 float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
@@ -41,7 +44,7 @@ void main() {
     run = smoothstep(0.42, 0.95, here); float side = noise(vec2(p.x * 0.035, p.y * 0.02 - uClock * 0.05)) - 0.5, lane = smoothstep(0.35, 0.75, noise(vec2(p.x * 0.055 + 3.0, p.y * 0.006 + uClock * 0.03)));
   vec2 v = vec2(side * 14.0, 5.0 + 46.0 * lane) * run * (0.45 + 0.85 * uPower + 1.6 * uBurst) * (1.0 - 0.88 * slow); vec2 at = vUv - v * uDt / uSize; float t = texture(uWas, at).x, l = texture(uWas, at - vec2(f.x, 0)).x, r = texture(uWas, at + vec2(f.x, 0)).x, u = texture(uWas, at - vec2(0, f.y)).x, d = texture(uWas, at + vec2(0, f.y)).x;
   t += ((l + r + u + d) * 0.25 - t) * 0.10; t -= uDt * mix(0.026, 0.085, smoothstep(0.70, 0.15, t)) * mix(1.5, 0.62, uPower) * (1.0 + 3.0 * slow); float ink = texture(uPage, vUv).a; t = mix(t, max(t, 0.90 + 0.10 * uPower), smoothstep(0.35, 0.8, ink) * min(uDt * 7.0, 1.0));
-  vec2 ab = uB - uA; float k = clamp(dot(p - uA, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0), near = length(p - uA - ab * k); t += uPress * exp(-near * near / 130.0) * uDt * 6.0; t += uBurst * uDt * 1.1 * (1.0 - 0.75 * slow) * exp(-pow((p.y - uSize.y * (0.15 + 0.9 * uBurst)) / (uSize.y * 0.12), 2.0)); outColor = vec4(clamp(t, 0.0, 1.06), length(v), 0, 1);
+  vec2 ab = uB - uA; float k = clamp(dot(p - uA, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0), near = length(p - uA - ab * k); t += uPress * exp(-near * near / 130.0) * uDt * 6.0; t += uBurst * uDt * 1.1 * (1.0 - 0.75 * slow) * exp(-sq((p.y - uSize.y * (0.15 + 0.9 * uBurst)) / (uSize.y * 0.12))); outColor = vec4(clamp(t, 0.0, 1.06), length(v), 0, 1);
 }`;
 const BLUR = 'uniform sampler2D uFrom; uniform vec2 uStep; void main() { vec3 s = vec3(0); float w = 0.0; for (int i = -5; i <= 5; i++) { float k = exp(-float(i * i) / 11.0); s += texture(uFrom, vUv + uStep * float(i)).rgb * k; w += k; } outColor = vec4(s / w, 1); }';
 // #endregion heat
@@ -96,6 +99,7 @@ const scene = pageScene(canvas, page, {
 
 // #region hand
 const wake = () => { calm = 0; scene.wake(); };
+dragDraws(canvas);
 canvas.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); if (!hand) last = null; hand = [e.clientX - r.left, e.clientY - r.top]; wake(); });
 canvas.addEventListener('pointerleave', () => { hand = last = null; }); addEventListener('pointercancel', () => { hand = last = null; });
 page.addEventListener('input', wake);

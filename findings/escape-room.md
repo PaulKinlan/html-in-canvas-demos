@@ -51,6 +51,11 @@ The page: one `<form>` wraps one `<canvas content="drawable" layoutsubtree>`. Ni
 - In the hidden bench copy, a check that ran after another check's result had handed focus back to the parent page could not get focus: interactive validation left `document.activeElement` on `<body>`. Running the focus check first fixed it.
 - `HTMLElement.click()` on a control in a station you aren't standing at was cancelled by the first version of the click gate. That would have stopped a screen reader's activation too. The gate now acts only when the click's target is the wrapper.
 
+## Found in the review of 2026-12-23
+
+- The plaster and wood noise used `fract(sin())`, which phone GPUs round differently. It uses the whole-number hash from /aurora-type/ now. Not yet looked at on the phone.
+- A tap within 0.4 s of a drag was ignored: the page was waiting to swallow the click a mouse sends after a drag, and touch doesn't send one. A new press clears that now.
+
 ## Not verified
 
 - Chrome 159 on Android: dragging to look up and down with `touch-action: none`, and whether scrolling past a 78svh room from outside it is comfortable, the range dragged by a finger at an angle, `inputmode="none"` keeping the keyboard shut on the code field, the soft keyboard over the note, frame rate on a real GPU.

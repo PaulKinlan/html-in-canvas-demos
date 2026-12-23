@@ -76,7 +76,7 @@ const scene = pageScene(canvas, page, {
 const wake = () => { calm = 0; scene.wake(); };
 const place = (x, y) => { goal = [Math.max(30, Math.min(page.offsetWidth - 30, x)), Math.max(40, Math.min(page.offsetHeight - FLOOR - 30, y))]; wake(); };
 canvas.addEventListener('pointerdown', (e) => { if (e.target.closest?.('label, button')) return; const r = canvas.getBoundingClientRect(); if (Math.hypot(e.clientX - r.left - hole[0], e.clientY - r.top - hole[1]) > 80) return; held = [e.clientX - hole[0], e.clientY - hole[1]]; e.preventDefault(); wake(); });
-canvas.addEventListener('touchstart', (e) => { const r = canvas.getBoundingClientRect(), t = e.touches[0]; if (hole && Math.hypot(t.clientX - r.left - hole[0], t.clientY - r.top - hole[1]) < 80) e.preventDefault(); }, { passive: false });
+canvas.addEventListener('touchstart', (e) => { if (e.target.closest?.('label, button')) return; const r = canvas.getBoundingClientRect(), t = e.touches[0]; if (hole && Math.hypot(t.clientX - r.left - hole[0], t.clientY - r.top - hole[1]) < 80) e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', (e) => { if (held) place(e.clientX - held[0], e.clientY - held[1]); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { held = null; });
 page.addEventListener('input', wake);
