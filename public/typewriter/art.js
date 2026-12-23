@@ -26,11 +26,11 @@ float bodyAt(vec2 p, out float m) {
   h += edge(r - 37.0, 7.0, 7.0) - edge(r - 28.0, 3.0, 3.0) + edge(r - 24.0, 9.0, 4.0);
   if (r < 9.0) { h += edge(r - 9.0, 3.5, 5.0) - 3.0 * smoothstep(1.6, 0.9, abs(s.x * 0.8 + s.y * 0.6)); m = CHROME; }
   // The opening that the type comes up through, with a chrome lip.
-  float a = mouth(p); if (abs(a - 1.5) < 3.0) { h += 3.5 * sqrt(max(0.0, 1.0 - pow((a - 1.5) / 3.0, 2.0))); m = CHROME; } if (a < -1.0) { h -= 46.0 * smoothstep(-1.0, -5.0, a); m = DARK; }
+  float a = mouth(p); if (abs(a - 1.5) < 3.0) { h += 3.5 * sqrt(max(0.0, 1.0 - pow(abs((a - 1.5) / 3.0), 2.0))); m = CHROME; } if (a < -1.0) { h -= 46.0 * smoothstep(-1.0, -5.0, a); m = DARK; }
   // A chrome strip under the cover, and the name plate.
   float t = box(p - vec2(0, 103), vec2(178.0, 2.4), 2.4); if (t < 0.0) { h += edge(t, 2.4, 4.0); m = CHROME; }
   // The well that the keys stand in.
-  float k = well(p); if (abs(k - 1.2) < 1.8) { h += 2.2 * sqrt(max(0.0, 1.0 - pow((k - 1.2) / 1.8, 2.0))); m = CHROME; } if (k < -0.6) { h -= 24.0 * smoothstep(-0.6, -5.0, k); m = DARK; }
+  float k = well(p); if (abs(k - 1.2) < 1.8) { h += 2.2 * sqrt(max(0.0, 1.0 - pow(abs((k - 1.2) / 1.8), 2.0))); m = CHROME; } if (k < -0.6) { h -= 24.0 * smoothstep(-0.6, -5.0, k); m = DARK; }
   return h;
 }
 // The carriage. x is 0 at the left edge of the sheet, uLong is the width of the sheet, and y is 0 on the axis of the roller.
@@ -68,7 +68,7 @@ void main() {
     // Shadow: walk towards the window and see if anything is in the way. Then how closed in the place is.
     vec3 L = normalize(vec3(-0.50, -0.66, 0.72)); float lit = 1.0; for (int i = 1; i <= 16; i++) { float t = float(i) * float(i) * 0.24 + 0.8; lit = min(lit, 1.0 - clamp((high(p + L.xy * t) - h - L.z * t) / (1.2 + t * 0.10), 0.0, 1.0)); }
     float open = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.785 + 0.3; vec2 d = vec2(cos(a), sin(a)); open += clamp((high(p + d * 5.0) - h) / 9.0, 0.0, 1.0) + clamp((high(p + d * 13.0) - h) / 22.0, 0.0, 1.0); } open = 1.0 - open / 16.0 * 0.85;
-    float peel = noise(p * 0.45) - 0.5; vec3 v = n; if (m == PAINT) v = normalize(n + vec3(peel, noise(p * 0.45 + 9.0) - 0.5, 0.0) * 0.022); vec3 r = 2.0 * v.z * v - vec3(0, 0, 1); float diff = max(dot(n, L), 0.0) * lit, fres = pow(1.0 - v.z, 4.0); vec3 env = room(r), col;
+    float peel = noise(p * 0.45) - 0.5; vec3 v = n; if (m == PAINT) v = normalize(n + vec3(peel, noise(p * 0.45 + 9.0) - 0.5, 0.0) * 0.022); vec3 r = 2.0 * v.z * v - vec3(0, 0, 1); float diff = max(dot(n, L), 0.0) * lit, fres = pow(abs(1.0 - v.z), 4.0); vec3 env = room(r), col;
     if (m == PAINT) { vec3 base = mix(vec3(0.055, 0.285, 0.270), vec3(0.030, 0.190, 0.190), clamp(p.y / 330.0, 0.0, 1.0)); col = base * (0.42 * open + 1.25 * diff * vec3(1.06, 1.0, 0.92)) + env * (0.055 + 0.55 * fres) * (0.35 + 0.65 * lit) * open; }
     else if (m == CHROME) { col = env * vec3(0.80, 0.82, 0.86) * (0.35 + 0.65 * open) * (0.62 + 0.38 * lit) + 0.05; if (uPart > 1.5 && p.y < -40.0) { float x = min(p.x, uLong - p.x), t = mod(p.x, 10.4); col = mix(vec3(0.80, 0.78, 0.72) * (0.55 + 0.45 * lit), vec3(0.08), smoothstep(0.75, 0.35, min(t, 10.4 - t)) * step(p.y, mod(floor(p.x / 10.4 + 0.5), 5.0) < 0.5 ? -46.0 : -50.0) * step(0.0, x)); } }
     else if (m == RUBBER) col = vec3(0.060, 0.058, 0.060) * (0.35 + 1.5 * diff) * (0.92 + 0.16 * noise(p * vec2(0.6, 4.0))) + env * (0.018 + 0.10 * fres);

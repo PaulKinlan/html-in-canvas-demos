@@ -46,13 +46,13 @@ vec3 outside(vec2 d, float px) {
   if (d.y > 0.0022) {
     float z = ground, x = d.x * z + uX - uK * z * z * 0.5, w = z * px, along = z * z * px / 1.15, s = z + uGone; float ax = abs(x);
     vec3 grass = mix(vec3(0.17, 0.29, 0.10), vec3(0.27, 0.37, 0.14), noise(vec2(x * 1.4, s * 0.7))) * (0.75 + 0.5 * noise(vec2(x * 9.0, s * 3.0)) * exp(-z * 0.05) + 0.25 * exp(-z * 0.02));
-    vec3 tar = vec3(0.155, 0.16, 0.175) * (0.88 + 0.24 * mix(0.5, hash(floor(vec2(x * 30.0, s * 9.0))), exp(-z * 0.12))) * (1.0 - 0.16 * exp(-pow((abs(ax - 1.8) - 0.75) / 0.32, 2.0)));
+    vec3 tar = vec3(0.155, 0.16, 0.175) * (0.88 + 0.24 * mix(0.5, hash(floor(vec2(x * 30.0, s * 9.0))), exp(-z * 0.12))) * (1.0 - 0.16 * exp(-pow(abs((abs(ax - 1.8) - 0.75) / 0.32), 2.0)));
     vec3 g = mix(tar, vec3(0.34, 0.31, 0.26) * (0.8 + 0.4 * noise(vec2(x * 12.0, s * 6.0))), smoothstep(3.75 - w, 3.75 + w, ax)); g = mix(g, grass, smoothstep(4.5 - w, 4.7 + w, ax + 0.35 * noise(vec2(s * 0.8, 2.0))));
     // Paint: a dashed line down the middle and a solid one at each side. Wet tarmac shows the sky.
     float dash1 = smoothstep(-along, along, 2.2 - abs(mod(s, 9.0) - 4.5)), mid = smoothstep(0.075 + w, 0.075 - w * 0.5, ax) * dash1 * min(1.0, 0.15 / (w + 0.05)), side = smoothstep(0.07 + w, 0.07 - w * 0.5, abs(ax - 3.45)) * min(1.0, 0.15 / (w + 0.05)); g = mix(g, vec3(0.88), max(mid, side) * 0.9);
     float wet = uRain * smoothstep(3.9, 3.6, ax) * (0.35 + 0.65 * smoothstep(0.35, 0.75, noise(vec2(x * 0.7, s * 0.25)))); 
     // The headlights: two pools that reach further on full beam.
-    float reach = mix(22.0, 75.0, uBeam), cone = exp(-pow((x - uX - (uBeam < 0.5 ? -0.5 : 0.0)) / (1.6 + z * 0.17), 2.0)), beam = cone * exp(-z / reach) * smoothstep(1.5, 6.0, z) * (1.0 + uBeam * 0.4);
+    float reach = mix(22.0, 75.0, uBeam), cone = exp(-pow(abs((x - uX - (uBeam < 0.5 ? -0.5 : 0.0)) / (1.6 + z * 0.17)), 2.0)), beam = cone * exp(-z / reach) * smoothstep(1.5, 6.0, z) * (1.0 + uBeam * 0.4);
     g = g * (amb * mix(vec3(1.0), vec3(1.0, 0.72, 0.62), dusk) + lamps * beam * vec3(1.5, 1.42, 1.2)); g += max(mid, side) * beam * lamps * 0.5; g = mix(g, haze * 0.8 + beam * lamps * 0.10, wet * 0.55);
     // Cat's eyes, one in each gap of the middle line.
     float cz = mod(s, 9.0); cz = min(cz, 9.0 - cz); g += vec3(0.8, 1.0, 0.85) * lamps * cone * smoothstep(0.10 + w * 1.5, 0.0, ax) * smoothstep(0.2 + along * 1.2, 0.0, cz) * exp(-z / (reach * 2.2)) * 1.6;
@@ -63,8 +63,8 @@ vec3 outside(vec2 d, float px) {
     float n = floor(uGone / 13.0) + 1.0 + float(i), z = n * 13.0 - uGone, side = hash(vec2(n, 3.0)) < 0.5 ? -1.0 : 1.0, X = side * (7.5 + 11.0 * hash(vec2(n, 5.0))), tall = 6.0 + 6.0 * hash(vec2(n, 8.0)); float bend = uK * z * z * 0.5;
     vec2 q = vec2(d.x * z - (X - uX + bend), 1.15 - d.y * z); float w = z * px; float fade = exp(-z * (0.0035 + uRain * 0.008)) * smoothstep(156.0, 130.0, z);
     if (abs(q.x) < tall * 0.45 && q.y > 0.0 && q.y < tall * 1.05) {
-      float y = q.y / tall, wob = 0.10 * noise(vec2(q.x * 3.0, q.y * 3.0) + n) * tall, edge = hash(vec2(n, 9.0)) < 0.55 ? (1.0 - y) * tall * 0.24 * (0.7 + 0.45 * fract(y * 5.0)) + wob * 0.4 - (y < 0.12 ? 1e2 : 0.0) : tall * 0.30 * sqrt(max(0.0, 1.0 - pow((y - 0.62) / 0.40, 2.0))) + wob - 0.05 * tall; edge = max(edge, y < 0.5 ? 0.16 : -1.0);
-      float lit = exp(-pow((X - uX) / (3.0 + z * 0.22), 2.0)) * exp(-z / mix(26.0, 90.0, uBeam)) * lamps; vec3 leaf = mix(vec3(0.07, 0.15, 0.07), vec3(0.16, 0.27, 0.10), noise(q * 2.2 + n)) * (amb * (0.8 + 0.5 * y) + lit * 2.2);
+      float y = q.y / tall, wob = 0.10 * noise(vec2(q.x * 3.0, q.y * 3.0) + n) * tall, edge = hash(vec2(n, 9.0)) < 0.55 ? (1.0 - y) * tall * 0.24 * (0.7 + 0.45 * fract(y * 5.0)) + wob * 0.4 - (y < 0.12 ? 1e2 : 0.0) : tall * 0.30 * sqrt(max(0.0, 1.0 - pow(abs((y - 0.62) / 0.40), 2.0))) + wob - 0.05 * tall; edge = max(edge, y < 0.5 ? 0.16 : -1.0);
+      float lit = exp(-pow(abs((X - uX) / (3.0 + z * 0.22)), 2.0)) * exp(-z / mix(26.0, 90.0, uBeam)) * lamps; vec3 leaf = mix(vec3(0.07, 0.15, 0.07), vec3(0.16, 0.27, 0.10), noise(q * 2.2 + n)) * (amb * (0.8 + 0.5 * y) + lit * 2.2);
       col = mix(col, mix(haze, leaf, fade), smoothstep(-w, w, edge - abs(q.x)) * smoothstep(156.0, 130.0, z));
     }
     // A white post with a reflector, on each side.
@@ -115,7 +115,7 @@ void main() {
   } else {
     // The dashboard: soft plastic, a stitched seam, and the form on top of it. The form lights itself.
     float day = mix(1.0, 0.16, uNight) * mix(1.0, 0.62, uDusk), y = edge / uRoom.w; float grain = noise(p * 2.3) * 0.6 + noise(p * 5.0) * 0.4;
-    vec3 skin = mix(vec3(0.20, 0.195, 0.21), vec3(0.105, 0.105, 0.12), smoothstep(0.0, 60.0, y)) * (0.75 + 0.5 * grain) * day * (1.0 + 0.35 * exp(-y / 7.0)); skin *= 1.0 - 0.55 * exp(-pow((y - 9.0) / 1.6, 2.0)); float st = abs(fract(at.x * 62.0) - 0.5); skin += vec3(0.75, 0.42, 0.20) * (0.25 + 0.75 * day) * smoothstep(0.36, 0.30, st) * smoothstep(1.3, 0.5, abs(y - 5.4)) * 0.8;
+    vec3 skin = mix(vec3(0.20, 0.195, 0.21), vec3(0.105, 0.105, 0.12), smoothstep(0.0, 60.0, y)) * (0.75 + 0.5 * grain) * day * (1.0 + 0.35 * exp(-y / 7.0)); skin *= 1.0 - 0.55 * exp(-pow(abs((y - 9.0) / 1.6), 2.0)); float st = abs(fract(at.x * 62.0) - 0.5); skin += vec3(0.75, 0.42, 0.20) * (0.25 + 0.75 * day) * smoothstep(0.36, 0.30, st) * smoothstep(1.3, 0.5, abs(y - 5.4)) * 0.8;
     float s = at.x * 2.0 - 1.0; skin *= 1.0 - 0.35 * s * s; col = skin;
     if (at.x > 0.0 && at.x < 1.0 && at.y < 1.0) { vec4 t = texture(uPage, at); col = col * (1.0 - t.a) + t.rgb * (0.96 + 0.04 * day); float glass = smoothstep(0.345, 0.35, at.y) * smoothstep(0.98, 0.97, at.y) * smoothstep(0.025, 0.03, at.x) * smoothstep(0.975, 0.97, at.x); col += glass * day * 0.05 * smoothstep(0.02, 0.0, abs(fract((at.x + at.y * 0.35) * 1.3) - 0.5) - 0.11); }
   }

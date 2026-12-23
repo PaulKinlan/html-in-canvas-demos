@@ -39,7 +39,7 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 ${BEND}
 float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 // Steel that's been turned on a lathe: bright where it faces the two windows of the room.
-vec3 steel(float a, float base) { float l = 0.5 + 0.5 * cos(2.0 * (a + 0.75)); return mix(vec3(0.17, 0.18, 0.20), vec3(0.98, 0.97, 0.95), base * (0.22 + 0.78 * pow(l, 2.2)) + 0.12 * pow(0.5 + 0.5 * cos(a - 2.2), 12.0)); }
+vec3 steel(float a, float base) { float l = 0.5 + 0.5 * cos(2.0 * (a + 0.75)); return mix(vec3(0.17, 0.18, 0.20), vec3(0.98, 0.97, 0.95), base * (0.22 + 0.78 * pow(l, 2.2)) + 0.12 * pow(abs(0.5 + 0.5 * cos(a - 2.2)), 12.0)); }
 void main() {
   vec2 p = vUv * uCanvas, c = p - uDial.xy; float R = uDial.z, r = length(c), px = 1.0 / uDpr, a = atan(c.y, c.x);
   // A linen cloth, with light from the top left.
@@ -49,7 +49,7 @@ void main() {
   vec2 sh = c - vec2(9.0, 13.0); col *= 1.0 - 0.45 * (1.0 - smoothstep(-6.0, 26.0, min(length(sh) - R * 1.25, abs(sh.x) - R * 0.66)));
   // The strap: rubber, narrower away from the case, with a row of grooves.
   float up = abs(c.y), half1 = R * (0.74 - 0.10 * smoothstep(R, R * 2.0, up)), st = abs(c.x) - half1;
-  vec3 strap = vec3(0.085, 0.095, 0.115) * (1.25 - 0.55 * abs(c.x) / half1) + 0.05 * exp(-pow((c.x + half1 * 0.62) / 9.0, 2.0)); float g = abs(fract(up / 15.0) - 0.5) * 15.0; if (abs(c.x) < half1 * 0.62) strap *= mix(0.45, 1.0, smoothstep(0.6, 1.8, g)); strap += 0.02 * noise(p * 1.6);
+  vec3 strap = vec3(0.085, 0.095, 0.115) * (1.25 - 0.55 * abs(c.x) / half1) + 0.05 * exp(-pow(abs((c.x + half1 * 0.62) / 9.0), 2.0)); float g = abs(fract(up / 15.0) - 0.5) * 15.0; if (abs(c.x) < half1 * 0.62) strap *= mix(0.45, 1.0, smoothstep(0.6, 1.8, g)); strap += 0.02 * noise(p * 1.6);
   col = mix(col, strap, smoothstep(px, -px, st));
   // Lugs, the crown and a button on the right.
   float lug = min(box(vec2(abs(c.x) - R * 0.80, up - R * 1.08), vec2(R * 0.115, R * 0.24), 8.0), 1e5); col = mix(col, steel(c.y * 0.01 + 1.3, 0.75) * (0.75 + 0.25 * step(c.x, 0.0)), smoothstep(px, -px, lug));
@@ -58,7 +58,7 @@ void main() {
   // The case, and the bezel that turns: a knurled edge, a ring of black ceramic, and marks cut into it.
   float body = R * 1.25, edge = R * 1.195; col = mix(col, steel(a, 0.85) * (0.55 + 0.45 * smoothstep(body, edge, r)), smoothstep(px, -px, r - body));
   float t = a - uTurn, teeth = 0.5 + 0.5 * cos(t * 60.0), rim = edge + 1.6 * (teeth - 0.5); col = mix(col, steel(a, 1.0) * (0.55 + 0.45 * teeth), smoothstep(px, -px, r - rim));
-  float ring = smoothstep(px, -px, r - R * 1.135); vec3 cer = vec3(0.035, 0.04, 0.05) + 0.34 * pow(0.5 + 0.5 * cos(2.0 * (a + 0.75)), 14.0) * vec3(0.8, 0.9, 1.0);
+  float ring = smoothstep(px, -px, r - R * 1.135); vec3 cer = vec3(0.035, 0.04, 0.05) + 0.34 * pow(abs(0.5 + 0.5 * cos(2.0 * (a + 0.75))), 14.0) * vec3(0.8, 0.9, 1.0);
   float n = t / 6.2831853 * 60.0 + 15.0, near = abs(fract(n + 0.5) - 0.5) * 6.2831853 / 60.0 * r, id = mod(floor(n + 0.5), 60.0); bool five = mod(id, 5.0) < 0.5; float mark = smoothstep(px, -px, near - (five ? 1.1 : 0.55)) * smoothstep(px, -px, abs(r - R * 1.07) - (five ? R * 0.04 : R * 0.018));
   float tri = t + 1.5707963; tri = (tri - 6.2831853 * floor(tri / 6.2831853 + 0.5)) * r; float point = smoothstep(px, -px, max(abs(tri) - (r - R * 1.02) * 0.62, r - R * 1.115)); cer = mix(cer, vec3(0.93), mark * (1.0 - step(abs(tri), 14.0))); cer = mix(cer, vec3(1.0, 0.45, 0.12), point); col = mix(col, cer, ring);
   // The screen. Four reads for each pixel, because the rows at the rim are squashed.
@@ -67,7 +67,7 @@ void main() {
     for (int i = 0; i < 4; i++) { vec2 o = i == 0 ? e : i == 1 ? -e : i == 2 ? vec2(-e.y, e.x) : vec2(e.y, -e.x); vec2 q = (d + o) * z; float in1 = step(length(q), 1.0); s += texture(uPage, bend(q * min(1.0, 1.0 / max(length(q), 1e-4)), uBend)).rgb * in1; } s *= 0.25 * uLight * (1.0 - uEnter);
     s *= smoothstep(1.0, 0.965, r / R);
     // Glass, with a window in it.
-    vec2 w = mat2(0.94, 0.34, -0.34, 0.94) * (d - vec2(-0.40, -0.52)); float pane = smoothstep(0.02, -0.06, max(abs(w.x) - 0.30, abs(w.y) - 0.22)); s += vec3(0.75, 0.85, 1.0) * (0.035 * pane + 0.10 * pow(r / R, 16.0) * (0.5 - 0.5 * d.y)); col = mix(col, s, smoothstep(px, -px, r - R));
+    vec2 w = mat2(0.94, 0.34, -0.34, 0.94) * (d - vec2(-0.40, -0.52)); float pane = smoothstep(0.02, -0.06, max(abs(w.x) - 0.30, abs(w.y) - 0.22)); s += vec3(0.75, 0.85, 1.0) * (0.035 * pane + 0.10 * pow(abs(r / R), 16.0) * (0.5 - 0.5 * d.y)); col = mix(col, s, smoothstep(px, -px, r - R));
   }
   outColor = vec4(col + (hash(gl_FragCoord.xy) - 0.5) / 220.0, 1);
 }`;
