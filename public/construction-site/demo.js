@@ -185,7 +185,7 @@ const stage = mount(canvas, (ctx, w, h, now) => {
   if (!jobs.length && !balls.length && !waiting.length && ![...parts.values()].some((p) => p.ox || p.oy)) takePhoto();
   for (const j of jobs) {                            // the bits being worked on
     const p = j.p;
-    if (j.kind === 'painter' && j.was) { ctx.save(); ctx.beginPath(); ctx.rect(p.x, p.y + p.h * smooth(j.t), p.w, p.h); ctx.clip(); fromPhoto(ctx, j.was, p.x + p.ox, p.y + p.oy, p.w, p.h); ctx.restore(); }
+    if (j.kind === 'painter' && j.was) { ctx.save(); ctx.beginPath(); ctx.rect(p.x, p.y + p.h * smooth(j.t), p.w, p.h); ctx.clip(); fromPhoto(ctx, j.was, p.x + p.ox, p.y + p.oy); ctx.restore(); }
     if (j.kind === 'joiner' && j.list.length) for (const b of j.there ? j.at : (j.at = boxes(p.el, j.list.filter((q) => q.node.isConnected && q.from + q.text.length <= q.node.data.length)))) {
       const x = p.x + p.ox + b.x - 3, y = p.y + p.oy + b.y - 1, bw = b.w + 6, bh = b.h + 2;
       if (j.there) { const drop = j.t > 0.8 ? (j.t - 0.8) * 5 : 0; ctx.save(); ctx.globalAlpha = 1 - drop; ctx.translate(x, y + drop * 14); for (let k = 0; k < bw; k += 13) { box(ctx, k, 0, Math.min(12, bw - k), bh, k % 26 ? '#c6924f' : '#b88040'); box(ctx, k + 5, 2, 2, 2, '#5d4020'); } ctx.restore(); }
