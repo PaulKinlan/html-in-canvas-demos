@@ -150,7 +150,7 @@ function buildScene() {
 /** At rest the camera is where the photo was taken, so the relief looks exactly like the photo. */
 function placeCamera() {
   const w = viewport.clientWidth, h = viewport.clientHeight, pr = renderer.getPixelRatio();
-  if (w && h && (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr))) {
+  if (w && h && (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr))) {
     renderer.setSize(w, h, false);
     if (!state.movedByHand && stageShape() !== state.layout) layoutCards(stageShape());
   }

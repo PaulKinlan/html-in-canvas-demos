@@ -251,7 +251,7 @@ function goTo(slotId) {
 }
 function placeCamera(now) {
   const w = viewport.clientWidth, h = viewport.clientHeight, pr = renderer.getPixelRatio();
-  if (w && h && (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr))) {
+  if (w && h && (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr))) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

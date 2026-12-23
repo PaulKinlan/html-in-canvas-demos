@@ -1,0 +1,43 @@
+# Live signs in a splat street (`/splat-street/`)
+
+Measured in headless Chromium 159.0.8154.112 on 2026-12-23 (software WebGL), at 1000 by 800 and at 412 by 900 with touch emulation, with the checks in a hidden copy of the page. Idea 37 of the "Ambitious HTML-in-canvas experiences" list. Not run on the test phone yet.
+
+A street of Gaussian splats (167,896 at desktop size, 111,159 on a screen under 600 px) is drawn by Spark 2.4.0 (MIT, from jsDelivr) through the page's one three.js r187 WebGL renderer. Eight live HTML elements (two shop fascias, a bakery chalkboard with Add buttons, a hanging café sign, a street plaque, a gig poster, a bus timetable that works out its times from the clock, a noticeboard form) are `/lib/html3d.js` surfaces on planes in the same scene. Spark draws splats after opaque meshes, testing depth without writing it, so a sign hides the splats behind it and the lamp posts and trees in front of it are drawn over it. `HTMLSurfaces` raycasts the scene at the pointer, and `SplatMesh` answers raycasts by testing splats as ellipsoids, so a press where a splat is nearer than a sign reaches the canvas.
+
+The splat is made in the page (`street.js`): surfaces of a simple street sampled into flat splats with sunlight baked into the colour. I had no captured street whose licence allowed publishing; a generated one has no licence question and no download. `?splat=<url>` loads any `.spz`, `.ply`, `.splat` or `.sog` file in its place (the sign positions in `SIGNS` would need to move to match).
+
+| Question | Result | Detail |
+| --- | --- | --- |
+| Does a press on the part of a sign behind a lamp post miss it, and a press elsewhere reach it? | yes (measured) | 75 presses over the bakery sign with a splat lamp post in front, pointer set first: 5 of 5 where a splat was nearer reached the canvas, 70 of 70 elsewhere reached the sign. Same at 412 px. |
+| Is what's drawn the same as what's pressed? | yes (measured) | At those points the picture was the dark lamp post (mean 29 of 255) where splats were nearer, and the cream sign (196) elsewhere. |
+| And a tree in front of a poster? | yes (measured) | From 10 m down the street: 27 of 27 covered presses reached the canvas, 48 of 48 shown presses reached the poster (30 and 45 at 412 px). |
+| How quickly does an edit show? | measured | Closing the bakery: the sign was uploaded in the second frame after the click. The paint event follows the frame's animation callbacks, so the new picture is drawn in the frame after the change. |
+| How long does a raycast against every splat take? | measured, software only | Median 14.1 ms for 167,896 splats, 9.4 ms for 111,159. `HTMLSurfaces` makes one on every pointer move and press. |
+| Memory | measured | Canvases 3.8 MB (guard's estimate) plus 4.0 MB for the packed splats: 7.8 MB at desktop size, 3.4 MB at 412 px. Spark's sort buffers are not counted. |
+| Building the splats | measured | 143 ms to generate and pack 167,896 splats. |
+
+## Things that bit
+
+- Signs flush with the facade were speckled with wall splats: seen at an angle, splats beside the sign whose centres are nearer the camera cover it. The signs stand 20 to 25 cm proud of the wall.
+- In the hidden copy of the page, the first raycasts after the splats were ready met no splats at all, so presses went through the lamp posts. In the visible page it was about 20 ms. The checks now wait until a ray down the street hits a splat. A press in that window on a real page would reach a sign behind a lamp post.
+- I first put the poster inside the tree's crown, so leaves were in front of it from everywhere.
+- Moving the camera and reading pixels straight away showed the old sort order: Spark sorts in a worker. The checks wait four frames after moving.
+- A tap on a sign from up the street walks to it instead of pressing it, so a script's `click()` on a sign's button is swallowed unless you're standing at that sign.
+
+- The resize test in `check:jank` found the canvas's size set again on every frame. three.js sizes the canvas with `Math.floor(width * pixelRatio)` and my check compared with `Math.round`, so with a pixel ratio of 1.5 and an odd width they never matched. The same comparison was in `/depth-photo/` and `/prompt-room/`, fixed there too.
+
+## Not verified
+
+- Anything on the phone: the frame rate with 111,000 splats, the raycast time on every pointer move, and how big Spark's 2.8 MB module is to load there.
+- A real captured or generated splat (a phone scan or a Marble export) through `?splat=`.
+- Lighting the signs to match the splat street. They're unlit, so they look brighter than the baked splats around them.
+
+## For the index
+
+- 3D/splats (`/splat-street/`): live HTML on planes inside a Gaussian splat scene (Spark 2.4.0, three.js r187, one WebGL context) is hidden by splats in front of it for the eye and for presses, because Spark tests depth against meshes and `SplatMesh` answers the scene raycast `HTMLSurfaces` makes. Presses and pixels agreed (C159, headless). Signs must stand off the facade, and right after loading the raycast can briefly miss every splat.
+
+## Open ideas
+
+- Light the signs from the splats around them, and add a reflection of the street in the shop windows.
+- Read a sign's text into a splat: dissolve a sign into splats when it closes.
+- Load a real street through `?splat=` and place the signs by tapping where they go.
