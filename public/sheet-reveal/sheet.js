@@ -187,6 +187,7 @@ vec3 skeletonColor(vec2 uv) {
     float cellH = uSize.y / 6.0;
     float rowIdx = floor(px.y / cellH);
     float cy = (rowIdx + 0.5) * cellH;
+    // gfx-allow: shader-hash one value for each row, and nothing blends two rows
     float w = uSize.x * (0.28 + 0.16 * fract(sin(rowIdx * 17.3) * 43.1));
     float sd = sdRoundBox(px - vec2(12.0 + w * 0.5, cy), vec2(w * 0.5, 4.5), 4.5);
     pillMask = 1.0 - smoothstep(-0.75, 0.75, sd);

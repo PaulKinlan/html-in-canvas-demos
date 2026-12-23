@@ -884,7 +884,7 @@ vec4 tex(vec2 p) {
 }
 // Screen position -> the point of the element drawn there (see "geometry").
 vec2 unproject(vec2 p) { vec3 q = u_inv * vec3(p, 1.0); return q.xy / q.z; }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -1061,7 +1061,7 @@ fn tex(p: vec2f) -> vec4f {
   return c;
 }
 fn unproject(p: vec2f) -> vec2f { let q = u.inv * vec3f(p, 1.0); return q.xy / q.z; }
-fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn hash(p: vec2f) -> f32 { var q = bitcast<vec2u>(p + 8192.0); q = (q ^ (q >> vec2u(11u))) * vec2u(1597334673u, 3812015801u); var h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return f32(h >> 8u) / 16777216.0; }
 fn noise(p: vec2f) -> f32 {
   let i = floor(p); var f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -1255,7 +1255,7 @@ defineEffect('ripple', {
       if (c.z < 0.0 || c.z > 2.4) continue;
       vec2 v = p - c.xy;
       float r = length(v), front = c.z * 380.0;
-      float w = exp(-pow((r - front) / 34.0, 2.0)) * exp(-c.z * 1.7);
+      float w = exp(-pow(abs((r - front) / 34.0), 2.0)) * exp(-c.z * 1.7);
       d += normalize(v + 1e-4) * sin((r - front) * 0.2) * w * 13.0 * u_amount;
     }
     // A soft swell under the pointer.
@@ -1272,7 +1272,7 @@ defineEffect('ripple', {
       if (c.z < 0.0 || c.z > 2.4) { continue; }
       let v = p - c.xy;
       let r = length(v); let front = c.z * 380.0;
-      let w = exp(-pow((r - front) / 34.0, 2.0)) * exp(-c.z * 1.7);
+      let w = exp(-pow(abs((r - front) / 34.0), 2.0)) * exp(-c.z * 1.7);
       d += normalize(v + 1e-4) * sin((r - front) * 0.2) * w * 13.0 * u.amount;
     }
     let q = p - u.pointer;

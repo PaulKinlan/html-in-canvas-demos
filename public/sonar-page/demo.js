@@ -48,7 +48,7 @@ uniform sampler2D uFrom; uniform vec2 uStep;
 void main() { vec3 s = vec3(0); float w = 0.0; for (int i = -5; i <= 5; i++) { float k = exp(-float(i * i) / 9.0); s += texture(uFrom, vUv + uStep * float(i)).rgb * k; w += k; } outColor = vec4(s / w, 1); }`;
 const LOOK = `
 uniform sampler2D uWave, uPage, uGlow; uniform vec2 uSize;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { highp uvec2 q = floatBitsToUint(p + 8192.0); q = (q ^ (q >> 11u)) * uvec2(1597334673u, 3812015801u); highp uint h = q.x ^ (q.y + (q.x >> 7u)); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u; return float(h >> 8u) / 16777216.0; }
 void main() {
   vec2 e = 1.0 / vec2(textureSize(uWave, 0)), f = 0.8 / uSize; vec4 w = texture(uWave, vUv), t = texture(uPage, vUv);
   float dx = texture(uWave, vUv + vec2(e.x, 0)).x - texture(uWave, vUv - vec2(e.x, 0)).x, dy = texture(uWave, vUv + vec2(0, e.y)).x - texture(uWave, vUv - vec2(0, e.y)).x;

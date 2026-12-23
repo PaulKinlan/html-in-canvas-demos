@@ -247,8 +247,8 @@ void main() {
 
     // Optional drum roller track smudge & feed-edge streak
     if (uRollerStreak > 0.5) {
-      float laneA = exp(-pow((platePaperPx.x - uPaperRect.z * 0.22) / 8.5, 2.0));
-      float laneB = exp(-pow((platePaperPx.x - uPaperRect.z * 0.78) / 8.5, 2.0));
+      float laneA = exp(-pow(abs((platePaperPx.x - uPaperRect.z * 0.22) / 8.5), 2.0));
+      float laneB = exp(-pow(abs((platePaperPx.x - uPaperRect.z * 0.78) / 8.5), 2.0));
       float treads = step(0.1, sin(platePaperPx.y * 1.45));
       float edgeBand = (1.0 - smoothstep(0.0, 18.0, platePaperPx.y)) + (1.0 - smoothstep(0.0, 18.0, uPaperRect.w - platePaperPx.y));
       float track = (laneA + laneB) * clamp(edgeBand, 0.0, 1.0) * treads * 0.42;

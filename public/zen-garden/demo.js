@@ -62,6 +62,7 @@ void main() {
 const PETAL_V = `#version 300 es
 precision highp float; precision highp int; uniform vec2 uSize, uSun; uniform float uAge, uShade; out vec2 vP; flat out vec3 vS;
 void main() {
+  // gfx-allow: shader-hash one value for each petal, worked out from its number
   float n = float(gl_InstanceID); vec3 r = fract(sin(vec3(n * 12.9898 + 1.7, n * 78.233 + 4.1, n * 37.719 + 9.2)) * 43758.5453), q = fract(r.zxy * 57.31 + r); float t = clamp((uAge - r.x * 7.0) / (3.2 + q.y * 1.8), 0.0, 1.0), up = (1.0 - t) * (1.0 - t * 0.2);
   vec2 at = vec2(r.y * 1.15 - 0.05, q.x) * uSize + vec2(70.0, -46.0) * up + vec2(sin(t * 9.0 + n) * 16.0, cos(t * 7.0 + n) * 8.0) * up; float turn = n * 2.4 + up * 7.0, flat1 = mix(1.0, 0.45 + 0.55 * abs(cos(up * 13.0 + n)), step(0.001, up)); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; vP = c; vS = vec3(r.x, q.y, step(0.0001, t) * step(r.x * 7.0, uAge));
   vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * (c * vec2(5.6, 4.2 * flat1) * (0.8 + 0.5 * q.x) * (1.0 + up * 0.7)); if (uShade > 0.5) at -= normalize(uSun) * (1.6 + up * 62.0); gl_Position = vec4(((at + p) / uSize * 2.0 - 1.0) * vec2(1, -1), 0, 1);

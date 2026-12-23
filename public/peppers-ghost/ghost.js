@@ -242,7 +242,7 @@ void main() {
 
     // Recessed glossy pitch-black display glass well with faint apex socket outline
     float ndv = clamp(dot(N, V), 0.0, 1.0);
-    float f = pow(1.0 - ndv, 4.0);
+    float f = pow(abs(1.0 - ndv), 4.0);
     float boxD = max(abs(vPos.x), abs(vPos.z));
     float fw = max(fwidth(boxD), 0.002);
     float apexEdge = 1.0 - smoothstep(0.005, 0.005 + fw * 2.0, abs(boxD - uR0));
@@ -275,7 +275,7 @@ void main() {
     float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 36.0);
 
     // Subtle glass sheen diagonal band moving gently with orbit angle
-    float band = exp(-pow((sHoriz / max(halfW, 0.1)) * 2.6 - (yH / max(faceH, 0.1) - 0.5) * 1.4, 2.0)) * 0.09;
+    float band = exp(-pow(abs((sHoriz / max(halfW, 0.1)) * 2.6 - (yH / max(faceH, 0.1) - 0.5) * 1.4), 2.0)) * 0.09;
 
     vec3 glassTint = mix(vec3(0.62, 0.84, 0.98), uPhosphor, 0.28);
     vec3 ribCol = mix(vec3(0.86, 0.96, 1.0), uPhosphor, 0.62) * (0.72 + 0.48 * uPulse);
@@ -365,7 +365,7 @@ void main() {
   ) * 0.25;
 
   float scan = 0.95 + 0.05 * sin(vUv.y * 168.0 - uTime * 2.6);
-  float wave = exp(-pow((vUv.y - (1.0 - uPulse)) * 7.0, 2.0)) * uPulse;
+  float wave = exp(-pow(abs((vUv.y - (1.0 - uPulse)) * 7.0), 2.0)) * uPulse;
   float backing = 0.048 * (1.0 - smoothstep(0.38, 0.75, length(vUv - 0.5)));
 
   vec3 lit = (crisp * scan + bloom.rgb * 0.34 + uPhosphor * (backing + wave * 0.42)) * (1.14 + 0.28 * uPulse);
