@@ -252,7 +252,7 @@ function plane(el, w, h, plan) {
 }
 const trail = [];                                          // rooms above this one: { room, el, index }
 let busy = false, queue = Promise.resolve();
-const chain = (job) => { queue = queue.then(job).catch((e) => { say(`Something went wrong walking (${e.message}).`); window.__gfx?.report?.('walk-into-dom-error', String(e.message), {}); busy = false; }); return queue; };
+const chain = (job) => { queue = queue.then(job).catch((e) => { say(`Something went wrong walking (${e.message}).`); window.__gfx?.report?.('walk-into-dom-error', String(e.message), {}); busy = hidden = false; wake(); }); return queue; };
 function settleStatus() {
   const n = room.kids.length, up = trail.length;
   say(`Inside ${tagOf(room.el)}. ${n} live element${n === 1 ? '' : 's'} on the wall.${up ? ` ${up} room${up > 1 ? 's' : ''} above this one ${up > 1 ? 'are' : 'is'} kept, not drawn.` : ''}`);
@@ -451,7 +451,11 @@ else try {
     onRestored: () => { for (const el of canvas.children) el.dirty = true; settleStatus(); } });
   resize();
   room = build(canvas, open(canvas)); paintSigns(room); settleStatus();
-  history.replaceState({ ...(history.state ?? {}), walk: [] }, '');
+  // After a reload the history still remembers the rooms you were in, so walk straight back to them. Otherwise
+  // the back button would walk in instead of out.
+  const was = history.state?.walk;
+  if (Array.isArray(was) && was.length) chain(async () => { timeScale = 0.001; try { for (const i of was) await enter(i, false); } finally { timeScale = 1; } });
+  else history.replaceState({ ...(history.state ?? {}), walk: [] }, '');
   canvas.addEventListener('paint', (e) => { try { resize(); draw(e); } catch (err) { plain(`The room didn't draw (${err.message}). This is the plain page.`); window.__gfx?.report?.('walk-into-dom-error', String(err.message), {}); } });
   new IntersectionObserver(([en]) => { visible = en.isIntersecting; last = 0; if (visible) canvas.requestPaint(); }, { rootMargin: '40px' }).observe(canvas);
   new ResizeObserver(() => canvas.requestPaint()).observe(canvas);
