@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harbour street, the scene behind /world-labels/clip.webm</title>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+<style>html, body { margin: 0; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Renders the stand-in "world model" clip for /world-labels/ one frame at a time, and records
+// where each labelled thing is on screen in each frame (the ground truth the page checks against).
+// Driven by tools/world-labels/make-clip.mjs: window.frameAt(t) draws the frame for time t and
+// returns the points.
+import * as THREE from 'three';
+
+const W = 640, H = 360, T = 8;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+// ?scale=2 renders at twice the size; frameAt() still reports points in 640 by 360 video pixels.
+renderer.setPixelRatio(+new URLSearchParams(location.search).get('scale') || 1);
+renderer.setSize(W, H, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xf0c9a0, 14, 40);
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 80);
+
+function tex(w, h, draw, rep) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); }
+  return t;
+}
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
+const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
+
+scene.background = tex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#6f8fc0'); s.addColorStop(0.6, '#f2c39a'); s.addColorStop(1, '#f7d7b0'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
+scene.add(new THREE.HemisphereLight(0xffe2c0, 0x40384a, 1.3));
+const sun = new THREE.DirectionalLight(0xffc88a, 2.2); sun.position.set(-8, 10, 6); scene.add(sun);
+
+// Pavement and road.
+add(new THREE.PlaneGeometry(60, 6), std({ map: tex(256, 64, (g, w, h) => { g.fillStyle = '#b9a690'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8f7e6a'; g.lineWidth = 2; for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }, [12, 2]) }), 0, 0, -3).rotation.x = -Math.PI / 2;
+add(new THREE.PlaneGeometry(60, 8), std({ color: 0x4a4646, roughness: 0.95 }), 0, -0.01, 4).rotation.x = -Math.PI / 2;
+
+// A row of shops along z = -6.
+const shops = [['BAKERY', '#d9a066', '#7a2f1d'], ['BOOKS', '#9bb7c9', '#1f3b57'], ['FISH', '#e8e1cf', '#2f6b5a'], ['FLOWERS', '#e7b7c2', '#6d2e46'], ['CAFÉ', '#d6c48a', '#3f2a1a'], ['TOYS', '#b9d39a', '#2e4a1f']];
+const shopW = 4.2;
+shops.forEach(([name, wall, trim], i) => {
+  const x = -10.5 + i * shopW;
+  const h = 4.6 + (i % 3) * 0.8;
+  const facade = tex(256, 256, (g, w, hh) => {
+    g.fillStyle = wall; g.fillRect(0, 0, w, hh);
+    g.fillStyle = trim; g.fillRect(0, hh * 0.52, w, 22);
+    g.fillStyle = '#f7efe0'; g.font = 'bold 18px Georgia'; g.textAlign = 'center'; g.fillText(name, w / 2, hh * 0.52 + 17);
+    g.fillStyle = '#2b2a33'; for (const wx of [30, 150]) { g.fillRect(wx, 30, 70, 60); g.fillStyle = '#ffd99a'; g.fillRect(wx + 6, 36, 58, 48); g.fillStyle = '#2b2a33'; }
+    g.fillStyle = '#3a2b22'; g.fillRect(150, 160, 56, 96); // door
+    g.fillStyle = '#c9b07a'; g.beginPath(); g.arc(196, 210, 4, 0, 7); g.fill();
+    g.fillStyle = '#20232b'; g.fillRect(24, 168, 100, 70); g.fillStyle = '#e9e3d0'; g.fillRect(30, 174, 88, 58);
+    for (let k = 0; k < 5; k++) { g.fillStyle = ['#c0392b', '#e67e22', '#f1c40f', '#27ae60', '#2980b9'][k]; g.fillRect(36 + k * 16, 196, 12, 30); }
+  });
+  add(new THREE.BoxGeometry(shopW, h, 1), std({ map: facade }), x, h / 2, -6.5);
+  // Awning.
+  const awn = add(new THREE.BoxGeometry(shopW * 0.9, 0.06, 1.2), std({ map: tex(64, 8, (g) => { for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#f4ede0' : trim; g.fillRect(k * 8, 0, 8, 8); } }) }), x, 2.6, -5.5);
+  awn.rotation.x = 0.3;
+});
+
+// Things that get labels.
+const things = {};
+// Lamp posts in the foreground.
+for (const x of [-6, 0.5, 7]) {
+  const g = new THREE.Group();
+  g.add(add(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 10), std({ color: 0x1f2a2a, metalness: 0.5, roughness: 0.4 }), 0, 1.8, 0));
+  g.add(add(new THREE.BoxGeometry(0.3, 0.42, 0.3), new THREE.MeshBasicMaterial({ color: 0xffe0a0 }), 0, 3.7, 0));
+  g.position.set(x, 0, -1.2); scene.add(g);
+}
+things.lamp = { at: () => new THREE.Vector3(0.5, 3.7, -1.2) };
+// The bakery door (shop 0, door at u≈0.7, v≈0.81 of the facade).
+things.door = { at: () => new THREE.Vector3(-10.5 + 0.6, 1.0, -5.99) };
+// A red bicycle leaning on the books shop.
+{
+  const g = new THREE.Group();
+  const red = std({ color: 0xc0302a, metalness: 0.3, roughness: 0.4 }), black = std({ color: 0x151515 });
+  for (const x of [-0.55, 0.55]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.04, 8, 24), black); w.position.set(x, 0.36, 0); g.add(w); }
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.06), red); bar.position.set(0, 0.7, 0); g.add(bar);
+  const down = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.06), red); down.position.set(-0.1, 0.5, 0); down.rotation.z = 0.5; g.add(down);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.06, 0.12), black); seat.position.set(-0.25, 0.86, 0); g.add(seat);
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.3), std({ color: 0xa07040 })); basket.position.set(0.55, 0.85, 0); g.add(basket);
+  g.position.set(-5.2, 0, -5.6); scene.add(g);
+  things.bike = { at: () => new THREE.Vector3(-5.2, 0.7, -5.6) };
+}
+// A flower stall outside the flower shop.
+{
+  const x = -10.5 + 3 * shopW;
+  add(new THREE.BoxGeometry(1.8, 0.8, 0.8), std({ color: 0x6b4a2e }), x, 0.4, -4.8);
+  const cols = [0xe74c3c, 0xf39c12, 0xf1c40f, 0x9b59b6, 0xff7fa0, 0xffffff];
+  for (let k = 0; k < 14; k++) add(new THREE.SphereGeometry(0.11, 8, 6), std({ color: cols[k % 6] }), x - 0.75 + (k % 7) * 0.25, 0.9 + Math.floor(k / 7) * 0.12, -4.9 + Math.floor(k / 7) * 0.2);
+  things.stall = { at: () => new THREE.Vector3(x, 0.9, -4.6) };
+}
+// A cat on the café step.
+{
+  const x = -10.5 + 4 * shopW + 0.6;
+  add(new THREE.BoxGeometry(1.4, 0.18, 0.6), std({ color: 0x8a8070 }), x, 0.09, -5.7);
+  const fur = std({ color: 0xe08a3a });
+  add(new THREE.SphereGeometry(0.2, 12, 10), fur, x, 0.36, -5.6).scale.set(1.4, 0.9, 0.9);
+  add(new THREE.SphereGeometry(0.13, 12, 10), fur, x + 0.27, 0.5, -5.6);
+  for (const dz of [-0.06, 0.06]) add(new THREE.ConeGeometry(0.05, 0.1, 4), fur, x + 0.3, 0.64, -5.6 + dz);
+  things.cat = { at: () => new THREE.Vector3(x + 0.2, 0.45, -5.6) };
+}
+// A cyclist riding along the road, the other way to the camera.
+const rider = new THREE.Group();
+{
+  const blue = std({ color: 0x2c6fb7, metalness: 0.2, roughness: 0.5 }), black = std({ color: 0x151515 }), skin = std({ color: 0xd9a78a }), coat = std({ color: 0xe0c050 });
+  for (const x of [-0.55, 0.55]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.045, 8, 24), black); w.position.set(x, 0.38, 0); rider.add(w); }
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.07, 0.07), blue); frame.position.y = 0.72; rider.add(frame);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 8), coat); body.position.set(-0.1, 1.25, 0); body.rotation.z = -0.35; rider.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); head.position.set(0.08, 1.72, 0); rider.add(head);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), std({ color: 0xd0402a })); helmet.position.set(0.08, 1.76, 0); rider.add(helmet);
+  scene.add(rider);
+  things.rider = { at: () => new THREE.Vector3().copy(rider.position).add(new THREE.Vector3(0, 1.3, 0)) };
+}
+
+// Bollards and a bench close to the camera for parallax.
+for (let k = 0; k < 9; k++) add(new THREE.CylinderGeometry(0.1, 0.12, 0.7, 10), std({ color: 0x2a2a2a }), -12 + k * 3, 0.35, 0.2);
+
+/** The camera trucks along the street and back over T seconds, so the clip loops. */
+function place(t) {
+  const s = Math.sin(2 * Math.PI * t / T);
+  camera.position.set(-2.2 + 3.2 * s, 1.65 + 0.03 * Math.sin(2 * Math.PI * t * 2 / T * 2), 6.2);
+  camera.lookAt(-2.2 + 3.2 * s + 0.4 * Math.cos(2 * Math.PI * t / T), 1.5, -4);
+  // The rider crosses from right to left once per loop, visible from about 1 s to 7 s.
+  rider.position.set(9 - (t / T) * 22, 0, -0.4);
+  camera.updateMatrixWorld();
+}
+
+window.frameAt = (t) => {
+  place(t);
+  renderer.render(scene, camera);
+  const out = {};
+  for (const [k, v] of Object.entries(things)) {
+    const p = v.at().project(camera);
+    out[k] = [Math.round((p.x * 0.5 + 0.5) * W * 10) / 10, Math.round((0.5 - p.y * 0.5) * H * 10) / 10];
+  }
+  return out;
+};
+window.ready = true;
+</script>
+</body>
+</html>

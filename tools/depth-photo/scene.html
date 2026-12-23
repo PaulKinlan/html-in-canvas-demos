@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Courtyard, the scene behind /depth-photo/photo.jpg</title>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+<style>html, body { margin: 0; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c" width="768" height="512"></canvas>
+<script type="module">
+// Renders the sample "photo" for /depth-photo/ and its true depth, so the page can compare a depth
+// model's guess with the real thing. Driven by tools/depth-photo/make-photo.mjs.
+import * as THREE from 'three';
+
+const W = 768, H = 512, NEAR = 1.5, FAR = 14;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xcfd8e0, 10, 30);
+const camera = new THREE.PerspectiveCamera(55, W / H, 0.5, 40);
+camera.position.set(0, 1.5, 0);
+camera.lookAt(0, 1.35, -5);
+
+function tex(w, h, draw, rep) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); }
+  return t;
+}
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
+const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+
+scene.background = tex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#8fb4d9'); s.addColorStop(1, '#e8eef2'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
+scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a4a3a, 1.2));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+sun.position.set(6, 9, 2); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, far: 40 });
+scene.add(sun);
+
+const stone = tex(256, 256, (g, w, h) => {
+  g.fillStyle = '#b9ab95'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
+    const l = 150 + ((x * 53 + y * 29) % 50);
+    g.fillStyle = `rgb(${l},${l - 12},${l - 30})`;
+    g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28);
+  }
+}, [6, 6]);
+add(new THREE.PlaneGeometry(30, 30), std({ map: stone }), 0, 0, -8).rotation.x = -Math.PI / 2;
+// Walls: left and right colonnades, a back wall with a doorway.
+const plaster = std({ color: 0xe9dcc4 });
+add(new THREE.BoxGeometry(0.4, 4, 16), plaster, -3.4, 2, -8);
+add(new THREE.BoxGeometry(0.4, 4, 16), plaster, 3.4, 2, -8);
+add(new THREE.BoxGeometry(2.8, 4, 0.4), plaster, -2.0, 2, -13);
+add(new THREE.BoxGeometry(2.8, 4, 0.4), plaster, 2.0, 2, -13);
+add(new THREE.BoxGeometry(1.2, 1.4, 0.4), plaster, 0, 3.3, -13);
+add(new THREE.BoxGeometry(1.2, 2.6, 0.1), std({ color: 0x3a2a20 }), 0, 1.3, -13.4); // the dark doorway
+for (let k = 0; k < 4; k++) {
+  for (const x of [-2.7, 2.7]) {
+    add(new THREE.CylinderGeometry(0.16, 0.2, 3, 16), std({ color: 0xd8ccb4 }), x, 1.5, -4 - k * 2.6);
+  }
+}
+// Arches over the path.
+for (let k = 0; k < 3; k++) {
+  const arch = add(new THREE.TorusGeometry(2.7, 0.14, 10, 32, Math.PI), std({ color: 0xd2c2a4 }), 0, 3, -4 - k * 3.4);
+}
+// A fountain in the middle distance.
+add(new THREE.CylinderGeometry(1.0, 1.1, 0.5, 32), std({ color: 0xa89c8a }), 0.6, 0.25, -7.5);
+add(new THREE.CylinderGeometry(0.15, 0.2, 1.2, 12), std({ color: 0xa89c8a }), 0.6, 0.9, -7.5);
+add(new THREE.CylinderGeometry(0.45, 0.2, 0.2, 24), std({ color: 0xa89c8a }), 0.6, 1.55, -7.5);
+// A bench on the right.
+add(new THREE.BoxGeometry(1.6, 0.08, 0.5), std({ color: 0x6b4a30 }), 1.9, 0.5, -5.2);
+add(new THREE.BoxGeometry(1.6, 0.4, 0.06), std({ color: 0x6b4a30 }), 1.9, 0.75, -5.45);
+for (const x of [1.2, 2.6]) add(new THREE.BoxGeometry(0.08, 0.5, 0.45), std({ color: 0x2a2a2a }), x, 0.25, -5.2);
+// A potted tree in the left foreground, and a lantern on a post at the right front.
+add(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 20), std({ color: 0xb5643c }), -1.25, 0.3, -2.4);
+for (let k = 0; k < 7; k++) add(new THREE.IcosahedronGeometry(0.42 - k * 0.03, 1), std({ color: [0x4f7f3a, 0x5e9145, 0x3f6b30][k % 3], flatShading: true }), -1.25 + Math.cos(k * 1.7) * 0.3, 1.1 + (k % 3) * 0.32, -2.4 + Math.sin(k * 1.7) * 0.25);
+add(new THREE.CylinderGeometry(0.03, 0.04, 1.4, 8), std({ color: 0x222222 }), -1.25, 0.9, -2.4);
+add(new THREE.CylinderGeometry(0.05, 0.06, 1.9, 10), std({ color: 0x1e1e22, metalness: 0.5, roughness: 0.4 }), 1.15, 0.95, -2.9);
+add(new THREE.BoxGeometry(0.26, 0.34, 0.26), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }), 1.15, 2.05, -2.9);
+// Flower boxes along the right colonnade.
+for (let k = 0; k < 3; k++) {
+  add(new THREE.BoxGeometry(0.4, 0.35, 1.4), std({ color: 0x7a5a3a }), 3.0, 0.18, -5 - k * 2.6);
+  for (let f = 0; f < 6; f++) add(new THREE.SphereGeometry(0.09, 8, 6), std({ color: [0xd94b4b, 0xf2c14e, 0xf2f2f2][f % 3] }), 3.0 + ((f * 7) % 3 - 1) * 0.1, 0.45, -5.5 - k * 2.6 + f * 0.2);
+}
+
+// Depth: draw again with a material that writes linear disparity (1/z between NEAR and FAR) as grey.
+const depthMat = new THREE.ShaderMaterial({
+  uniforms: { near: { value: NEAR }, far: { value: FAR } },
+  vertexShader: 'varying float vZ; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+  // 16 bits in red (high byte) and green (low byte), so far walls do not come out in steps.
+  fragmentShader: 'uniform float near; uniform float far; varying float vZ; void main() { float z = clamp(vZ, near, far); float d = (1.0 / z - 1.0 / far) / (1.0 / near - 1.0 / far); float v = floor(d * 65535.0 + 0.5); float hi = floor(v / 256.0); gl_FragColor = vec4(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0); }',
+});
+
+// Depth goes through a second renderer with no antialiasing: blending two packed values at an
+// edge would mix their high and low bytes into nonsense.
+const depthCanvas = document.createElement('canvas');
+depthCanvas.width = W; depthCanvas.height = H;
+const depthRenderer = new THREE.WebGLRenderer({ canvas: depthCanvas, antialias: false, preserveDrawingBuffer: true });
+depthRenderer.setPixelRatio(1);
+depthRenderer.setSize(W, H, false);
+depthRenderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+window.render = (kind) => {
+  if (kind === 'depth') {
+    const bg = scene.background, fog = scene.fog;
+    scene.background = new THREE.Color(0); scene.fog = null; scene.overrideMaterial = depthMat;
+    depthRenderer.render(scene, camera);
+    scene.background = bg; scene.fog = fog; scene.overrideMaterial = null;
+    return depthCanvas.toDataURL('image/png');
+  }
+  renderer.render(scene, camera);
+  return document.getElementById('c').toDataURL('image/jpeg', 0.92);
+};
+window.meta = { near: NEAR, far: FAR, fov: 55, width: W, height: H };
+window.ready = true;
+</script>
+</body>
+</html>

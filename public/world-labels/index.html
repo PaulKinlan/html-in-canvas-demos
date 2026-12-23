@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="checks" content="tap">
+<title>Labels pinned to a moving video</title>
+<!-- social:start (written by `npm run build` from page.json, see tools/social/; do not edit) -->
+<meta name="description" content="HTML labels ride on things in a street clip: a cyclist, a cat, a bicycle, a door. A tracker on the GPU moves the labels every frame with no readback, and the page measures how far their hit boxes…">
+<link rel="canonical" href="https://html-in-canvas.page/world-labels/">
+<link rel="alternate" type="application/rss+xml" title="HTML-in-canvas experiments: new pages" href="https://html-in-canvas.page/feed.xml">
+<meta name="author" content="Paul Kinlan">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="HTML-in-canvas experiments">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Labels pinned to a moving video">
+<meta property="og:description" content="HTML labels ride on things in a street clip: a cyclist, a cat, a bicycle, a door. A tracker on the GPU moves the labels every frame with no readback, and the page measures how far their hit boxes…">
+<meta property="og:url" content="https://html-in-canvas.page/world-labels/">
+<meta property="og:image" content="https://html-in-canvas.page/world-labels/social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The page &quot;Labels pinned to a moving video&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<meta property="article:author" content="https://paul.kinlan.me/">
+<meta property="article:published_time" content="2026-12-23">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@Paul_Kinlan">
+<meta name="twitter:title" content="Labels pinned to a moving video">
+<meta name="twitter:description" content="HTML labels ride on things in a street clip: a cyclist, a cat, a bicycle, a door. A tracker on the GPU moves the labels every frame with no readback, and the page measures how far their hit boxes…">
+<meta name="twitter:image" content="https://html-in-canvas.page/world-labels/social.jpg">
+<meta name="twitter:image:alt" content="The page &quot;Labels pinned to a moving video&quot; on HTML-in-canvas experiments, with its title on a dark band">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://html-in-canvas.page/world-labels/",
+   "url": "https://html-in-canvas.page/world-labels/",
+   "mainEntityOfPage": "https://html-in-canvas.page/world-labels/",
+   "headline": "Labels pinned to a moving video",
+   "name": "Labels pinned to a moving video",
+   "description": "HTML labels ride on things in a street clip: a cyclist, a cat, a bicycle, a door. A tracker on the GPU moves the labels every frame with no readback, and the page measures how far their hit boxes fall behind when positions only come back to the CPU on a tap.",
+   "abstract": "If labels on a video are moved by a tracker on the GPU and their positions only reach the CPU on a tap, how far behind do their hit boxes fall, and does reading back at the press fix it?",
+   "image": {
+    "@type": "ImageObject",
+    "url": "https://html-in-canvas.page/world-labels/social.jpg",
+    "width": 1200,
+    "height": 630
+   },
+   "inLanguage": "en",
+   "datePublished": "2026-12-23",
+   "keywords": "three.js, WebGL, video, tracking, requestVideoFrameCallback, hit testing, texElementSubImage2D\u0028), updateElementGeometry\u0028), requestVideoFrameCallback\u0028), paint",
+   "about": {
+    "@type": "Thing",
+    "name": "HTML-in-canvas API",
+    "url": "https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+   },
+   "author": {
+    "@type": "Person",
+    "@id": "https://html-in-canvas.page/#author",
+    "name": "Paul Kinlan",
+    "url": "https://paul.kinlan.me/",
+    "sameAs": [
+     "https://github.com/PaulKinlan"
+    ]
+   },
+   "publisher": {
+    "@id": "https://html-in-canvas.page/#author"
+   },
+   "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://html-in-canvas.page/#website",
+    "url": "https://html-in-canvas.page/",
+    "name": "HTML-in-canvas experiments"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "HTML-in-canvas experiments",
+     "item": "https://html-in-canvas.page/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Labels pinned to a moving video",
+     "item": "https://html-in-canvas.page/world-labels/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- social:end -->
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  .wl-stage { padding: 0; overflow: hidden; position: relative; background: #111; }
+  .wl-viewport { position: relative; width: 100%; aspect-ratio: 16 / 9; }
+  @media (max-width: 600px) { .wl-viewport { aspect-ratio: 4 / 3; } }
+  #wl-canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+  #wl-video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .wl-bar { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 14px; background: var(--card); }
+  .wl-bar .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .wl-bar output { font: 12px/1.5 var(--mono); }
+  #wl-note:empty, #wl-toast:empty { display: none; }
+  .wl-fallback { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+
+  /* #region tag-css */
+  .tag {
+    display: flex; align-items: center; gap: 6px;
+    width: max-content; box-sizing: border-box; padding: 3px 3px 3px 8px; border-radius: 999px;
+    background: #14161c; color: #f2f2f2; border: 1.5px solid var(--c); font: 11px/1.25 system-ui, sans-serif;
+  }
+  .tag b { font-size: 12px; color: var(--c); }
+  .tag button { font: 700 11px system-ui; padding: 5px 8px; min-height: 26px; border-radius: 999px; border: 1px solid var(--c); background: transparent; color: #fff; }
+  /* #endregion tag-css */
+</style>
+<script>
+  (() => {
+    const map = document.createElement('script');
+    map.type = 'importmap';
+    map.textContent = JSON.stringify({ imports: { three: '/vendor/three/three.module.js' } });
+    document.head.append(map);
+  })();
+</script>
+</head>
+<body>
+<script src="/shared/nav.js"></script>
+<main>
+  <div id="support"></div>
+  <h1>Labels pinned to a moving video</h1>
+  <p class="lede">
+    World models make video of places that don't exist, and the obvious next step is to label what's in them and let you press the labels. I wanted to know what it costs to keep HTML stuck to things in a video when the tracking happens on the GPU. The labels here are moved every frame by a tracker in a shader, with nothing read back. Their hit boxes only move when positions come back to the CPU, which here happens when you press. Turn on "Show hit boxes" to watch them fall behind, then tap a label.
+  </p>
+
+  <div class="stage wl-stage" id="wl-stage">
+    <div class="wl-viewport" id="wl-viewport">
+      <canvas id="wl-canvas" content="drawable" layoutsubtree aria-label="A video of a harbour street with labels pinned to a door, a bicycle, a flower stall, a cat, a cyclist and a lamp post. The labels are the HTML inside this canvas.">
+        <!-- #region tags-html -->
+        <div class="tag" id="label-door" data-colour="#ffd166" style="--c:#ffd166"><b>Bakery door</b><button type="button" data-say="Bakery door: Open 7 till 2. Bakery: sourdough, rye, cinnamon buns">Menu</button></div>
+        <div class="tag" id="label-bike" data-colour="#ef476f" style="--c:#ef476f"><b>Red bicycle</b><button type="button" data-say="Red bicycle: Leaning, unlocked. Reported: a red bike with a basket">Report</button></div>
+        <div class="tag" id="label-stall" data-colour="#ff9fcb" style="--c:#ff9fcb"><b>Flower stall</b><button type="button" data-say="Flower stall: Tulips £6. Bought: a bunch of tulips">Buy</button></div>
+        <div class="tag" id="label-cat" data-colour="#f8961e" style="--c:#f8961e"><b>Cat</b><button type="button" data-say="Cat: Asleep on the step. The cat opens one eye">Pet</button></div>
+        <div class="tag" id="label-rider" data-colour="#7af0ff" style="--c:#7af0ff"><b>Cyclist</b><button type="button" data-say="Cyclist: About 10 km/h. You wave. They wave back.">Wave</button></div>
+        <div class="tag" id="label-lamp" data-colour="#c3f584" style="--c:#c3f584"><b>Lamp post</b><button type="button" data-say="Lamp post: One of three alike. Gas lamp, converted 1962">Info</button></div>
+        <!-- #endregion tags-html -->
+      </canvas>
+      <video id="wl-video" width="640" height="360" src="/world-labels/clip.webm" muted loop playsinline preload="auto" crossorigin="anonymous" aria-hidden="true"></video>
+    </div>
+    <div class="wl-bar">
+      <div class="row">
+        <button type="button" id="wl-play">Pause</button>
+        <label><input type="checkbox" id="wl-boxes" checked> Show hit boxes</label>
+        <label>Hit boxes move <select id="wl-mode"><option value="tap">when you press</option><option value="off">never</option></select></label>
+      </div>
+      <output id="wl-lag"></output>
+      <output id="wl-toast" aria-live="polite"></output>
+      <p id="wl-note">Starting…</p>
+    </div>
+    <div id="wl-fallback" class="wl-fallback" hidden></div>
+  </div>
+
+  <details class="show-code">
+    <summary>Show the code <small>the tracker, the labels, the read at the press</small></summary>
+    <ol>
+      <li data-code="/world-labels/labels.js#tracker"><b>The tracker.</b> Three passes for each new video frame: copy a 15 by 15 patch round each new thing, compare it with the video at 625 offsets round where it was, then pick the best offset and refine it to a fraction of a pixel. Positions stay in a 6 by 1 texture.</li>
+      <li data-code="/world-labels/labels.js#labels"><b>The labels.</b> The vertex shader reads the position texture, so the drawn card follows the tracker with no readback. The mesh the hit box follows is moved only from positions the CPU has read, at a press.</li>
+      <li data-code="#tags-html"><b>The HTML.</b> Six small cards with a button each.</li>
+      <li data-code="/world-labels/checks.js"><b>The checks.</b> Tracking error against the recorded truth, how far hit boxes fall behind in a second, and whether a read at the press fixes it.</li>
+    </ol>
+  </details>
+
+  <h2>How it works</h2>
+  <p>
+    The clip is eight seconds of a harbour street. It's a stand-in for world-model output: I rendered it with three.js (<code>tools/world-labels/make-clip.mjs</code>) and softened it, so I can publish it and so I know where every labelled thing really is in every frame. That record, <code>truth.json</code>, gives each label its starting point when its thing first comes into view and lets the checks measure the tracker. After the start, only the tracker moves a label.
+  </p>
+  <p>
+    The video is a texture in one three.js WebGL context. On every new video frame (<code>requestVideoFrameCallback()</code>) a fragment shader compares each label's patch with the video at every offset up to 12 pixels away and a second shader keeps the best one. The cards are surfaces from <code>/lib/html3d.js</code>, and their vertex shader reads the position texture, so the drawing never waits for the CPU. The hit boxes are a different matter: <code>updateElementGeometry()</code> needs numbers on the CPU, and reading the GPU every frame is against this site's graphics rules. So the page reads the 6 by 1 position texture in a <code>pointerdown</code> listener that runs before the press is placed, moves the hit boxes, and lets the press land.
+  </p>
+
+  <h2>Live checks</h2>
+  <p class="note">These read the tracker back from the GPU, so they wait for a tap and run in a hidden copy of the page.</p>
+  <table class="results"><tbody id="tests"></tbody></table>
+
+  <h2>Findings</h2>
+  <ul class="findings" id="findings-list">
+    <li>Measured in headless Chromium 159 on 2026-12-23, in a hidden copy of the page: the GPU tracker stayed within 2.5 video pixels of the bicycle, 1.7 of the cat and 0.2 of the lamp (the clip is 640 wide), with nothing read back while it ran.</li>
+    <li>It lost the cyclist. As the rider in the yellow coat passes the lamp post, the patch locks on the yellow lamp head and stays there. The flower stall slips along its row of flowers that all look alike, and again when the cyclist rides in front. That's a limit of matching raw pixels, not of the API.</li>
+    <li>With no read, the hit boxes were 111 CSS pixels behind the drawn labels after one second on average (that includes the lost cyclist). A press on the label you can see misses.</li>
+    <li>Reading the 6 by 2 position texture in a <code>pointerdown</code> listener that runs before the library places the press fixed it: 4 of 4 drawn labels were hit at their centres, and a real emulated touch tap on the lamp label landed. With reads turned off the same tap missed. The read took 3 ms (median) on the software renderer.</li>
+    <li>On a desktop screen the page went blurry: the clip was 640 by 360, stretched about three times, and the labels landed between device pixels as they moved. The clip is 1280 by 720 now, and each label's corner is put on a whole device pixel.</li>
+    <li>Not verified: anything on the phone, and a real world-model clip in place of the one I rendered.</li>
+  </ul>
+</main>
+<script type="module" src="/world-labels/labels.js"></script>
+</body>
+</html>
