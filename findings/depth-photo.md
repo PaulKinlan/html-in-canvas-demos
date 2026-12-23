@@ -8,7 +8,7 @@ A photo of a courtyard is turned into a relief: a 192 by 128 grid whose vertices
 | --- | --- | --- |
 | From the photo's own camera, does the relief look like the photo? | yes (measured) | Mean difference 1.2 of 255 over 981 pixels, cards hidden. |
 | Does the lamp post hide part of the menu for presses as well as for the eye? | yes (measured) | A grid of 77 presses over the menu, the pointer set first so the raycast runs: 16 of 16 where the post is nearer reached the canvas, 61 of 61 elsewhere reached the menu. |
-| And the tree in front of the note? | yes (measured) | 16 of 16 covered presses reached the canvas, 61 of 61 shown presses reached the note. |
+| And the tree in front of the note? | yes (measured) | 16 of 16 covered presses reached the canvas, 61 of 61 shown presses reached the note. At 412 by 900 (the narrow layout): post 13 of 13 and menu 57 of 57; tree 36 of 36 and note 41 of 41. |
 | Can the relief say whether a card is on the ground or a wall? | yes (measured) | The slope of the relief under the anchor: the right-hand wall gives "wall", turned −90°, the floor gives "ground". |
 | Does ONNX Runtime Web run on the page's own WebGPU device? | yes (measured) | A 136-byte test model (y = 2x + 1) with the device from `checkDevice()` passed as `{ name: 'webgpu', device }`: right answer, and ONNX Runtime called `requestDevice()` 0 times while it opened and ran (it called `requestAdapter()` once). |
 | Does setting `ort.env.webgpu.device` share the device? | no (measured, probe page) | With only the environment setting, the session still opened its own device, and a buffer from it failed in the page's device with "is associated with [Device], and cannot be used with [Device]". |
@@ -23,6 +23,9 @@ A photo of a courtyard is turned into a relief: a 192 by 128 grid whose vertices
 - The first place I put the note was on the tree's crown, so it stood in front of the tree. Anchors are photo coordinates, and the depth there decides the distance.
 - A load-time read of the full depth picture would be 0.39 megapixels, over the jank guard's 0.25 for reads nobody asked for. The page reads it at the relief's 193 by 129 and reads the full size only on the tap that runs the model.
 - With the model's depth, the sign on the wall sinks into it at one end: the model's wall isn't flat, and 12 cm off the wall isn't enough. I left it, because it shows where the model is wrong.
+
+- In review by touch at 412 px, the first version wasn't usable on a phone: the portrait crop shows only the middle of the photo, so the sign was off the edge, the menu's Order buttons were behind the post, and Pin it was behind the tree. A stage narrower than the photo now gets its own anchors and bigger cards, the Order buttons are on the left, and Pin it is on the right.
+- Picking your own photo kept the courtyard, squeezed to the new shape: three.js keeps a texture's storage at its first size. The texture is disposed before the new picture goes in. The file picker is also disabled while the model runs, so a new photo can't get the old one's depth.
 
 ## Not verified
 

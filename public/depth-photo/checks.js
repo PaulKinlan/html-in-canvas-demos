@@ -119,12 +119,13 @@ export function checks() {
       apart: true,
       run: async () => {
         const d = await D();
-        const sign = d.cards.sign, keep = { ...sign.anchor };
+        const sign = d.cards.sign, keep = { ...sign.anchor }, k = sign.mesh.scale.x;
+        sign.mesh.scale.setScalar(1);
         sign.anchor = { u: 0.83, v: 0.43 }; d.placeCard(sign);
         const wall = sign.on, wallYaw = sign.mesh.rotation.y;
         sign.anchor = { u: 0.5, v: 0.85 }; d.placeCard(sign);
         const ground = sign.on;
-        sign.anchor = keep; d.placeCard(sign);
+        sign.anchor = keep; sign.mesh.scale.setScalar(k); d.placeCard(sign);
         return need(wall === 'wall' && ground === 'ground' && wallYaw < -0.8,
           `right-hand wall: ${wall}, turned ${(wallYaw * 180 / Math.PI).toFixed(0)}°; floor: ${ground}`);
       },

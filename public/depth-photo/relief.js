@@ -73,7 +73,7 @@ function placeCard(card) {
   const n = new THREE.Vector3().crossVectors(px.clone().sub(p), py.clone().sub(p)).normalize();
   if (n.dot(p) > 0) n.negate(); // towards the camera
   const mesh = card.mesh;
-  const h = mesh.geometry.parameters.height;
+  const h = mesh.geometry.parameters.height * mesh.scale.y;
   if (Math.abs(n.y) > 0.6) {
     card.on = 'ground';
     mesh.position.copy(p).add(new THREE.Vector3(0, h / 2 + 0.02, 0));
@@ -86,17 +86,36 @@ function placeCard(card) {
   }
 }
 
-function addCard(id, anchor, metresPerPx = 0.0042) {
+function addCard(id, metresPerPx = 0.0042) {
   const el = $(id);
   const w = el.offsetWidth * metresPerPx, h = el.offsetHeight * metresPerPx;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, side: THREE.DoubleSide }));
   scene.add(mesh);
-  const card = { id, el, mesh, anchor: { ...anchor }, on: 'ground' };
+  const card = { id, el, mesh, anchor: { u: 0.5, v: 0.8 }, on: 'ground' };
   card.surface = surfaces.add(el, mesh, { hit: 'planar' });
   cards[el.dataset.card] = card;
-  placeCard(card);
   return card;
 }
+
+/**
+ * Where the cards start. A stage narrower than the photo shows only its middle, so the cards
+ * move in, and grow, so that each shows with only part of it covered and its buttons can be
+ * pressed. u and v are photo coordinates; k scales the card.
+ */
+const LAYOUTS = {
+  wide: { menu: { u: 0.7, v: 0.78, k: 1 }, note: { u: 0.39, v: 0.72, k: 1 }, sign: { u: 0.83, v: 0.43, k: 1 } },
+  narrow: { menu: { u: 0.665, v: 0.8, k: 1.45 }, note: { u: 0.36, v: 0.75, k: 1.45 }, sign: { u: 0.585, v: 0.4, k: 3.2 } },
+};
+function layoutCards(kind) {
+  state.layout = kind;
+  for (const [name, a] of Object.entries(LAYOUTS[kind])) {
+    const c = cards[name];
+    c.anchor = { u: a.u, v: a.v };
+    c.mesh.scale.setScalar(a.k);
+    placeCard(c);
+  }
+}
+const stageShape = () => ((viewport.clientWidth / viewport.clientHeight || 1.5) < state.aspect * 0.8 ? 'narrow' : 'wide');
 // #endregion cards
 
 // ------------------------------------------------------------------ scene and camera
@@ -114,9 +133,10 @@ function buildScene() {
   // The relief occludes the cards, for pictures (depth test) and for presses (raycast).
   surfaces = new HTMLSurfaces(renderer, camera, { scene });
   buildRelief();
-  addCard('dp-menu', { u: 0.7, v: 0.78 });
-  addCard('dp-note', { u: 0.39, v: 0.72 });
-  addCard('dp-sign', { u: 0.83, v: 0.43 });
+  addCard('dp-menu');
+  addCard('dp-note');
+  addCard('dp-sign');
+  layoutCards(stageShape());
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     state.lost = true;
@@ -130,7 +150,10 @@ function buildScene() {
 /** At rest the camera is where the photo was taken, so the relief looks exactly like the photo. */
 function placeCamera() {
   const w = viewport.clientWidth, h = viewport.clientHeight, pr = renderer.getPixelRatio();
-  if (w && h && (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr))) renderer.setSize(w, h, false);
+  if (w && h && (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr))) {
+    renderer.setSize(w, h, false);
+    if (!state.movedByHand && stageShape() !== state.layout) layoutCards(stageShape());
+  }
   const aspect = w / h || 1.5;
   camera.aspect = aspect;
   // A narrower screen than the photo crops its sides; a wider one shows all of its width.
@@ -168,6 +191,7 @@ canvas.addEventListener('pointerup', (e) => {
   const hit = rayToRelief(e.clientX, e.clientY);
   if (!hit) return;
   const card = cards[state.moving];
+  state.movedByHand = true;
   card.anchor = { u: hit.uv.x, v: 1 - hit.uv.y };
   placeCard(card);
   hud.textContent = `Moved the ${state.moving} card ${card.on === 'wall' ? 'onto a wall' : 'onto the ground'}, ${toMetres(depth.current(card.anchor.u, card.anchor.v)).toFixed(1)} m away.`;
@@ -229,8 +253,9 @@ let photoImg = null, depthImg = null;
 // #region model
 let session = null;
 async function runModel() {
-  const button = $('dp-run');
-  button.disabled = true;
+  const button = $('dp-run'), file = $('dp-file');
+  button.disabled = file.disabled = true;
+  const img = photoImg, truthImg = depthImg;
   try {
     // The page's one WebGPU device, if it has one; otherwise the CPU.
     const gpu = await webgpu();
@@ -242,13 +267,13 @@ async function runModel() {
       session = await openSession(bytes, gpu?.device ?? null);
     }
     status.textContent = `Running on ${where}…`;
-    const aspect = photoImg.naturalWidth / photoImg.naturalHeight || state.aspect;
+    const aspect = img.naturalWidth / img.naturalHeight || state.aspect;
     const height = Math.max(14, Math.round(Math.sqrt(170000 / aspect) / 14) * 14);
     const width = Math.max(14, Math.round((height * aspect) / 14) * 14);
-    const r = await estimate(session, photoImg, { width, height });
+    const r = await estimate(session, img, { width, height });
     let text = `Ran in ${(r.ms / 1000).toFixed(1)} s on ${where}, ${r.width} by ${r.height}.`;
-    if (depthImg) {
-      const truth = readTrueDepth(depthImg, r.width, r.height); // on the tap, from a plain canvas
+    if (truthImg) {
+      const truth = readTrueDepth(truthImg, r.width, r.height); // on the tap, from a plain canvas
       const c = compare(r.depth, truth, toMetres);
       depth.model = sampler(c.fitted, r.width, r.height);
       text += ` Against the true depth: correlation ${c.r.toFixed(3)}, median error ${c.medianMetres.toFixed(2)} m after fitting scale and offset.`;
@@ -268,7 +293,7 @@ async function runModel() {
     window.__gfx?.report?.('depth-photo-model', err.message, { stack: String(err.stack || '') });
     throw err;
   } finally {
-    button.disabled = false;
+    button.disabled = file.disabled = false;
   }
 }
 // #endregion model
@@ -280,6 +305,8 @@ async function useOwnPhoto(file) {
     photoImg = img;
     depthImg = null;
     state.aspect = img.naturalWidth / img.naturalHeight;
+    // A new size needs new texture storage: three.js keeps the old, fixed-size storage otherwise.
+    photoTex.dispose();
     photoTex.image = img;
     photoTex.needsUpdate = true;
     $('dp-source-true').disabled = true;
@@ -288,6 +315,7 @@ async function useOwnPhoto(file) {
     depth.current = depth.model = () => 0.25;
     $('dp-source-model').checked = true;
     buildRelief();
+    if (!state.movedByHand) layoutCards(stageShape());
     drawDepthView();
   } catch (err) {
     status.textContent = err.message;
@@ -326,7 +354,7 @@ async function init() {
 }
 
 window.__depthPhoto = {
-  state, cards, pointAt, buildRelief, placeCard, toMetres, runModel,
+  state, cards, pointAt, buildRelief, placeCard, layoutCards, toMetres, runModel,
   get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; },
   get surfaces() { return surfaces; }, get relief() { return relief; }, get depth() { return depth; },
   render() { placeCamera(); scene.updateMatrixWorld(); surfaces.update(); renderer.render(scene, camera); },
