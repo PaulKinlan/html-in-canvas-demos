@@ -30,7 +30,9 @@ function settle(el) { for (const l of levels) l.inert = !path.includes(l.dataset
 // #region navigation
 function open(name) {
   const el = byName[name]; if (!el || path.includes(name)) return;
-  path.push(name); z.set(el, -1); settle(); stage.request();
+  // A level still flying out can be opened again: it turns round from where it is.
+  const wasLeaving = leaving.includes(el); leaving = leaving.filter((l) => l !== el);
+  path.push(name); if (!wasLeaving || !z.has(el)) z.set(el, -1); settle(); stage.request();
   say.value = `Opened ${el.querySelector('h2').textContent}. ${path.length - 1} level${path.length > 2 ? 's' : ''} behind, still live.`;
 }
 function popTo(name) {

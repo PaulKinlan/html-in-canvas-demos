@@ -30,3 +30,7 @@ Idea 66 ("Depth as hierarchy") in the ambitious experiences list. The question i
 
 - Several drawable elements drawn at different scales and overlapping: each keeps its own hit region at its draw, and the one drawn last takes presses where they overlap. (Hit testing)
 - Touch adjustment works on the drawn geometry: a tap on plain text a few drawn pixels from a control goes to the control. (Input)
+
+## Fixed after review (2026-12-23)
+
+- Back, then opening the same level again before it had finished leaving, left nothing in front: the level was still on the leaving list, so the paint loop sent it off and parked it. Opening a leaving level now takes it off the list and turns it round from where it is.
