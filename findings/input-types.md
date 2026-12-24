@@ -157,3 +157,21 @@ Paul asked for each control to have its own page so each is listed on `/all/`. T
 | All 13 are in the generated page list that `/all/` reads | 2026-12-19 | `npm run pages` |
 
 Not verified: the same items as the section above, and for one frame after a closed picker opens the canvas showed its old picture stretched to the new height in a screenshot taken 0.7 s after the tap. It was right 2.5 s after. I haven't timed how long it lasts.
+
+## 2026-12-24: weekly run
+
+Three more controls, each with its own page: `/input-types/control-duration.html`, `control-signature.html`, `control-seats.html`. Code in `public/lib/canvas-input-kinds-more.js`.
+
+| Result | Browser, date | How |
+|---|---|---|
+| A tap on the next row of the hours wheel took a duration from 90 to 150 minutes, and typing 200 rolled the wheels to 3 h 20 min | Headless Chromium 158 as a Pixel 7, 2026-12-24 | touch events over the DevTools protocol, keys |
+| A required signature pad was invalid before a stroke. After one stroke the file input held `signature.png`, `image/png`, 15,600 bytes, 600 by 260, and was valid | same | touch |
+| A tap on a taken seat left the choice at 3C, a tap on 5A chose it, and two Arrow Left presses went to 4C | same | touch, keys |
+| 7 of 7 live checks pass on the three new pages and on the number, file and radio pages | same | `node tools/input-types/measure.mjs` |
+| `alpha` and `colorSpace` are not properties of a colour input; `#ff000080` and `rgb(255 0 0 / 50%)` read back as `#ff0000`; `rebeccapurple` reads back as `#663399` | Chromium 158, 2026-12-24 | a script in the test browser |
+
+Things that bit:
+
+- `margin-right` on a grid item in a fixed-width track doesn't widen the track, so the aisle didn't show. The seats each side are moved with `left`.
+
+Not verified (need the phone): signing with a finger and with a stylus, the duration wheels under a finger, seats of 42 px under a thumb.

@@ -94,6 +94,19 @@ async function probe(h, el) {
     await sleep(300);
     const crop = h.querySelector('input[type=hidden]').value;
     return { what, before: '', after: crop, ok: crop === '10,0,20' && el.files.length === 1 };
+  } else if (kind === 'duration') { what = 'Arrow down on the hours wheel'; key(root.querySelector('[role=spinbutton]'), 'ArrowDown'); for (let i = 0; i < 18 && value() === before; i++) await sleep(50); }
+  else if (kind === 'signature') {
+    what = 'one stroke across the pad';
+    const f = root.getElementById('field'), r = f.getBoundingClientRect(), y = r.top + r.height / 2;
+    ptr(f, 'pointerdown', r.left + 30, y); ptr(f, 'pointermove', r.left + 120, y - 20); ptr(f, 'pointermove', r.left + 220, y + 10); ptr(f, 'pointerup', r.left + 220, y + 10);
+    for (let i = 0; i < 20 && !el.files.length; i++) await sleep(50);
+    const file = el.files[0];
+    return { what, before: 'no file', after: file ? `${file.name}, ${file.type}, ${file.size} bytes` : 'no file', ok: Boolean(file && file.type === 'image/png' && file.size > 100 && el.validity.valid) };
+  } else if (kind === 'seats') {
+    what = 'a click on a taken seat, then on the first free one';
+    h.querySelector('input:disabled').click(); const still = value();
+    h.querySelector('input:not(:disabled):not(:checked)').click();
+    return { what, before, after: value(), ok: still === before && value() !== before };
   } else return null;
   await sleep(60);
   return { what, before, after: value(), ok: value() !== before };

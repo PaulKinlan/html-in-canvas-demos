@@ -91,18 +91,32 @@ Choices I made, and why:
 - The week wheel is my own idea. No platform I looked at has one, and the reason people avoid `type="week"` is that nobody knows what week 3 is, so each row says the dates.
 - The file chooser is the one system dialog left. There's no canvas replacement for it.
 
+## Week of 2026-12-24
+
+I searched for what changed this week in Open UI, the CSS forms work, Chrome's form controls and autofill. Nothing I found was dated this week. What I did find that bears on these pages:
+
+- The colour input is getting `alpha` and `colorspace` attributes. WebKit has shipped them, Mozilla has an intent to ship, and Chromium has an [intent to prototype](https://groups.google.com/a/chromium.org/g/blink-dev/c/-vt_K4rzb6M). I measured the test browser (Chromium 158, 2026-12-24): `'alpha' in input` and `'colorSpace' in input` are both false, a value of `#ff000080` or `rgb(255 0 0 / 50%)` comes back as `#ff0000`, and `rebeccapurple` comes back as `#663399`. So any CSS colour is accepted and the alpha is dropped. A drawn picker with an alpha slider would have nowhere to put the alpha in Chrome yet, short of a second input, so I've left it on the list.
+- `appearance: base` for the in-page parts of every form control is still a proposal (the CSS Forms draft and Chromium's "Base Appearance Form Controls" intent to prototype). `base-select` is the only part that has shipped. Nothing there changes what these pages do.
+
+Built this week, from the list below, each on a page of its own:
+
+| Control | The native input under it | How to ask for it |
+|---|---|---|
+| Duration: hours and minutes that aren't a time of day (iOS's countdown picker) | `number`, holding minutes | `kind="duration"` |
+| Signature pad | `file`, given `signature.png` through a `DataTransfer` | `kind="signature"` |
+| Seat map | a `radio` group, taken seats `disabled` | `kind="seats"`, `data-cols`, `data-aisle` |
+
 ## Ideas this points at, not built yet
 
 - More colour pickers: one that takes colours from an uploaded image, a gradient of two colours, recent colours, alpha.
 - A date picker with a price or a status under each day, and a range over two inputs (the date pickers page has the hotel version).
-- A duration (hours and minutes that isn't a time of day). The dial for a time is built.
 - Wheels that wrap round (59 back to 00), as iOS does for hours and minutes.
-- A signature or a drawing pad that writes a PNG into a file input.
-- A seat or table picker over a radio group, and a body-part picker for a clinic form (an image map over radios).
+- A body-part picker for a clinic form (an image map over radios). The seat map is built.
+- A typed-name fallback beside the signature pad, for people who can't draw one.
 
 - A date of birth as three fields over one hidden-from-sight date input, with `bday-day`, `bday-month`, `bday-year`.
 - "At least one of these" for a checkbox group, as a validity rule on the fieldset's wrapper.
-- A colour input with alpha, once I've checked what the `alpha` attribute does in Chrome.
+- A colour input with alpha, once Chrome has the `alpha` attribute (see the week of 2026-12-24).
 - A file input that can remove one file from several, by rebuilding `files` from a `DataTransfer`.
 - A two-step sign-in (email, then password) that a password manager still follows.
 - Passkeys with a real server behind `autocomplete="username webauthn"`.
