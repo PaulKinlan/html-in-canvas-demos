@@ -19,7 +19,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `nebula-type-perf` after 2.5 seconds.
+- Speed on a phone. On a device with Chrome 159 it drew 59 paints a second at 960 px wide, 2026-12-23. The page sends `nebula-type-perf` after 2.5 seconds.
 - If the gas at half the frame rate shows as a stutter on a phone.
 
 ## Open ideas
