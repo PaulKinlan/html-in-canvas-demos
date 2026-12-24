@@ -10,7 +10,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can you read it? | Down to 58 px type, with the pins 5 px apart. Small letters stood too tall and hid each other, so their height goes down with the type size |
 | Can a finger push the pins too? | Yes. The pins get the whole line that the finger went along since the last frame, so a quick drag leaves no gaps |
 | What if the words are too long? | The type gets smaller, down to 58 px, and past that the page says that the end is hidden |
-| How fast is it? | 7.8 frames a second in the test browser at scale 3 |
+| How fast is it? | 7.8 frames a second in the test browser at scale 3. 59 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-24 |
 | Does it stop? | Yes, 40 s after the last input. 0 frames drawn at rest |
 
 ## Facts for the index
@@ -19,7 +19,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `pin-art-perf` after 2.5 seconds.
+- Nothing left.
 
 ## Open ideas
 

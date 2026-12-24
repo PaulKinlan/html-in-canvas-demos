@@ -11,7 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Do letters move separately? | Yes, when there's a gap of at least one square of the grid between them (live check). Very close letters are joined |
 | What went wrong? | A quick pull made ripples that looked like crumpled foil. A force against neighbours going at different speeds took them out. A very long pull folded the grid over itself, so the pull is limited to 84 px |
 | What if the words are too long? | The type gets smaller, down to 54 px, and past that the page says that the end is hidden |
-| How fast is it? | 15.2 frames a second in the test browser at scale 3 |
+| How fast is it? | 15.2 frames a second in the test browser at scale 3. 68 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-24 |
 | Does it stop? | Yes, when it has stopped wobbling, 22 s after the last input. 0 frames drawn at rest |
 
 ## Facts for the index
@@ -20,7 +20,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `jelly-type-perf` after 2.5 seconds.
 - If two-finger pulls would feel right. Only one finger works.
 
 ## Open ideas
