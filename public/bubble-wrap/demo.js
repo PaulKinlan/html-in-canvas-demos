@@ -71,9 +71,9 @@ const scene = pageScene(canvas, page, {
 
 // #region hand
 const wake = () => { stirred = true; scene.wake(); }, held = new Map(), fingers = new Map(); let sound = null;
-/** A pop: a very short burst of noise, a bit different each time. */
+/** A pop: a very short burst of noise, a bit different each time. A phone won't make a sound or shake until your first touch has ended. */
 function pop() {
-  navigator.vibrate?.(9); if (!sound) { try { sound = new AudioContext(); } catch { return; } } if (sound.state === 'suspended') sound.resume(); const t = sound.currentTime, n = Math.floor(sound.sampleRate * 0.05), buffer = sound.createBuffer(1, n, sound.sampleRate), d = buffer.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / n * 9);
+  if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(9); if (!sound) { try { sound = new AudioContext(); } catch { return; } } if (sound.state !== 'running') { sound.resume().catch(() => {}); return; } const t = sound.currentTime, n = Math.floor(sound.sampleRate * 0.05), buffer = sound.createBuffer(1, n, sound.sampleRate), d = buffer.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / n * 9);
   const from = new AudioBufferSourceNode(sound, { buffer }), tone = new BiquadFilterNode(sound, { type: 'bandpass', frequency: 700 + Math.random() * 900 + (34 - gap) * 40, Q: 1.6 }), loud = new GainNode(sound, { gain: 0.55 }); from.connect(tone).connect(loud).connect(sound.destination); from.start(t);
 }
 const press = (id, x, y) => { const b = nearest(x, y, gap); for (const [i, who] of held) if (who === id) held.delete(i); if (!b || b.d > gap * 0.47 || !inside(b.c, b.r)) return; const i = b.r * ACROSS + b.c; if (to[i] && !delay[i]) { held.set(i, id); return i; } };
@@ -83,7 +83,7 @@ dragDraws(canvas, (target) => !target.closest('label, button') && document.activ
 // It gives a bit under your finger first, and pops a moment later. Dragging pops whatever you go over.
 canvas.addEventListener('pointerdown', (e) => { if (e.target.closest?.('label, button') || document.activeElement === words && e.target === words) return; const p = at(e), i = press(e.pointerId, ...p); fingers.set(e.pointerId, p); if (i !== undefined) { wake(); setTimeout(() => burst(i), reduced.matches ? 0 : 70); } });
 addEventListener('pointermove', (e) => { const was = fingers.get(e.pointerId); if (!was) return; const p = at(e), l = Math.hypot(p[0] - was[0], p[1] - was[1]), n = Math.max(1, Math.ceil(l / 6)); for (let k = 1; k <= n; k++) burst(press(e.pointerId, was[0] + (p[0] - was[0]) * k / n, was[1] + (p[1] - was[1]) * k / n)); fingers.set(e.pointerId, p); });
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { fingers.delete(e.pointerId); for (const [i, who] of held) if (who === e.pointerId) setTimeout(() => { held.delete(i); wake(); }, 80); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (sound?.state === 'suspended') sound.resume().catch(() => {}); fingers.delete(e.pointerId); for (const [i, who] of held) if (who === e.pointerId) setTimeout(() => { held.delete(i); wake(); }, 80); });
 /** A new sheet fills up from the top. */
 const renew = (slow = 1) => { for (let r = 0; r < DOWN; r++) for (let c = 0; c < ACROSS; c++) { const i = r * ACROSS + c; if (!to[i]) { if (reduced.matches || !slow) { to[i] = 1; if (!slow) air[i] = 1; } else delay[i] = 0.02 + r * 0.035 + Math.random() * 0.12; } } };
 size.addEventListener('input', () => { gap = 20 + size.valueAsNumber * 0.22; renew(0); delay.fill(0); say(); wake(); });
