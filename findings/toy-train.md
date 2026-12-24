@@ -10,7 +10,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does each line of text get its own track? | It did at first. Gaps of up to 46 px are now filled in before the edge is found, so there's one track round them all |
 | What happens to the train when the text changes? | It carries on from the nearest place on the new track |
 | What if the words are too long? | The type gets smaller, down to 46 px, and the houses get lower. Past that the page says that the end is hidden |
-| How fast is it? | 6.7 frames a second in the test browser at scale 3. The town is drawn again for about a second after an edit, and that was slow until the trees went into a height map of their own |
+| How fast is it? | 6.7 frames a second in the test browser at scale 3. The town is drawn again for about a second after an edit, and that was slow until the trees went into a height map of their own. 47 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-24 |
 | Does it stop? | Yes, 60 s after the last input. 0 frames drawn at rest |
 
 ## Facts for the index
@@ -19,7 +19,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `toy-train-perf` after 2.5 seconds.
 - How smooth it is while typing on a phone, when the town is drawn again.
 
 ## Open ideas
