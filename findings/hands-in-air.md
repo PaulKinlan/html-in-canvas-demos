@@ -28,6 +28,16 @@ Paul was on the PR 218 preview (Chrome 159). His report: 60 frames a second, the
 - Thresholds loosened to 0.4 and 0.6, and the gap is measured flat (the size stays 3D).
 - Not verified: why it failed at 11 ms a frame on Paul's computer. The page now shows the gap, thresholds and outcome under the buttons and sends `hands-in-air-pinch` reports (up to 12 a visit) with the outcome and closest gap.
 
+## Fifth version (24 December, Paul: "you click it once, it still doesn't activate even though it says it has, then it doesn't let you do the next one")
+
+His reports from the PR 224 preview (Chrome 159, tracker 44 to 72 ms a frame): "A pinch on button.next: not clicked: moved 289 px to nothing" (hand size 154 px), "A pinch on button.timer: not clicked: moved 174 px to nothing" (hand 134 px), and one pinch on nothing. The pinch was seen (gaps 0.03 and 0.15), but the hand moved more than its own size while pinched, out of the recipe, before the fingers opened. The readout said "pinching on button.next", which reads as done, while the click waited for the release.
+
+- Fix: the click happens as the fingers meet (`pointerdown`, `pointerup`, `click()` on the control under the pinch). The release only re-arms: the fingers have to open past 0.6 for two tracker frames before the next pinch counts. The readout says "clicked button.next, open your fingers to pinch again" while held, and "ready to pinch" when open.
+- The drift rule from PR 224 is gone.
+- Live checks: a pinch clicks at once, moving the held pinch 125 px and opening adds nothing, half opening (gap 0.44) and closing adds nothing, a full open and new pinch adds one (1, 1, 2, 3); a pinch on a copy of the Next button changes "Step 1 of 5" to "Step 2 of 5" and the next paint event names the drawn element.
+- Real photos through the real tracker (fake camera): each OK-sign frame clicked Next once, step 1 to 4 in the run.
+- Not verified: Paul's hand on this version.
+
 ## Fourth version (24 December, Paul: "I see it saying pinching on button, but then it doesn't click it or update the UI")
 
 The `hands-in-air-pinch` reports from his visits to the PR 218 preview (Chrome 159, tracker 36 ms a frame on the GPU route in the worker) named the cause. 18 pinches: 12 went down on one element and let go over another, 4 clicked, 2 went down on nothing.

@@ -32,11 +32,12 @@ const pointOf = (pts) => [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) /
 // #endregion hand
 
 // #region press
-// One Pincher per drawn root. update() follows the hand each frame. The press lands where the pinch was: as the
-// fingers part, the point between them jumps, so the point is only followed while they are together. end() is
-// for a hand that goes away: 'lift' lets go and clicks, 'cancel' lets go without a click.
+// One Pincher per drawn root. update() follows the hand each frame. A pinch clicks as the fingers meet, on what is
+// between them then. Clicking on release lost most real pinches: the hand drifts while it holds a pinch, and in
+// your tests it was often lowered out of view before opening (drifts of 174 and 289 px), so nothing was clicked.
+// The fingers then have to open past the second threshold before the next pinch counts.
 class Pincher {
-  pinch = false; pressed = null; last = null; start = null; slop = 0; run = 0; gap = 1; minGap = 1; log = [];
+  pinch = false; pressed = null; start = null; run = 0; gap = 1; minGap = 1; log = [];
   constructor(root, { cover = null, focus = true, frames = 1 } = {}) { Object.assign(this, { root, cover, focus, frames }); }
   at(x, y) {
     if (this.cover) this.cover.style.pointerEvents = 'none';
@@ -45,38 +46,29 @@ class Pincher {
     return el && this.root.contains(el) ? el : null;
   }
   send(el, type, x, y, buttons) { el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons })); }
-  /** Feed the hand's points (in client pixels) for one frame. Returns the element pressed on a new pinch, false
+  /** Feed the hand's points (in client pixels) for one frame. Returns the element clicked on a new pinch, false
    *  for a pinch on nothing, null otherwise. */
   update(pts) {
     const p = pointOf(pts), now = pinching(pts, this.pinch);
     this.gap = gapOf(pts); if (this.pinch) this.minGap = Math.min(this.minGap, this.gap);
     this.run = now === this.pinch ? 0 : this.run + 1;   // a change has to hold for `frames` frames
-    if (this.pinch && now) this.last = p;           // followed only while the fingers stay together
     if (this.run < this.frames) return null;
     this.run = 0; this.pinch = now;
-    if (now) {
-      this.last = this.start = p; this.minGap = this.gap; this.slop = handSize(pts);
-      const el = this.pressed = this.at(...p);
-      if (el) { this.send(el, 'pointerdown', ...p, 1); if (this.focus) el.closest('input, textarea, button, select')?.focus({ preventScroll: true }); }
-      return el ?? false;
-    }
-    this.#letGo(true);
-    return null;
+    if (!now) { this.#letGo('opened'); return null; }
+    this.start = p; this.minGap = this.gap;
+    const el = this.pressed = this.at(...p);
+    if (!el) { this.note('nothing under the pinch', null); return false; }
+    this.send(el, 'pointerdown', ...p, 1);
+    if (this.focus) el.closest('input, textarea, button, select')?.focus({ preventScroll: true });
+    this.send(el, 'pointerup', ...p, 0);
+    control(el).click(); this.onpress?.(...p, el);
+    this.note('clicked', el);
+    return el;
   }
-  end(how) { if (this.pinch) { this.pinch = false; this.#letGo(how === 'lift'); } this.run = 0; }
-  // A real hand drifts while it pinches: your test sent back pinches that went down on "Next step" and let go over
-  // the timer below it. So a pinch clicks what it went down on if it lets go over the same control (a label and
-  // its checkbox count as one), or within one hand's size of where it started. Further than that is a drag.
-  #letGo(click) {
-    const el = this.pressed; this.pressed = null;
-    if (!el) { this.note('nothing under the pinch', null); return; }
-    const [x, y] = this.last, under = this.at(x, y), drift = Math.hypot(x - this.start[0], y - this.start[1]);
-    const same = under && control(under) === control(el), near = drift <= this.slop;
-    this.send(el, click ? 'pointerup' : 'pointercancel', ...(same ? this.last : this.start), 0);
-    if (click && (same || near)) { control(el).click(); this.onpress?.(...this.start, el); this.note(same ? 'clicked' : `clicked (let go over ${name(under)})`, el, drift); }
-    else this.note(click ? `not clicked: moved ${drift.toFixed(0)} px to ${name(under)}` : 'cancelled', el, drift);
-  }
-  note(what, el, drift = 0) { this.log.push({ what, on: name(el), minGap: +this.minGap.toFixed(2), drift: Math.round(drift), hand: Math.round(this.slop) }); this.onnote?.(this.log.at(-1)); }
+  /** The hand went away mid pinch. */
+  end() { if (this.pinch) { this.pinch = false; this.#letGo('hand lost'); } this.run = 0; }
+  #letGo(how) { this.pressed = null; this.onrelease?.(how); }
+  note(what, el) { this.log.push({ what, on: name(el), gap: +this.gap.toFixed(2) }); this.onnote?.(this.log.at(-1)); }
 }
 const pincher = new Pincher(card, { cover });
 // #endregion press
@@ -310,12 +302,12 @@ function readout(live) {
   const now = performance.now(); if (now - shownAt < 100) return; shownAt = now;
   const last = pincher.log.length && { what: pincher.log.slice(-3).map((l) => `${l.on}: ${l.what}`).reverse().join(' / ') };
   state.textContent = live
-    ? `Gap ${pincher.gap.toFixed(2)} (press under 0.4, let go over 0.6) · ${pincher.pinch ? `pinching on ${name(pincher.pressed)}` : 'open'} · tracker ${trackMs.toFixed(0)} ms${last ? ` · last pinches: ${last.what}` : ''}`
+    ? `Gap ${pincher.gap.toFixed(2)} (pinch under 0.4, open over 0.6) · ${pincher.pinch ? `clicked ${name(pincher.pressed)}, open your fingers to pinch again` : 'ready to pinch'} · tracker ${trackMs.toFixed(0)} ms${last ? ` · last pinches: ${last.what}` : ''}`
     : `No hand in view${last ? ` · last pinches: ${last.what}` : ''}.`;
 }
 pincher.onnote = (n) => {
   if (mode !== 'camera' || sent >= 12) return; sent++;
-  window.__gfx?.report?.('hands-in-air-pinch', `A pinch on ${n.on}: ${n.what} (closest gap ${n.minGap})`, { ...n, trackMs, route, n: sent });
+  window.__gfx?.report?.('hands-in-air-pinch', `A pinch on ${n.on}: ${n.what} (gap ${n.gap})`, { ...n, trackMs, route, n: sent });
 };
 function wake() { if (!visible || queued || !stage) return; queued = true; requestAnimationFrame(() => { queued = false; canvas.requestPaint(); }); }
 function draw(e) {
@@ -346,7 +338,7 @@ function draw(e) {
       fresh = false;
       const el = pincher.update(hand.map(([x, y, z]) => [b.left + x, b.top + y, z]));
       if (el !== null) said = el ? `Pinched on ${name(el)}.` : 'Pinched on nothing.';
-    } else if (!live) pincher.end('lift');             // the camera lost the hand mid pinch: let go where it was
+    } else if (!live) pincher.end();                   // the camera lost the hand mid pinch
     amount = pincher.pinch ? 1 : Math.max(0, Math.min(0.95, (0.95 - gapOf(hand)) / 0.55));
   }
   if (!stage.begin([0, 0, 0, 1])) return;
@@ -438,28 +430,29 @@ const tests = [
       const box = f.el.querySelector('input'), named = await namedBy(f, () => box.click());
       return need(box.checked && named?.includes(f.el), `Checked: ${box.checked}. The paint event named ${named ? named.map((n) => n.localName).join(', ') : 'nothing'}.`);
     } },
-  { name: 'A pinch presses where it was, even though the fingers move apart as it opens', expect: 'pass', why: 'Pinch a pretend hand over a drawn button, open it so the point between the fingers jumps off the button, and count the clicks; then pinch and cancel',
-    run: async () => {
-      const f = await drawn('<button drawable type="button" style="all:revert;width:120px;height:44px">Next</button>', 200, 60);
-      let clicks = 0; f.el.addEventListener('click', () => clicks++);
-      const r = f.el.getBoundingClientRect(), p = new Pincher(f.el, { focus: false });
-      const here = (shape) => { const [px, py] = pointOf(shape); return shape.map(([x, y]) => [r.left + 60 + (x - px) * 40, r.top + 22 + (y - py) * 40]); };
-      const pressed = p.update(here(PINCH)) === f.el;
-      const open = here(PINCH).map((pt, i) => (i === 8 ? [pt[0], pt[1] - 60] : pt));   // the finger lifts away: the midpoint leaves the button
-      p.update(open); const afterOpen = clicks;
-      p.update(here(OPEN)); p.update(here(PINCH)); p.end('cancel');
-      return need(pressed && afterOpen === 1 && clicks === 1 && !p.pinch, `Pinch pressed the button: ${pressed}. Clicks after the fingers parted off the button: ${afterOpen}. After a second pinch that was cancelled: ${clicks}.`);
-    } },
-  { name: 'A pinch that drifts off the button while held still clicks it, and a long drag doesn\'t', expect: 'pass', why: 'Pinch over a drawn button, move the pinched hand down off it by less than the hand\'s size and open; then pinch and drag three hand sizes away',
+  { name: 'A pinch clicks once as the fingers meet, however the hand moves before it opens', expect: 'pass', why: 'Pinch a pretend hand over a drawn button and count clicks: at once, after the held pinch moves 125 px off it, after the fingers half open and close again, and after they open fully and pinch again',
     run: async () => {
       const f = await drawn('<div drawable style="width:200px"><button type="button" style="all:revert;width:120px;height:44px">Next</button><p style="margin:0;height:60px">Below</p></div>', 200, 110);
       const btn = f.el.querySelector('button'); let clicks = 0; btn.addEventListener('click', () => clicks++);
       const r = btn.getBoundingClientRect(), p = new Pincher(f.el, { focus: false });
-      const here = (shape, dy) => { const [px, py] = pointOf(shape); return shape.map(([x, y]) => [r.left + 60 + (x - px) * 40, r.top + 22 + dy + (y - py) * 40]); };
-      const pressed = p.update(here(PINCH, 0)) === btn;
-      p.update(here(PINCH, 34)); p.update(here(OPEN, 34)); const drifted = clicks;
-      p.update(here(PINCH, 0)); p.update(here(PINCH, 125)); p.update(here(OPEN, 125));
-      return need(pressed && drifted === 1 && clicks === 1, `Pinch pressed the button: ${pressed}. Clicks after drifting 34 px below it (hand size 40 px): ${drifted}. After a 125 px drag: ${clicks}. Log: ${p.log.map((l) => l.what).join('; ')}.`);
+      const mid = OPEN.map((q, i) => [q[0] + (PINCH[i][0] - q[0]) * 0.62, q[1] + (PINCH[i][1] - q[1]) * 0.62]);
+      const here = (shape, dy = 0) => { const [px, py] = pointOf(shape); return shape.map(([x, y]) => [r.left + 60 + (x - px) * 40, r.top + 22 + dy + (y - py) * 40]); };
+      const got = [];
+      p.update(here(PINCH)); got.push(clicks);
+      p.update(here(PINCH, 125)); p.update(here(OPEN, 125)); got.push(clicks);
+      p.update(here(PINCH)); p.update(here(mid)); p.update(here(PINCH)); got.push(clicks);
+      p.update(here(OPEN)); p.update(here(PINCH)); got.push(clicks);
+      return need(got.join() === '1,1,2,3', `Clicks at the pinch: ${got[0]}. After moving the held pinch 125 px off and opening: ${got[1]}. After a new pinch, half opening and closing again: ${got[2]} (2 expected: the half open doesn't count). After opening fully and pinching again: ${got[3]}.`);
+    } },
+  { name: 'A click from a pinch moves the recipe on a step and redraws it', expect: 'pass', why: 'Pinch over a copy of the recipe\'s Next button wired the same way, and check the step text and that the next paint event names the button',
+    run: async () => {
+      const f = await drawn('<div drawable style="width:220px;font:15px system-ui"><p class="n">Step 1 of 5</p><button type="button" style="all:revert;width:120px;height:44px">Next</button></div>', 220, 100);
+      const btn = f.el.querySelector('button'), n = f.el.querySelector('.n'); let step = 1;
+      btn.addEventListener('click', () => { step++; n.textContent = `Step ${step} of 5`; });
+      const r = btn.getBoundingClientRect(), p = new Pincher(f.el, { focus: false });
+      const [px, py] = pointOf(PINCH), at = PINCH.map(([x, y]) => [r.left + 60 + (x - px) * 40, r.top + 22 + (y - py) * 40]);
+      const named = (await namedBy(f, () => p.update(at)) ?? []).map(name);
+      return need(n.textContent === 'Step 2 of 5' && named.length > 0, `Text after the pinch: ${n.textContent}. The next paint event named: ${named.join(', ') || 'nothing'}.`);
     } },
   { name: 'The pinch test lets go only when the fingers part well apart', expect: 'pass', why: 'Run pinching() on the open hand, the pinched hand and a hand 62% of the way between, starting from both states',
     run: async () => {
