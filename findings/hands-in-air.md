@@ -28,6 +28,15 @@ Paul was on the PR 218 preview (Chrome 159). His report: 60 frames a second, the
 - Thresholds loosened to 0.4 and 0.6, and the gap is measured flat (the size stays 3D).
 - Not verified: why it failed at 11 ms a frame on Paul's computer. The page now shows the gap, thresholds and outcome under the buttons and sends `hands-in-air-pinch` reports (up to 12 a visit) with the outcome and closest gap.
 
+## Seventh version (24 December, Paul on the phone: "Accuracy is worse now")
+
+Reports from that visit (Android Chrome 161, camera 480 by 640): `hands-in-air-route` "kept the GPU route (GPU 44 ms, CPU 62 ms)"; `hands-in-air-perf` 10 hands a second, 14 pictures a second, 65 ms a frame. All 7 pinches clicked, on button.next (4), label, button.timer and form.recipe (the card's background, gap 0.4). Earlier the same visit landed on div.clockrow.
+
+- So the speed change worked on the phone (tracker 44 to 65 ms, from 74 to 175 ms), and the aim got worse. Cause, not measured: with 10 points a second and no smoothing, the hand jumps, and a pinch lands wherever the point between the fingertips is on the frame the pinch is confirmed, after the hand has moved as the fingers closed.
+- Fix: a One Euro filter on the points (min cutoff 1.2 Hz, beta 6, in camera-frame units); an aim lock in `Pincher` (the aim stops following the hand when the gap drops under 0.65, the click goes there, opening past 0.75 frees it); a ring in the shader at the aim (thin, thick when held, a dot while pinched).
+- New live check: start closing over a button, finish the pinch 50 px lower over a paragraph; the button gets the click. It fails without the lock.
+- Not verified: the aim on the phone.
+
 ## Sixth version (24 December, Paul on the phone: "Can we look to speed it up, it's pretty slow on mobile")
 
 His reports from the PR 224 preview on Android Chrome 161 (canvas 1248 by 1860): 52 and 59 pictures a second, tracker 175 and 74 ms a frame on the GPU route in the worker (9 and 35 hands in the first 3 s). The drawing kept up; the tracker didn't.
