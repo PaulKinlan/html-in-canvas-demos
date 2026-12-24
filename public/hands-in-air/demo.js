@@ -25,7 +25,7 @@ const handSize = (pts) => Math.max(dist(pts[0], pts[9]), dist(pts[5], pts[17]) *
 export const gapOf = (pts) => Math.hypot(pts[4][0] - pts[8][0], pts[4][1] - pts[8][1]) / handSize(pts);
 /** Whether a hand is pinching, with a gap between the two thresholds so it doesn't flicker. MediaPipe gave 0.13
  *  to 0.17 for three photos of thumb and finger touching and about 1.0 for open hands. */
-export function pinching(pts, was) { const g = gapOf(pts); return was ? g < 0.6 : g < 0.4; }
+export function pinching(pts, was) { const g = gapOf(pts); return was ? g < 0.5 : g < 0.4; }
 const name = (el) => el ? `${el.localName}${el.className ? `.${String(el.className).split(' ')[0]}` : ''}` : 'nothing';
 const control = (el) => { const c = el.closest('label, button, input, select, textarea, a') ?? el; return c.control ?? c; };
 const pointOf = (pts) => [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) / 2];
@@ -35,7 +35,7 @@ const pointOf = (pts) => [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) /
 // One Pincher per drawn root. update() follows the hand each frame. A pinch clicks as the fingers meet, on what is
 // between them then. Clicking on release lost most real pinches: the hand drifts while it holds a pinch, and in
 // your tests it was often lowered out of view before opening (drifts of 174 and 289 px), so nothing was clicked.
-// The fingers then have to open past the second threshold before the next pinch counts.
+// The fingers then have to open past the second threshold (0.5) before the next pinch counts.
 class Pincher {
   pinch = false; pressed = null; start = null; run = 0; gap = 1; minGap = 1; log = [];
   constructor(root, { cover = null, focus = true, frames = 1 } = {}) { Object.assign(this, { root, cover, focus, frames }); }
@@ -302,7 +302,7 @@ function readout(live) {
   const now = performance.now(); if (now - shownAt < 100) return; shownAt = now;
   const last = pincher.log.length && { what: pincher.log.slice(-3).map((l) => `${l.on}: ${l.what}`).reverse().join(' / ') };
   state.textContent = live
-    ? `Gap ${pincher.gap.toFixed(2)} (pinch under 0.4, open over 0.6) · ${pincher.pinch ? `clicked ${name(pincher.pressed)}, open your fingers to pinch again` : 'ready to pinch'} · tracker ${trackMs.toFixed(0)} ms${last ? ` · last pinches: ${last.what}` : ''}`
+    ? `Gap ${pincher.gap.toFixed(2)} (pinch under 0.4, open over 0.5) · ${pincher.pinch ? `clicked ${name(pincher.pressed)}, open your fingers to pinch again` : 'ready to pinch'} · tracker ${trackMs.toFixed(0)} ms${last ? ` · last pinches: ${last.what}` : ''}`
     : `No hand in view${last ? ` · last pinches: ${last.what}` : ''}.`;
 }
 pincher.onnote = (n) => {

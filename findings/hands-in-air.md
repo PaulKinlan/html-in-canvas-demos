@@ -34,6 +34,7 @@ His reports from the PR 224 preview (Chrome 159, tracker 44 to 72 ms a frame): "
 
 - Fix: the click happens as the fingers meet (`pointerdown`, `pointerup`, `click()` on the control under the pinch). The release only re-arms: the fingers have to open past 0.6 for two tracker frames before the next pinch counts. The readout says "clicked button.next, open your fingers to pinch again" while held, and "ready to pinch" when open.
 - The drift rule from PR 224 is gone.
+- Paul, after trying it: "it's better - I think the sensetivity to reset (i.e, the amount of distance) is too high". The open threshold went from 0.6 to 0.5 of the hand's size (press stays under 0.4). His pinches reported gaps of 0.02 to 0.28.
 - Live checks: a pinch clicks at once, moving the held pinch 125 px and opening adds nothing, half opening (gap 0.44) and closing adds nothing, a full open and new pinch adds one (1, 1, 2, 3); a pinch on a copy of the Next button changes "Step 1 of 5" to "Step 2 of 5" and the next paint event names the drawn element.
 - Real photos through the real tracker (fake camera): each OK-sign frame clicked Next once, step 1 to 4 in the run.
 - Not verified: Paul's hand on this version.
