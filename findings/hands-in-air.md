@@ -28,6 +28,57 @@ Paul was on the PR 218 preview (Chrome 159). His report: 60 frames a second, the
 - Thresholds loosened to 0.4 and 0.6, and the gap is measured flat (the size stays 3D).
 - Not verified: why it failed at 11 ms a frame on Paul's computer. The page now shows the gap, thresholds and outcome under the buttons and sends `hands-in-air-pinch` reports (up to 12 a visit) with the outcome and closest gap.
 
+## Seventh version (24 December, Paul on the phone: "Accuracy is worse now")
+
+Reports from that visit (Android Chrome 161, camera 480 by 640): `hands-in-air-route` "kept the GPU route (GPU 44 ms, CPU 62 ms)"; `hands-in-air-perf` 10 hands a second, 14 pictures a second, 65 ms a frame. All 7 pinches clicked, on button.next (4), label, button.timer and form.recipe (the card's background, gap 0.4). Earlier the same visit landed on div.clockrow.
+
+- So the speed change worked on the phone (tracker 44 to 65 ms, from 74 to 175 ms), and the aim got worse. Cause, not measured: with 10 points a second and no smoothing, the hand jumps, and a pinch lands wherever the point between the fingertips is on the frame the pinch is confirmed, after the hand has moved as the fingers closed.
+- Fix: a One Euro filter on the points (min cutoff 1.2 Hz, beta 6, in camera-frame units); an aim lock in `Pincher` (the aim stops following the hand when the gap drops under 0.65, the click goes there, opening past 0.75 frees it); a ring in the shader at the aim (thin, thick when held, a dot while pinched).
+- New live check: start closing over a button, finish the pinch 50 px lower over a paragraph; the button gets the click. It fails without the lock.
+- Not verified: the aim on the phone.
+
+## Sixth version (24 December, Paul on the phone: "Can we look to speed it up, it's pretty slow on mobile")
+
+His reports from the PR 224 preview on Android Chrome 161 (canvas 1248 by 1860): 52 and 59 pictures a second, tracker 175 and 74 ms a frame on the GPU route in the worker (9 and 35 hands in the first 3 s). The drawing kept up; the tracker didn't.
+
+- The worker times the first 8 frames with a hand on the GPU route. Over 45 ms (median), it starts the CPU route, times 8 more and keeps the faster, closing the other. It reports `hands-in-air-route` with both times. Measured headless (SwiftShader, fake camera with real hand photos): GPU about 470 ms, CPU about 90 ms, kept CPU; pinches still clicked Next on every cycle.
+- With the camera on, the scene is drawn only when the tracker returns, not every frame, so the phone's GPU isn't busy with a full-screen shader at 60 frames a second while the GPU route of the tracker runs. Frames go to the worker from `requestVideoFrameCallback()`, one in flight.
+- `hands-in-air-perf` now reports hands a second, pictures a second, the route and the camera's size, after 5 s.
+- Not verified: the speed on the phone with either route. Not tried: a smaller camera frame (MediaPipe crops and scales the hand itself), drawing the scene at fewer pixels (would need a change to the shared `lib/element-gl.js`).
+
+## Fifth version (24 December, Paul: "you click it once, it still doesn't activate even though it says it has, then it doesn't let you do the next one")
+
+His reports from the PR 224 preview (Chrome 159, tracker 44 to 72 ms a frame): "A pinch on button.next: not clicked: moved 289 px to nothing" (hand size 154 px), "A pinch on button.timer: not clicked: moved 174 px to nothing" (hand 134 px), and one pinch on nothing. The pinch was seen (gaps 0.03 and 0.15), but the hand moved more than its own size while pinched, out of the recipe, before the fingers opened. The readout said "pinching on button.next", which reads as done, while the click waited for the release.
+
+- Fix: the click happens as the fingers meet (`pointerdown`, `pointerup`, `click()` on the control under the pinch). The release only re-arms: the fingers have to open past 0.6 for two tracker frames before the next pinch counts. The readout says "clicked button.next, open your fingers to pinch again" while held, and "ready to pinch" when open.
+- The drift rule from PR 224 is gone.
+- Paul, after trying it: "it's better - I think the sensetivity to reset (i.e, the amount of distance) is too high". The open threshold went from 0.6 to 0.5 of the hand's size (press stays under 0.4). His pinches reported gaps of 0.02 to 0.28.
+- Live checks: a pinch clicks at once, moving the held pinch 125 px and opening adds nothing, half opening (gap 0.44) and closing adds nothing, a full open and new pinch adds one (1, 1, 2, 3); a pinch on a copy of the Next button changes "Step 1 of 5" to "Step 2 of 5" and the next paint event names the drawn element.
+- Real photos through the real tracker (fake camera): each OK-sign frame clicked Next once, step 1 to 4 in the run.
+- Not verified: Paul's hand on this version.
+
+## Fourth version (24 December, Paul: "I see it saying pinching on button, but then it doesn't click it or update the UI")
+
+The `hands-in-air-pinch` reports from his visits to the PR 218 preview (Chrome 159, tracker 36 ms a frame on the GPU route in the worker) named the cause. 18 pinches: 12 went down on one element and let go over another, 4 clicked, 2 went down on nothing.
+
+| Went down on | Let go over | Closest gap |
+|---|---|---|
+| button.next | span.clock | 0.11 |
+| button.next | button.back | 0.08 |
+| button.timer | form.recipe | 0.08 |
+| label | input | 0.06 |
+| input | label | 0.02 |
+| button.back | label | 0.08 |
+| span.clock | div.clockrow | 0.21 |
+
+The four that clicked were a label (which ticks its checkbox), `button.back` (on step 1, where Back does nothing) and the card's background twice, so none moved the recipe on a step.
+
+- The pinch was detected every time (gaps far under 0.4). The click needed the release point, followed while pinched, to be over the very element pressed, and a real hand drifts down while pinching. A label and its checkbox also counted as different elements.
+- Fix: the click goes to the control it went down on (`label.control` counts as the label) if the release is over the same control or within one hand's size (palm length, in client pixels) of where the pinch started. A longer move counts as a drag and doesn't click. The fingerprint goes where the pinch started.
+- New live check: a pinch moved 34 px down off a 44 px button with a 40 px hand still clicks once; a 125 px drag doesn't. It fails on the previous code.
+- The reports now carry the drift in pixels and the hand's size, and the readout shows the last three pinches.
+- Not verified: Paul's real hand after this change.
+
 ## Things that bit
 
 - The first hand shadow was blurred by up to 28 px, which turned the fingers into faint lines and lost the palm. The blur now goes from 1.5 to 10.5 px with the hand's height.
