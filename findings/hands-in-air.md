@@ -28,6 +28,15 @@ Paul was on the PR 218 preview (Chrome 159). His report: 60 frames a second, the
 - Thresholds loosened to 0.4 and 0.6, and the gap is measured flat (the size stays 3D).
 - Not verified: why it failed at 11 ms a frame on Paul's computer. The page now shows the gap, thresholds and outcome under the buttons and sends `hands-in-air-pinch` reports (up to 12 a visit) with the outcome and closest gap.
 
+## Sixth version (24 December, Paul on the phone: "Can we look to speed it up, it's pretty slow on mobile")
+
+His reports from the PR 224 preview on Android Chrome 161 (canvas 1248 by 1860): 52 and 59 pictures a second, tracker 175 and 74 ms a frame on the GPU route in the worker (9 and 35 hands in the first 3 s). The drawing kept up; the tracker didn't.
+
+- The worker times the first 8 frames with a hand on the GPU route. Over 45 ms (median), it starts the CPU route, times 8 more and keeps the faster, closing the other. It reports `hands-in-air-route` with both times. Measured headless (SwiftShader, fake camera with real hand photos): GPU about 470 ms, CPU about 90 ms, kept CPU; pinches still clicked Next on every cycle.
+- With the camera on, the scene is drawn only when the tracker returns, not every frame, so the phone's GPU isn't busy with a full-screen shader at 60 frames a second while the GPU route of the tracker runs. Frames go to the worker from `requestVideoFrameCallback()`, one in flight.
+- `hands-in-air-perf` now reports hands a second, pictures a second, the route and the camera's size, after 5 s.
+- Not verified: the speed on the phone with either route. Not tried: a smaller camera frame (MediaPipe crops and scales the hand itself), drawing the scene at fewer pixels (would need a change to the shared `lib/element-gl.js`).
+
 ## Fifth version (24 December, Paul: "you click it once, it still doesn't activate even though it says it has, then it doesn't let you do the next one")
 
 His reports from the PR 224 preview (Chrome 159, tracker 44 to 72 ms a frame): "A pinch on button.next: not clicked: moved 289 px to nothing" (hand size 154 px), "A pinch on button.timer: not clicked: moved 174 px to nothing" (hand 134 px), and one pinch on nothing. The pinch was seen (gaps 0.03 and 0.15), but the hand moved more than its own size while pinched, out of the recipe, before the fingers opened. The readout said "pinching on button.next", which reads as done, while the click waited for the release.

@@ -93,11 +93,17 @@ async function useCamera() {
       worker.onmessage = onHand;
     }
     setMode('camera');
+    // Frames go to the tracker as the camera makes them, not from the drawing loop: with the camera on, the scene
+    // is drawn only when the tracker has a new hand, so the phone's GPU is left for the tracker.
+    const tick = () => { if (mode !== 'camera') return; sendFrame(); video.requestVideoFrameCallback(tick); };
+    video.requestVideoFrameCallback(tick);
     say(`Hand tracker ready (MediaPipe, ${route} route, in a worker). Hold a hand up to the camera and pinch your thumb and first finger over a button.`);
   } catch (e) { say(`The camera or the hand tracker didn't start (${e.name ?? 'Error'}: ${e.message}). The pretend hand still works.`); window.__gfx?.report?.('hands-in-air-start', String(e.message), {}); }
 }
 let raw = null;
+let times = null;
 function onHand(e) {
+  if (e.data.type === 'route') { route = e.data.route; times = e.data.times; window.__gfx?.report?.('hands-in-air-route', `The tracker kept the ${route} route (${Object.entries(times).map(([k, v]) => `${k} ${typeof v === 'number' ? `${v.toFixed(0)} ms` : v}`).join(', ')})`, { route, ...times }); return; }
   busy = false;
   if (e.data.type === 'error') { say(`The hand tracker stopped (${e.data.message}).`); window.__gfx?.report?.('hands-in-air-error', e.data.message, {}); return; }
   trackMs = trackMs * 0.85 + e.data.ms * 0.15; detected++;
@@ -136,7 +142,7 @@ for (const t of ['pointerup', 'pointercancel']) cover.addEventListener(t, (e) =>
 });
 cover.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { pincher.end('cancel'); fake = null; wake(); } });
 function setMode(m) {
-  pincher.end('cancel'); mode = m; cover.hidden = m !== 'pretend'; fake = null; hand = null; raw = null;
+  pincher.end('cancel'); mode = m; camStart = null; reported = false; cover.hidden = m !== 'pretend'; fake = null; hand = null; raw = null;
   pincher.frames = m === 'camera' ? 2 : 1;
   $('pretend').setAttribute('aria-pressed', String(m === 'pretend'));
   if (m !== 'camera' && video?.srcObject) { video.srcObject.getTracks().forEach((t) => t.stop()); video.srcObject = null; }
@@ -289,7 +295,7 @@ const asDOM = (M) => new DOMMatrix([M[0], M[3], 0, M[6], M[1], M[4], 0, M[7], 0,
 // #endregion tablet
 
 // #region draw
-let stage = null, camTex = null, visible = false, queued = false, placed = '', show = 0, amount = 0, last = 0, frames = 0, active = 0, reported = false, T = null;
+let stage = null, camTex = null, visible = false, queued = false, placed = '', show = 0, amount = 0, last = 0, draws = 0, camStart = null, reported = false, T = null;
 const prints = new Float32Array(32); let printAt = 0;
 pincher.onpress = (x, y) => {                          // a floury fingerprint where the press landed
   const b = canvas.getBoundingClientRect(), [u, v] = apply(T.inv, x - b.left, y - b.top);
@@ -302,7 +308,7 @@ function readout(live) {
   const now = performance.now(); if (now - shownAt < 100) return; shownAt = now;
   const last = pincher.log.length && { what: pincher.log.slice(-3).map((l) => `${l.on}: ${l.what}`).reverse().join(' / ') };
   state.textContent = live
-    ? `Gap ${pincher.gap.toFixed(2)} (pinch under 0.4, open over 0.5) · ${pincher.pinch ? `clicked ${name(pincher.pressed)}, open your fingers to pinch again` : 'ready to pinch'} · tracker ${trackMs.toFixed(0)} ms${last ? ` · last pinches: ${last.what}` : ''}`
+    ? `Gap ${pincher.gap.toFixed(2)} (pinch under 0.4, open over 0.5) · ${pincher.pinch ? `clicked ${name(pincher.pressed)}, open your fingers to pinch again` : 'ready to pinch'} · tracker ${route} ${trackMs.toFixed(0)} ms${last ? ` · last pinches: ${last.what}` : ''}`
     : `No hand in view${last ? ` · last pinches: ${last.what}` : ''}.`;
 }
 pincher.onnote = (n) => {
@@ -317,7 +323,7 @@ function draw(e) {
   }
   const W = canvas.clientWidth, H = canvas.clientHeight, now = performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
   T = tablet(W, H);
-  if (mode === 'camera') { sendFrame(); hand = cameraHand(W, H); }
+  if (mode === 'camera') { hand = cameraHand(W, H); draws++; }
   if (mode === 'pretend' && fake) {
     if (fake.touch && now - fake.since > 350) fake.amount = Math.min(1, fake.amount + dt * 8);
     if (!fake.touch) fake.amount = fakeDown ? 1 : 0;
@@ -362,11 +368,14 @@ function draw(e) {
   const key = `${W}x${H}/${canvas.width}/${T.cw}x${T.ch}`;
   if (key !== placed) { placed = key; const q = geometryUnit(canvas, card, T.cw); canvas.updateElementGeometry(card, { canvasTransform: new DOMMatrix().scale(q, q).multiply(asDOM(T.M)) }); card.toggleAttribute('data-hit'); }
   const printing = [...Array(8).keys()].some((i) => prints[i * 4 + 3] > 0 && now / 1000 - prints[i * 4 + 2] < 0.3);
-  if (mode === 'camera' || (mode === 'pretend' && fake) || show > 0.01 || printing) {
-    wake();
-    if (dt && mode === 'camera') { frames++; active += dt; }
-    if (!reported && active > 3) { reported = true; window.__gfx?.report?.('hands-in-air-perf', `${(frames / active).toFixed(0)} frames a second, the hand tracker (${route}, in a worker) took ${trackMs.toFixed(0)} ms a frame`, { w: canvas.width, h: canvas.height, fps: frames / active, trackMs, detected, route }); }
-  } else last = 0;
+  if (mode === 'camera' && !camStart) camStart = { t: now, draws, detected };
+  if (mode === 'camera' && !reported && now - camStart.t > 5000) {
+    reported = true;
+    const s = (now - camStart.t) / 1000, fps = (draws - camStart.draws) / s, hz = (detected - camStart.detected) / s;
+    window.__gfx?.report?.('hands-in-air-perf', `${hz.toFixed(0)} hands a second from the tracker (${route}, in a worker, ${trackMs.toFixed(0)} ms each), ${fps.toFixed(0)} pictures a second`, { w: canvas.width, h: canvas.height, fps, hz, trackMs, detected, route, video: video ? `${video.videoWidth}x${video.videoHeight}` : '' });
+  }
+  if ((mode === 'pretend' && fake) || (show > 0.01 && show < 0.99) || printing) wake();   // with the camera, the tracker's next hand wakes it
+  else last = 0;
   if (mode === 'camera') readout(live);
   else if (said) state.textContent = said;
 }
