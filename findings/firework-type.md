@@ -11,7 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Do letters that are already up stay up while typing? | Yes. The letter in each position keeps its time, and only new ones launch |
 | Can it be done without flashes? | The sky never lights up as a whole. The letters go up 0.36 s apart and the glow stays round each burst |
 | What if the words are too long? | The type gets smaller, down to 50 px, and past that the page says that the end is hidden. The most letters that go up is 48 |
-| How fast is it? | 10.5 frames a second in the test browser at scale 3 |
+| How fast is it? | 10.5 frames a second in the test browser at scale 3. 58 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-24 |
 | Does it stop? | Yes, 45 s after the last input and only while the words are up. 0 frames drawn at rest |
 
 ## Facts for the index
@@ -20,7 +20,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `firework-type-perf` after 2.5 seconds.
 - If the bursts are gentle enough for people who are sensitive to flashing.
 
 ## Open ideas
