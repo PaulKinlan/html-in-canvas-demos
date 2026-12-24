@@ -35,6 +35,15 @@ ${options.map(([value, text, on]) => `      <label><input type="checkbox" name="
     </div>
   </fieldset>
 </canvas-input>`;
+const seatMap = (id, legend, name, options, cols = 4, aisle = 2) => `<canvas-input kind="seats" data-cols="${cols}" data-aisle="${aisle}">
+  <fieldset>
+    <legend>${legend}</legend>
+    <div class="options">
+${options.map(([value, text, on, taken]) => `      <label><input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''}${taken ? ' disabled' : ''}${value === options[0][0] ? ' required' : ''}>Seat ${text}${taken ? ', taken' : ''}</label>`).join('\n')}
+    </div>
+  </fieldset>
+</canvas-input>`;
+const KM = '/lib/canvas-input-kinds-more.js';
 const KP = '/lib/canvas-input-kinds-pro.js', WH = '/lib/canvas-input-pickers-wheel.js';
 const GOVUK_NUMBER = 'https://technology.blog.gov.uk/2020/02/24/why-the-gov-uk-design-system-team-changed-the-input-type-for-numbers/';
 const GOVUK_DATES = 'https://design-system.service.gov.uk/patterns/dates/';
@@ -192,8 +201,9 @@ export const TYPES = [
     pro: [
       ['Fitness apps ask for a weight with a tape you drag under a pointer. Flick it and it carries on. The field above it can still be typed in.', f('p-weight', 'Weight', 'type="number" name="weight" min="30" max="200" step="0.1" value="72.5" data-unit=" kg"', '', 'ruler')],
       ['The same tape in whole centimetres.', f('p-height', 'Height', 'type="number" name="height" min="100" max="220" step="1" value="175" data-unit=" cm"', '', 'ruler')],
+      ['A timer on iOS is a countdown picker: hours and minutes that aren\'t a time of day. The input holds minutes.', f('p-cook', 'Cooking time', 'type="number" name="cook" min="5" max="480" step="5" value="90"', '', 'duration')],
     ],
-    proCode: [[`${KP}#ruler`, 'The tape, its flick and its ticks.']],
+    proCode: [[`${KP}#ruler`, 'The tape, its flick and its ticks.'], [`${KM}#duration`, 'The duration: minutes in the input, two wheels under it.']],
     more: [
       f('x-qty', 'Quantity in the basket', 'type="number" name="qty" min="1" max="99" step="1" value="1"'),
       f('x-price', 'Your offer', 'type="number" name="offer" min="0" step="5" value="250" data-format="currency:GBP"'),
@@ -281,8 +291,9 @@ export const TYPES = [
     tokens: [],
     pro: [
       ['Feedback screens in apps ask with faces. Five radios, and the canvas bends each mouth.', radios('mood', 'How was your stay?', 'stay', [['1', 'Awful'], ['2', 'Poor'], ['3', 'OK'], ['4', 'Good', true], ['5', 'Great']])],
+      ['Airline and cinema apps show a seat map. Each seat is a radio, and a seat that\'s taken is a disabled one.', seatMap('p-seat', 'Choose your seat', 'seat', [['1A', '1A'], ['1B', '1B', false, true], ['1C', '1C'], ['1D', '1D'], ['2A', '2A'], ['2B', '2B'], ['2C', '2C', false, true], ['2D', '2D', false, true], ['3A', '3A'], ['3B', '3B'], ['3C', '3C', true], ['3D', '3D'], ['4A', '4A', false, true], ['4B', '4B'], ['4C', '4C'], ['4D', '4D'], ['5A', '5A'], ['5B', '5B'], ['5C', '5C'], ['5D', '5D']])],
     ],
-    proCode: [[`${KP}#mood`, 'The faces.']],
+    proCode: [[`${KP}#mood`, 'The faces.'], [`${KM}#seats`, 'The seat map.']],
     more: [
       radios('cards', 'Delivery', 'speed', [['std', '<b>Standard</b><span>3 to 5 days, free</span>', true], ['next', '<b>Next day</b><span>Order by 8pm, £4.99</span>'], ['slot', '<b>Pick a slot</b><span>A one hour window, £6.99</span>']]),
       radios('segmented', 'Tip', 'tipr', [['0', 'None'], ['10', '10%', true], ['15', '15%'], ['20', '20%']]),
@@ -456,8 +467,9 @@ export const TYPES = [
     tokens: [],
     pro: [
       ['Every profile screen frames a photo in a circle. Choose one, drag it, zoom it. The file stays in the file input and the framed square goes in a hidden input beside it.', f('p-avatar', 'Profile photo', 'type="file" name="photo" accept="image/*"', '', 'avatar')],
+      ['Couriers and banks have you sign on the glass. The drawing goes in the file input as a PNG, so the form uploads it like any file.', f('p-sign', 'Sign for the parcel', 'type="file" name="signature" accept="image/png" required', '', 'signature')],
     ],
-    proCode: [[`${KP}#avatar`, 'Framing the photo.']],
+    proCode: [[`${KP}#avatar`, 'Framing the photo.'], [`${KM}#signature`, 'The signature pad.']],
     more: [
       f('x-receipt', 'Photo of the receipt', 'type="file" name="receipt" accept="image/*" capture="environment"', '<code>capture</code> asks a phone for the camera.'),
       f('x-cv', 'Your CV', 'type="file" name="cv" accept=".pdf,.docx" data-max-size="5"', 'PDF or Word, up to 5 MB.'),
@@ -811,5 +823,63 @@ export const CONTROLS = [
     ],
     code: [[`${KP}#avatar`, 'Framing the photo.']],
     phone: ['The phone\'s own file chooser and camera', 'Dragging the photo with a finger'],
+  },
+  {
+    slug: 'control-duration', name: 'Duration', title: 'A duration picker on input type=number, drawn in a canvas', types: ['number'],
+    ask: '<code>kind="duration"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `A time of day has an input type and a length of time doesn't. "1 h 30 min" ends up as two selects or a text field with a parser. I wanted to know if a <code>number</code> input holding minutes could be the value, with wheels for the hours and minutes on top.`,
+    from: `The countdown mode of iOS's <code>UIDatePicker</code>, which is what the Clock app's timer uses. It was on my list of things not built since the first wheels.`,
+    kept: `The number input holds minutes. <code>min</code>, <code>max</code> and <code>step</code> mean what they always do, <code>required</code> is checked by the browser, and the server gets one number, not two fields to add up. The field can be typed in, and the wheels roll to match.`,
+    how: [
+      `The hours wheel runs from 0 to <code>max</code> divided by 60, and the minutes wheel has a row for each <code>step</code>.`,
+      `Rows that would take the total under <code>min</code> or over <code>max</code> are dimmed, and the minutes wheel is rebuilt when the hours settle.`,
+      `The words beside the label ("1 h 30 min") are the same number read back, so it's clear what 90 means.`,
+      `The wheels are the same columns as <a href="/input-types/control-wheels.html">the date and time wheels</a>, three rows tall.`,
+    ],
+    take: [['number', 2]],
+    more: [
+      f('c-park', 'Parking', 'type="number" name="parking" min="30" max="240" step="30" value="60"', 'Half hours, from 30 minutes to 4 hours.', 'duration'),
+      f('c-meet', 'Meeting length', 'type="number" name="length" min="15" max="180" step="15" value="45" required', 'Quarter hours.', 'duration'),
+    ],
+    code: [[`${KM}#duration`, 'Minutes in the input, two wheels under it.'], [`${WH}#drums`, 'A column that rolls, slows and settles.']],
+    phone: ['How the wheels feel under a finger', 'A screen reader on the two spinbuttons'],
+  },
+  {
+    slug: 'control-signature', name: 'Signature pad', title: 'A signature pad on input type=file, drawn in a canvas', types: ['file'],
+    ask: '<code>kind="signature"</code> on <code>&lt;canvas-input&gt;</code>',
+    lede: `Couriers, banks and rental desks have you sign on the glass. On the web that's a canvas library and a data URL in a hidden field. I wanted the signature to be a file in a file input, so the form uploads it the way it uploads anything.`,
+    from: `Delivery, banking and contract-signing apps.`,
+    kept: `A file input with its name, <code>required</code> and <code>accept</code>. After a stroke it holds one file, <code>signature.png</code>, so <code>FormData</code> has it and a required pad is invalid until someone signs. The input takes no pointer, so the file chooser never opens.`,
+    how: [
+      `Each stroke is a list of points as fractions of the pad's size, so the drawing survives the pad changing width.`,
+      `The wrapper's canvas draws the strokes at every paint, with a curve through the midpoints of each pair of points.`,
+      `When a stroke ends, the strokes are drawn again on a plain canvas 600 px wide, <code>toBlob()</code> makes a PNG, and a <code>DataTransfer</code> puts it in the input's <code>files</code>. That's one read on a pointer release, from a canvas that isn't the drawable one.`,
+      `Under 60 px of line in total the field says the signature is too short. Clear empties the pad and the input.`,
+      `There's no keyboard way to draw. A form that needs one should offer a typed name beside the pad, which this page doesn't do.`,
+    ],
+    take: [['file', 1]],
+    more: [
+      f('c-initial', 'Initial here', 'type="file" name="initials" accept="image/png"', 'Not required.', 'signature'),
+    ],
+    code: [[`${KM}#signature`, 'The pad: the strokes and the picture.'], [`${KM}#signature-file`, 'The drawing put in the file input as a PNG.']],
+    phone: ['Signing with a finger: the line keeping up, and the page not scrolling', 'A stylus'],
+  },
+  {
+    slug: 'control-seats', name: 'Seat map', title: 'A seat map from radio inputs, drawn in a canvas', types: ['radio'],
+    ask: '<code>kind="seats"</code> on <code>&lt;canvas-input&gt;</code>, with <code>data-cols</code> and <code>data-aisle</code>',
+    lede: `Airline and cinema apps let you tap a seat on a map. It's one choice from many where some can't be chosen, which is a radio group with some radios disabled. I wanted the canvas to draw the seats from the radios alone.`,
+    from: `Seat selection in airline, train and cinema apps.`,
+    kept: `A radio group in a fieldset. The value is the seat's name, a taken seat is a <code>disabled</code> radio so the arrow keys skip it, <code>required</code> on the group makes the form wait for a choice, and each radio's label says "Seat 3C" or "Seat 2D, taken" for a screen reader.`,
+    how: [
+      `The labels are laid out by CSS grid, <code>data-cols</code> across, with a wider gap after the <code>data-aisle</code> column. The label text is there but has no size, and the canvas draws the seat's name.`,
+      `Each seat is two rounded rectangles, a back and a cushion. A free seat is an outline, a taken one is grey with a cross, and the chosen one fills with the accent colour and lifts for a moment.`,
+      `The key under the map is drawn by the canvas and hidden from a screen reader, which already has the labels.`,
+    ],
+    take: [['radio', 1]],
+    more: [
+      seatMap('c-row', 'Screen 2, front rows', 'cinema', [['A1', 'A1'], ['A2', 'A2'], ['A3', 'A3', false, true], ['A4', 'A4', false, true], ['A5', 'A5'], ['A6', 'A6'], ['B1', 'B1'], ['B2', 'B2', false, true], ['B3', 'B3'], ['B4', 'B4'], ['B5', 'B5'], ['B6', 'B6'], ['C1', 'C1'], ['C2', 'C2'], ['C3', 'C3'], ['C4', 'C4'], ['C5', 'C5', false, true], ['C6', 'C6', false, true]], 6, 3),
+    ],
+    code: [[`${KM}#seats`, 'The seats and the key.']],
+    phone: ['Seats this size (42 px) under a thumb', 'A screen reader on the group'],
   },
 ];
