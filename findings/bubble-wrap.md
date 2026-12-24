@@ -13,9 +13,11 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | What if the words are too long? | The type gets smaller, down to 50 px, and past that the page says that the end is hidden |
 | How fast is it? | About 11 frames a second while swiping, in the test browser at scale 2 |
 | Does it stop? | Yes. It only draws while something's changing. 0 frames drawn at rest |
+| Does it vibrate? | Chrome 161 on Android blocked `navigator.vibrate()` during the first touch, and reported an intervention. A touch only counts as the user doing something when it ends. The page now asks `navigator.userActivation.hasBeenActive` first, and drops sounds until the audio is running |
 
 ## Facts for the index
 
+- `pointerdown` and `pointermove` from a first touch don't allow vibration, so check `navigator.userActivation` before calling it.
 - One texel for each lens is enough state for a whole sheet of them. A pop is one number.
 
 ## Not verified

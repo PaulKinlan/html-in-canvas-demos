@@ -11,17 +11,13 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can you type while it burns? | Yes. At first that put the fire out, because the heading's centred and every match moved. Now a new match takes over from the closest old one. In the live check 92 were burning before a move and 88 after |
 | How many matches are there? | 847 for the words it starts with. The most it can have is 2,600 |
 | What if the words are too long? | The type gets smaller, down to 58 px, and past that the page says that the end is hidden |
-| How fast is it? | 4.7 frames a second in the test browser at scale 3, while it's burning. Timed pass by pass, the drawing was about 35% of that; I didn't find out what the rest was |
+| How fast is it? | 4.7 frames a second in the test browser at scale 3, while it's burning. Timed pass by pass, the drawing was about 35% of that; I didn't find out what the rest was. 60 paints a second on an Android phone (Chrome 161, 1248 px wide), 2026-12-24 |
 | Does it stop? | Yes, when the last flame and its smoke have gone |
 | With reduced motion? | Nothing lights by itself. When you light them, they go straight to burnt, with no flames |
 
 ## Facts for the index
 
 - Text that's centred moves when you type, so state that belongs to a place should be matched by distance and not by a grid cell.
-
-## Not verified
-
-- Speed on a phone. The page sends `match-type-perf` after 2.5 seconds of moving.
 
 ## Open ideas
 
