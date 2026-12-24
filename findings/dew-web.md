@@ -10,7 +10,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can you read it? | With the turns of the web 6.6 px apart, down to about 98 px type. Smaller letters had too few drops in each stroke, so the web is spun finer when the type shrinks, down to 4.1 px |
 | Do the drops come off? | Yes, when the thread goes too fast for them. A new one starts to grow after 0.5 to 2.1 s |
 | What if the words are too long? | The type gets smaller, down to 58 px, and past that the page says that the end is hidden |
-| How fast is it? | 14.5 frames a second in the test browser at scale 3 |
+| How fast is it? | 14.5 frames a second in the test browser at scale 3. 60 paints a second on a Chrome 159 device, at 960 px wide, 2026-12-24 |
 | Does it stop? | Yes, 45 s after the last input. 0 frames drawn at rest |
 
 ## Facts for the index
