@@ -28,6 +28,28 @@ Paul was on the PR 218 preview (Chrome 159). His report: 60 frames a second, the
 - Thresholds loosened to 0.4 and 0.6, and the gap is measured flat (the size stays 3D).
 - Not verified: why it failed at 11 ms a frame on Paul's computer. The page now shows the gap, thresholds and outcome under the buttons and sends `hands-in-air-pinch` reports (up to 12 a visit) with the outcome and closest gap.
 
+## Fourth version (24 December, Paul: "I see it saying pinching on button, but then it doesn't click it or update the UI")
+
+The `hands-in-air-pinch` reports from his visits to the PR 218 preview (Chrome 159, tracker 36 ms a frame on the GPU route in the worker) named the cause. 18 pinches: 12 went down on one element and let go over another, 4 clicked, 2 went down on nothing.
+
+| Went down on | Let go over | Closest gap |
+|---|---|---|
+| button.next | span.clock | 0.11 |
+| button.next | button.back | 0.08 |
+| button.timer | form.recipe | 0.08 |
+| label | input | 0.06 |
+| input | label | 0.02 |
+| button.back | label | 0.08 |
+| span.clock | div.clockrow | 0.21 |
+
+The four that clicked were a label (which ticks its checkbox), `button.back` (on step 1, where Back does nothing) and the card's background twice, so none moved the recipe on a step.
+
+- The pinch was detected every time (gaps far under 0.4). The click needed the release point, followed while pinched, to be over the very element pressed, and a real hand drifts down while pinching. A label and its checkbox also counted as different elements.
+- Fix: the click goes to the control it went down on (`label.control` counts as the label) if the release is over the same control or within one hand's size (palm length, in client pixels) of where the pinch started. A longer move counts as a drag and doesn't click. The fingerprint goes where the pinch started.
+- New live check: a pinch moved 34 px down off a 44 px button with a 40 px hand still clicks once; a 125 px drag doesn't. It fails on the previous code.
+- The reports now carry the drift in pixels and the hand's size, and the readout shows the last three pinches.
+- Not verified: Paul's real hand after this change.
+
 ## Things that bit
 
 - The first hand shadow was blurred by up to 28 px, which turned the fingers into faint lines and lost the palm. The blur now goes from 1.5 to 10.5 px with the hand's height.
