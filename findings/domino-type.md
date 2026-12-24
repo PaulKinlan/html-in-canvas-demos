@@ -11,7 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | What went wrong? | A falling domino moved the next one at once, so a whole row went over in about 0.2 s. Now it can only go as fast as the next one gets out of its way |
 | What about the thin top edges once they are down? | They showed as stripes in another colour, so they take on the colours of the face as they fall |
 | What if the words are too long? | The type gets smaller, down to 58 px, and past that the page says that the end is hidden |
-| How fast is it? | 8.0 frames a second in the test browser at scale 3 while they fall |
+| How fast is it? | 8.0 frames a second in the test browser at scale 3 while they fall. 59 paints a second on a Chrome 159 device, at 960 px wide, 2026-12-24 |
 | Does it stop? | Yes, as soon as they do. 0 frames drawn at rest |
 
 ## Facts for the index

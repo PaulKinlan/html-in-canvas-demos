@@ -10,7 +10,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | What sets the glow off? | The difference in the water's speed from one place to the next, as with the real ones |
 | Can a finger and fish stir it? | Yes. Each one is a line in the flow, for the distance it went since the last frame |
 | What if the words are too long? | The type gets smaller, down to 50 px, and past that the page says that the end is hidden |
-| How fast is it? | 6.2 frames a second in the test browser at scale 3, with up to three steps of the water in each frame |
+| How fast is it? | 6.2 frames a second in the test browser at scale 3, with up to three steps of the water in each frame. 48 paints a second on Chrome 161, Android, at 1248 px wide, 2026-12-24 |
 | Does it stop? | Yes, 45 s after the last input. 0 frames drawn at rest |
 
 ## Facts for the index
@@ -19,7 +19,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `glow-tide-perf` after 2.5 seconds.
 - If the glow of a big wave is gentle enough for people who are sensitive to flashing.
 
 ## Open ideas
