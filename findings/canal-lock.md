@@ -11,7 +11,7 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 | Can a late narrowboat slip past a waiting barge? | No. The order was boat, barge, late boat |
 | Does it work between two tabs? | Yes. With a barge going through in one, the other said "Another tab has the lock" and its narrowboat went about 6 seconds later |
 | Can a waiting boat give up? | Yes. Tapping it aborts the request and it turns back |
-| How fast is it? | 17 frames a second |
+| How fast is it? | 17 frames a second. 55 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes, once every boat's gone and the lock's full again |
 
 ## Facts for the index
@@ -20,7 +20,6 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 
 ## Not verified
 
-- Speed on a phone. The page sends `canal-lock-perf` after 2.5 seconds.
 - The timer for hidden tabs. In the test browser a tab behind another one isn't hidden.
 
 ## Open ideas
