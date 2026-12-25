@@ -86,7 +86,7 @@ export const CASES = [
     isolated: true,
     steps: ['<canvas content="drawable" layoutsubtree> with a 2D context and one drawable child.', 'In the child: <div style="opacity: .9"><p style="clip-path: inset(5px)">Text</p></div>.', 'Wait for one paint event, then canvas.startViewTransition(() => {}).'],
     seen: 'The renderer stops at a trap int3 every time. filter: blur(1px) or mix-blend-mode: multiply in place of the opacity crashes as well. It needs no drawElementImage() call, no view-transition-name and no change in the callback. It does not crash with the clip-path alone, the opacity alone, the opacity inside the clip-path, overflow: hidden or a transform in place of the clip-path, a child without the drawable attribute, or document.startViewTransition(). The trap is at chrome-headless-shell+0x35b22ef in 161.0.8219.4 and +0x2a34d6d in 162.0.8237.0, not the same place as view-transition-drawable-child (+0x366710c and +0x39f35dd).',
-    notKnown: 'The text of the CHECK, because these are release builds without symbols. Not tried on Android, macOS or Windows.',
+    notKnown: 'The text of the CHECK, because these are release builds without symbols. Chrome 161 on Android sent a crash report from the standalone page on 2026-12-25, which does not say which button was pressed. Not tried on macOS or Windows.',
     repro: [['/paint-moves/', 'where it was found; the page now avoids it']],
     now: '/paint-moves/ runs its transition on an element next to the canvas.',
     types: [],

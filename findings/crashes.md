@@ -34,8 +34,11 @@ Headless on Linux x64, software rendering. 159.0.8154.112 is the current stable,
 | `lose-context-stress` A | crash | no crash | no crash |
 | `lose-context-stress` B, `opacity-in-drawn-iframe` A | no crash | no crash | no crash |
 
+Chrome 161 on Android sent a `crash` report from `scoped-transition-clip-in-effect` at about 14:18 UTC on 2026-12-25. The report doesn't say which button was pressed.
+
 ## Things that bit
 
+- Chrome on Android does send `crash` reports for a dead tab to this site. The one of 2026-12-25 is an example, sent by the browser itself.
 - A report count must not include the test browser, which also sends reports. `/api/reports` takes `real=1`, which leaves out user agents that contain "Headless".
 
 ## Not verified
@@ -43,7 +46,6 @@ Headless on Linux x64, software rendering. 159.0.8154.112 is the current stable,
 - Every "reported" entry on a second device.
 - The standalone pages for `frequent-read-drawable` and `float-readback` on A159. They run without the guard, so they show what the browser does with nothing removed.
 - That any entry is a browser bug and not intended behaviour. None has been filed.
-- That Chrome on Android sends `crash` reports for a dead tab to this site. None had arrived by 19:30 UTC on 2026-11-21.
 
 ## For the index
 
