@@ -19,6 +19,21 @@ The page is the list. Its entries are data in `public/crashes/cases.js`, one obj
 | `frequent-read-drawable`, `float-readback` | No loss in C157, as on every page there. Not opened on A159 yet. |
 | Does the page count matching reports from devices? | Measured in C157 against the deployed log: each entry that names report types shows a count, with headless browsers left out (`real=1`). |
 
+## Added on 2026-12-25
+
+Headless on Linux x64, software rendering. 159.0.8154.112 is the current stable, 161.0.8219.4 the beta and 162.0.8237.0 the canary, from Chrome for Testing. Each case ran in a new browser.
+
+| Standalone page | 159 | 161 | 162 |
+|---|---|---|---|
+| `scoped-transition-clip-in-effect` A, B, C (new) | crash | crash | crash |
+| `scoped-transition-clip-in-effect` D to G (controls) | no crash | no crash | no crash |
+| `scoped-transition-clip-drops-content` A (new) | line 1 missing | line 1 missing | line 1 missing |
+| `view-transition-drawable-child` A | crash | crash | crash |
+| `iframe-in-paint` B | crash | no crash | no crash |
+| `adopt-painted-canvas` A | crash | no crash | no crash |
+| `lose-context-stress` A | crash | no crash | no crash |
+| `lose-context-stress` B, `opacity-in-drawn-iframe` A | no crash | no crash | no crash |
+
 ## Things that bit
 
 - A report count must not include the test browser, which also sends reports. `/api/reports` takes `real=1`, which leaves out user agents that contain "Headless".

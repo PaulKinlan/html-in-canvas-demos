@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A MathML formula with draggable numbers, on the side of a plywood block that is cut to its shape.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

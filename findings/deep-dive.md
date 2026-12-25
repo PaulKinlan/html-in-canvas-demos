@@ -2,14 +2,14 @@
 
 Added 2026-12-25. A scroller inside a canvas. A CSS scroll timeline animates a registered `--metres`, and the shader reads it.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|
 | Can a scroll timeline drive a shader? | Yes. `getComputedStyle()` in the `paint` handler gives the animated value, and it was right at all nine stops |
 | Can CSS show the number by itself? | Yes, with `counter-reset` set to the property and `content: counter()` |
 | Can the words be lit by the scene? | Yes. They're sampled from the page's texture and dimmed by the daylight and lamp at each pixel, never below 58% |
-| How fast is it? | 12 to 15 frames a second at scale 3 |
+| How fast is it? | 12 to 15 frames a second at scale 3. 78 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes, 26 seconds after the last touch or scroll. 0 frames drawn after that |
 | With reduced motion? | The water, animals and bell keep still, and scrolling still moves the scene |
 
@@ -20,7 +20,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `deep-dive-perf` after 2.5 seconds.
 - How a flick feels on a phone, and moving from the end of the water to the page.
 
 ## Open ideas

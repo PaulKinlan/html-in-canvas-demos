@@ -2,7 +2,7 @@
 
 Added 2026-12-25. An 8 by 8 table of checkboxes drives a loom that weaves cloth a row at a time.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

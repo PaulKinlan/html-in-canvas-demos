@@ -925,6 +925,17 @@ export const ENTRIES = [
     status: 'Probably the cut picture of a nested drawable. Why a re-insert does not record it again is not known.',
     source: 'findings/minimap.md',
   },
+  {
+    id: 'offset-path-rect', kind: 'engine', area: 'Hit testing', date: '2026-12-25',
+    title: 'getBoundingClientRect() is wrong for a still element on a box-shaped offset-path',
+    expected: 'The box of the element where it is drawn.',
+    actual: 'With offset-path: border-box, or inset(), and an offset-distance that has not changed since the page loaded, it gives the start corner of the container. The drawing and elementFromPoint() are right. It is right once the distance changes, and with path(). It needs no canvas.',
+    browser: 'Chrome 159.0.8154.112 and 162.0.8237.0', how: 'measured',
+    where: [['/sushi-belt/offset-path-rect.html', 'a page with nothing else on it']],
+    fix: 'Change offset-distance once before reading the box, or animate it.',
+    status: 'Not reported.',
+    source: 'findings/sushi-belt.md',
+  },
 ];
 // #endregion entries
 
