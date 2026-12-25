@@ -9,6 +9,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Is the table still a table? | Yes. Column headings are `<th scope="col">`, days are buttons with `aria-expanded`, and the browser does the layout |
 | What does the shader need? | Where the grid starts, the size of a cell, and 35 numbers |
 | Does a heading work on its column? | Yes. A tap on Friday opened all four Fridays, one after another |
+| How fast is it on a phone? | 57 paints a second in Chrome 161 on Android, 1,248 px wide, reported by the page on 2026-12-25 |
 | How fast is it? | About 8 frames a second at scale 3 while a shutter swings |
 | Does the page rest? | Yes, 16 seconds after the last touch. 0 frames drawn at rest |
 | With reduced motion? | Shutters jump to open or shut, and the snow doesn't move |
@@ -20,7 +21,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `calendar-house-perf` after 2.5 seconds.
 - How the emoji look in Android's font.
 
 ## Open ideas

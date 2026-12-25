@@ -11,6 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does it run out? | No. It's 24 turns long and jumps by whole turns to the middle after `scrollend` |
 | Do keys work? | Yes. The right arrow moved it on by one card |
 | Does the page still scroll? | Yes, from an upward swipe on the scroller |
+| How fast is it on a phone? | 108 and 117 paints a second in Chrome 161 on Android, 1,248 px wide, reported by the page on 2026-12-25 |
 | How fast is it? | About 14 frames a second at scale 3 while it's running |
 | Does the page rest? | Yes. 0 frames drawn at rest |
 | With reduced motion? | The cards change with no fall |
@@ -22,7 +23,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 ## Not verified
 
 - The momentum after a flick. Touches sent by the test script don't make one.
-- Speed on a phone. The page sends `crank-film-perf` after 2.5 seconds.
 - The sound and the vibration.
 
 ## Open ideas

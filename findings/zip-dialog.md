@@ -11,6 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Does the right thing get the press? | With the zip down, nine points down the middle of the dialog all hit the dialog. A tap on a button shut it and gave its value |
 | Does Esc shut it? | Yes, with `closedby="closerequest"`, and focus went back to the zip |
 | Does the page still scroll? | Yes, from a swipe beside the zip |
+| How fast is it on a phone? | 73 paints a second in Chrome 161 on Android, 1,248 px wide, reported by the page on 2026-12-25 |
 | How fast is it? | About 18 frames a second at scale 3 |
 | Does the page rest? | Yes. 0 frames drawn at rest |
 | With reduced motion? | The zip's either up or down, with nothing in between |
@@ -22,7 +23,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `zip-dialog-perf` after 2.5 seconds.
 - The sound and the vibration.
 - The Android back gesture, which should shut the dialog in the same way as Esc.
 
