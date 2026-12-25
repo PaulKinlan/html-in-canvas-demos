@@ -9,7 +9,7 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 | Does `position: sticky` work in a drawable scroller? | Yes, with several sections pushing each other out |
 | Can the page tell where the headings are? | Yes, from `offsetTop`, `offsetHeight` and `scrollTop`, within 0.6 px of `getBoundingClientRect()` at nine places |
 | Can the rows still be used? | Yes. A checkbox was ticked by a press after scrolling with the wheel |
-| How fast is it? | 8 frames a second at scale 3 while scrolling |
+| How fast is it? | 8 frames a second at scale 3 while scrolling. 120 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes, about 2 seconds after the last scroll |
 
 ## Facts for the index
@@ -18,7 +18,6 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 
 ## Not verified
 
-- Speed on a phone. The page sends `sticky-honey-perf` after 2.5 seconds.
 - How a flick feels, by finger.
 
 ## Open ideas

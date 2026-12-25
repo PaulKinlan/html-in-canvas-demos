@@ -9,7 +9,7 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 | Can a height be read from a shadow? | Yes. Half the blur, and negative for an `inset` shadow |
 | Does a CSS transition press the clay? | Yes. The heights go down through zero at a quarter, half and three quarters of the way |
 | Does the calculator work? | 7 × 85 = 595 by tapping |
-| How fast is it? | 2.4 frames a second at scale 3 with a key pressed every 150 ms, then 3.7 after baking the texture and working out shadows at 1.1 pixels per CSS pixel. 4.4 while the sun moves |
+| How fast is it? | 2.4 frames a second at scale 3 with a key pressed every 150 ms, then 3.7 after baking the texture and working out shadows at 1.1 pixels per CSS pixel. 4.4 while the sun moves. 72 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes. 0 frames in 1.5 seconds |
 
 ## Facts for the index
@@ -19,7 +19,6 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 
 ## Not verified
 
-- Speed on a phone. The page sends `shadow-clay-perf` after 2.5 seconds.
 
 ## Open ideas
 

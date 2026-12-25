@@ -8,7 +8,7 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 |---|---|
 | Can a shader take its settings from a border? | Yes. Width, style, colour and radius all come from the computed style |
 | Does a CSS transition carry over? | Yes. Halfway through an animation from 10 to 30 px the page reads 20 px |
-| How fast is it? | 11 frames a second at scale 3 while the width changes |
+| How fast is it? | 11 frames a second at scale 3 while the width changes. 59 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes. With lamps it runs for 25 seconds after the last change, and then they stop chasing |
 
 ## Facts for the index
@@ -17,7 +17,6 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 
 ## Not verified
 
-- Speed on a phone. The page sends `border-frames-perf` after 2.5 seconds.
 
 ## Open ideas
 

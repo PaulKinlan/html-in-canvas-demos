@@ -10,7 +10,7 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 | Can the canvas be the scope? | Not here. The hidden legend has a `clip-path`, and with one of those in the element everything else in it was left out of the picture until the end (`/crashes/#scoped-transition-clip-drops-content`) |
 | Is that safe? | No. With the `clip-path` inside an `opacity`, `canvas.startViewTransition()` crashed the renderer every time (`/crashes/#scoped-transition-clip-in-effect`) |
 | What works? | A scope next to the canvas, with one empty named box for each colour |
-| How fast is it? | 6 frames a second at scale 3 while moving |
+| How fast is it? | 6 frames a second at scale 3 while moving. 60 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes, once the smear's dry, within about 5 seconds of the last move |
 
 ## Facts for the index
@@ -19,7 +19,6 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 
 ## Not verified
 
-- Speed on a phone. The page sends `paint-moves-perf` after 2.5 seconds.
 
 ## Open ideas
 
