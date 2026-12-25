@@ -10,7 +10,7 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 | Does a number stay put? | Yes, across a second read and a style change |
 | Does a new element get a new one? | Yes, a clone does too |
 | Does it work in an unregistered custom property? | It stays as the text `random(…)` |
-| How fast is it? | About 11 frames a second, and 16 at 320 px wide |
+| How fast is it? | About 11 frames a second, and 16 at 320 px wide. 54 on an Android phone (Chrome 161, 25 December 2026) |
 
 ## Facts for the index
 
@@ -19,7 +19,6 @@ Measured in the test browser, Chrome 159 headless with software rendering, 2026-
 
 ## Not verified
 
-- Speed on a phone. The page sends `random-garden-perf`.
 - A browser without `random()`. The page says so, but I had none to try that also draws HTML in a canvas.
 
 ## Open ideas
