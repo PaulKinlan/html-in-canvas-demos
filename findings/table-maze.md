@@ -10,7 +10,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Can it be solved? | A script that steered by tilting got the ball out in about 10 seconds with all 20 letters |
 | Does dragging it scroll the page? | No. A touch drag on the board moved the page 0 px |
 | Can the ball get through a wall? | No. It was pushed at one for five seconds at 900 px a second and stopped against it |
-| How fast is it? | About 9 frames a second at scale 3 |
+| How fast is it? | About 9 frames a second at scale 3. 94 on an Android phone (Chrome 161, 25 Dec 2026) |
 | Does the page rest? | Yes. 0 frames drawn when the ball's still and the board's level |
 | With reduced motion? | The board doesn't lean. The ball still rolls |
 
@@ -20,7 +20,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `table-maze-perf` after 2.5 seconds.
 - Tilting a real phone, the sounds and the vibration.
 
 ## Open ideas
