@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A denim page and a non-modal `<dialog>` in one canvas, with a vertical range input as the zip.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

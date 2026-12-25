@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A calculator whose keys get their height from their computed `box-shadow`. A shader builds a clay surface from those heights and lights it.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

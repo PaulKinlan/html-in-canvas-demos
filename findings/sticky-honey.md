@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A drawable scroller with sticky headings. A shader draws the headings as honey, with strings to the rows that come out from under them.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

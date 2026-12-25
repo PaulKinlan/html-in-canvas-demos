@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Repro: canvas.startViewTransition() leaves out everything but the clip-path content of a drawable child</title>
+<!-- A reduced reproduction for a browser bug report. One file, no libraries and none of the site's scripts.
+     HTML-in-canvas must be on: chrome://flags/#canvas-draw-element, or a Chrome with the origin trial. Listed at /crashes/. -->
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; max-width: 680px; }
+  h1 { font-size: 19px; line-height: 1.3; }
+  button { font: inherit; min-height: 44px; padding: 6px 14px; margin: 4px 6px 4px 0; }
+  #log { font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #8886; border-radius: 8px; padding: 8px; min-height: 6em; }
+  canvas { display: block; border: 1px solid #8886; margin: 8px 0; max-width: 100%; }
+</style>
+<h1>canvas.startViewTransition() leaves out everything but the clip-path content of a drawable child</h1>
+<p>A drawable canvas with one drawable child, and an empty element with a <code>view-transition-name</code> beside it. The child has a line of plain text and a line with <code>clip-path: inset(1px)</code>. The canvas draws the child with <code>drawElementImage()</code> in every paint event. Each button starts <code>canvas.startViewTransition(() =&gt; {})</code>, holds it for a second, and counts the pixels drawn for each line before, during and after.</p>
+<p><b>Expected:</b> both lines are drawn all the time.<br><b>Seen on 2026-12-25:</b> with button A the first line is missing while the transition runs (731 pixels before, 0 during, 731 after) and comes back at the end. It is the same in headless Chrome 159.0.8154.112, 161.0.8219.4 and 162.0.8237.0 (Canary) on Linux. With B and C nothing goes missing.</p>
+<p><button id="a">A: clip-path and a name (line 1 goes)</button><button id="b">B: no clip-path</button><button id="c">C: no view-transition-name</button> <a href="/crashes/#scoped-transition-clip-drops-content">The entry on /crashes/</a></p>
+<div id="stage"></div>
+<pre id="log"></pre>
+<script>
+  // The log is also kept in localStorage, so that it can be read after the tab has died.
+  const KEY = 'repro-scoped-transition-clip-drops-content';
+  const t0 = performance.now();
+  const logEl = document.getElementById('log'), stage = document.getElementById('stage');
+  const log = (text) => { const line = `${Math.round(performance.now() - t0)} ms  ${text}`; logEl.textContent += line + '\n'; try { localStorage.setItem(KEY, logEl.textContent); } catch {} };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try { const before = localStorage.getItem(KEY); if (before && /RUNNING/.test(before.trim().split('\n').pop())) logEl.textContent = '--- the log of the run before this page load. Its last line says RUNNING, so the page ended during the run: ---\n' + before + '--- end ---\n'; localStorage.removeItem(KEY); } catch {}
+  const drawable = (html, w = 300, h = 110, options) => {
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('content', 'drawable');
+    canvas.setAttribute('layoutsubtree', '');
+    canvas.width = w; canvas.height = h;
+    canvas.style.cssText = `width:${w}px;height:${h}px`;
+    canvas.innerHTML = html;
+    stage.append(canvas);
+    return canvas;
+  };
+  const paintOf = (canvas) => new Promise((resolve) => { canvas.addEventListener('paint', resolve, { once: true }); canvas.requestPaint(); });
+  const watch = (canvas, name) => { for (const type of ['contextlost', 'contextrestored', 'webglcontextlost', 'webglcontextrestored']) canvas.addEventListener(type, () => log(`${type} on ${name}`)); };
+  log(navigator.userAgent);
+  if (!('requestPaint' in HTMLCanvasElement.prototype)) log('HTML-in-canvas is not available in this browser, so this page cannot show anything.');
+
+  const run = async (key) => {
+    log(`RUNNING ${key.toUpperCase()}`);
+    const canvas = drawable(`<div drawable style="width: 300px; height: 120px; font: 30px sans-serif"><p style="margin: 0">Top line</p><p style="margin: 24px 0 0; ${key === 'b' ? '' : 'clip-path: inset(1px)'}">Low line</p></div>${key === 'c' ? '' : '<i style="view-transition-name: a">.</i>'}`, 300, 120);
+    canvas.style.viewTransitionName = 'none';
+    const el = canvas.firstElementChild, ctx = canvas.getContext('2d');
+    const copy = Object.assign(document.createElement('canvas'), { width: 300, height: 120 }).getContext('2d', { willReadFrequently: true });
+    const count = (y) => { const d = copy.getImageData(0, y, 300, 60).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) n++; return n; };
+    canvas.addEventListener('paint', () => { ctx.reset(); ctx.drawElementImage(el, 0, 0, 300, 120); });
+    const look = async (when) => { await paintOf(canvas); await sleep(50); copy.clearRect(0, 0, 300, 120); copy.drawImage(canvas, 0, 0); const line = [count(0), count(60)]; log(`${when}: line 1 has ${line[0]} pixels, line 2 has ${line[1]}`); return line; };
+    const before = await look('before');
+    if (!canvas.startViewTransition) { log('done: element.startViewTransition() is not in this browser'); return; }
+    const transition = canvas.startViewTransition(() => {});
+    await transition.ready.catch((e) => log(`ready rejected: ${e.name}`));
+    for (const a of canvas.getAnimations({ subtree: true })) a.pause();
+    const during = await look('during');
+    await sleep(1000);
+    transition.skipTransition();
+    await transition.finished.catch(() => {});
+    await look('after');
+    log(during[0] < before[0] / 2 ? 'done: line 1 WENT MISSING during the transition' : 'done: nothing went missing');
+  };
+  for (const key of ['a', 'b', 'c']) document.getElementById(key).onclick = () => run(key);
+  const auto = new URLSearchParams(location.search).get('autorun');
+  if (auto) document.getElementById(auto)?.click();
+</script>
+</html>

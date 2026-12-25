@@ -2,7 +2,7 @@
 
 Added 2026-12-25. Nine options are packets on three shelves, and buying one drops it into a tray.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

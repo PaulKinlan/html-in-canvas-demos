@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A `<input type="date">` sets a brass orrery drawn by a shader. A ring of month buttons is a second drawable element on its dial.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

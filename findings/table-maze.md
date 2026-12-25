@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A generated maze is written into an HTML table as cell borders. The page reads the borders back with `getComputedStyle()` for the ball and the shader.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

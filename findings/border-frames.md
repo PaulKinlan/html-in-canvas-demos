@@ -2,7 +2,7 @@
 
 Added 2026-12-25. Eight CSS `border-style` values, each drawn by a shader as a frame in the material that its name suggests.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

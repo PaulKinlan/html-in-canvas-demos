@@ -2,7 +2,7 @@
 
 Added 2026-12-25. A snapping scroller changes the slides in a projector. The picture, the beam and the glow on the wallpaper all come from the slide's own HTML.
 
-Measured in the test browser, Chromium 157 headless with software rendering, 2026-12-25, 412 px wide.
+Measured in the test browser, Chrome 159 headless with software rendering, 2026-12-25, 412 px wide.
 
 | Question | Result |
 |---|---|

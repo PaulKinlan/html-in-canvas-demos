@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Repro: canvas.startViewTransition() crashes the renderer when a drawable child has a clip-path inside an opacity, filter or blend mode</title>
+<!-- A reduced reproduction for a browser bug report. One file, no libraries and none of the site's scripts.
+     HTML-in-canvas must be on: chrome://flags/#canvas-draw-element, or a Chrome with the origin trial. Listed at /crashes/. -->
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; max-width: 680px; }
+  h1 { font-size: 19px; line-height: 1.3; }
+  button { font: inherit; min-height: 44px; padding: 6px 14px; margin: 4px 6px 4px 0; }
+  #log { font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #8886; border-radius: 8px; padding: 8px; min-height: 6em; }
+  canvas { display: block; border: 1px solid #8886; margin: 8px 0; max-width: 100%; }
+</style>
+<h1>canvas.startViewTransition() crashes the renderer when a drawable child has a clip-path inside an opacity, filter or blend mode</h1>
+<p>A drawable canvas with one drawable child. Inside that is an element with <code>opacity: .9</code>, and inside that is one with <code>clip-path: inset(5px)</code>. Each button makes that canvas and calls <code>canvas.startViewTransition(() =&gt; {})</code> on it. Nothing is changed in the callback, and nothing is drawn into the canvas.</p>
+<p><b>Expected:</b> a view transition, or an exception.<br><b>Seen on 2026-12-25:</b> A, B and C crash the renderer in headless Chrome 159.0.8154.112, 161.0.8219.4 and 162.0.8237.0 (Canary) on Linux, every time. D, E and F do not. It stops at a <code>trap int3</code>, which is what a failed <code>CHECK</code> looks like in a release build.</p>
+<p><button id="a">A: clip-path in opacity (crashes)</button><button id="b">B: clip-path in filter (crashes)</button><button id="c">C: clip-path in a blend mode (crashes)</button><button id="d">D: clip-path only</button><button id="e">E: opacity only</button><button id="f">F: opacity in clip-path</button><button id="g">G: A, with document.startViewTransition()</button> <a href="/crashes/#scoped-transition-clip-in-effect">The entry on /crashes/</a></p>
+<div id="stage"></div>
+<pre id="log"></pre>
+<script>
+  // The log is also kept in localStorage, so that it can be read after the tab has died.
+  const KEY = 'repro-scoped-transition-clip-in-effect';
+  const t0 = performance.now();
+  const logEl = document.getElementById('log'), stage = document.getElementById('stage');
+  const log = (text) => { const line = `${Math.round(performance.now() - t0)} ms  ${text}`; logEl.textContent += line + '\n'; try { localStorage.setItem(KEY, logEl.textContent); } catch {} };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try { const before = localStorage.getItem(KEY); if (before && /RUNNING/.test(before.trim().split('\n').pop())) logEl.textContent = '--- the log of the run before this page load. Its last line says RUNNING, so the page ended during the run: ---\n' + before + '--- end ---\n'; localStorage.removeItem(KEY); } catch {}
+  const drawable = (html, w = 300, h = 110, options) => {
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('content', 'drawable');
+    canvas.setAttribute('layoutsubtree', '');
+    canvas.width = w; canvas.height = h;
+    canvas.style.cssText = `width:${w}px;height:${h}px`;
+    canvas.innerHTML = html;
+    stage.append(canvas);
+    return canvas;
+  };
+  const paintOf = (canvas) => new Promise((resolve) => { canvas.addEventListener('paint', resolve, { once: true }); canvas.requestPaint(); });
+  const watch = (canvas, name) => { for (const type of ['contextlost', 'contextrestored', 'webglcontextlost', 'webglcontextrestored']) canvas.addEventListener(type, () => log(`${type} on ${name}`)); };
+  log(navigator.userAgent);
+  if (!('requestPaint' in HTMLCanvasElement.prototype)) log('HTML-in-canvas is not available in this browser, so this page cannot show anything.');
+
+  const CASES = {
+    a: ['clip-path in opacity', 'opacity: .9', 'clip-path: inset(5px)'],
+    b: ['clip-path in filter', 'filter: blur(1px)', 'clip-path: inset(5px)'],
+    c: ['clip-path in a blend mode', 'mix-blend-mode: multiply', 'clip-path: inset(5px)'],
+    d: ['clip-path only', '', 'clip-path: inset(5px)'],
+    e: ['opacity only', 'opacity: .9', ''],
+    f: ['opacity in clip-path', 'clip-path: inset(5px)', 'opacity: .9'],
+    g: ['clip-path in opacity, document transition', 'opacity: .9', 'clip-path: inset(5px)'],
+  };
+  const run = async (key) => {
+    const [name, outer, inner] = CASES[key];
+    log(`RUNNING ${key.toUpperCase()}: ${name}`);
+    const canvas = drawable(`<div drawable><div style="${outer}"><p style="${inner}">Text</p></div></div>`);
+    canvas.style.viewTransitionName = 'none'; // not needed for the crash
+    canvas.getContext('2d');
+    await paintOf(canvas);
+    await sleep(100);
+    const scope = key === 'g' ? document : canvas;
+    if (!scope.startViewTransition) { log('done: startViewTransition() is not in this browser'); return; }
+    log(`calling ${key === 'g' ? 'document' : 'canvas'}.startViewTransition()`);
+    const transition = scope.startViewTransition(() => {});
+    await transition.finished.catch((e) => log(`finished rejected: ${e.name}`));
+    log('done: no crash');
+    canvas.remove();
+  };
+  for (const key of Object.keys(CASES)) document.getElementById(key).onclick = () => run(key);
+  const auto = new URLSearchParams(location.search).get('autorun');
+  if (auto) document.getElementById(auto)?.click();
+</script>
+</html>
