@@ -12,6 +12,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | What happens when you type? | A letter that was there before floats to its new place, and a new one comes up from the floor |
 | Do they come back when you let go? | Yes. Pulled 171 px out, everything was within 0.1 px of home ten seconds later (live check) |
 | What if the words are too long? | The type gets smaller, down to 62 px, and past that the page says that the end is hidden |
+| How fast is it on a phone? | 63 paints a second in Chrome 161 on Android, 1,248 px wide, reported by the page on 2026-12-24 |
 | How fast is it? | 16 frames a second in the test browser at scale 3 |
 | Does it stop? | Yes, 30 to 40 s after the last input. 0 frames drawn at rest |
 | With reduced motion? | They stay where they are, and "Let them all go" does nothing |
@@ -22,7 +23,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `foil-balloons-perf` after 2.5 seconds.
 - Pulling two balloons with two fingers. Only one works.
 
 ## Open ideas

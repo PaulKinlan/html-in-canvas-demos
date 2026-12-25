@@ -11,6 +11,7 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 | Do they stop? | Yes. 60 marbles piled up and stood still inside eight seconds, with no overlap over 0.1 px. A marble that's leaning on something and going slower than 7 px a second is left where it is |
 | Can a line of words block them? | Yes, if it goes right across. They sit on top until you tilt the box |
 | What if the words are too long? | The type gets smaller, down to 58 px, and past that the page says that the end is hidden |
+| How fast is it on a phone? | 62 paints a second in Chrome 161 on Android, 1,248 px wide, reported by the page on 2026-12-24 |
 | How fast is it? | 17 frames a second in the test browser at scale 3 |
 | Does the page rest? | Yes, half a second after they stop. 0 frames drawn at rest |
 | With reduced motion? | They're shown where they end up |
@@ -21,7 +22,6 @@ Measured in the test browser, Chromium 157 headless with software rendering, 202
 
 ## Not verified
 
-- Speed on a phone. The page sends `marble-type-perf` after 2.5 seconds of moving.
 
 ## Open ideas
 
