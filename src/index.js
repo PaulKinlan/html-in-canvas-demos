@@ -1,6 +1,6 @@
 // Worker entry. Static files in ./public are served by Workers static assets
 // unless a route is matched by run_worker_first (/admin, /api/*, /xrpc/*, /oauth/*,
-// /.well-known/did.json, /.well-known/atproto-did) or falls through.
+// /.well-known/did.json, /.well-known/atproto-did, /_fabric) or falls through.
 // Keep this file a thin router: each area owns its own module.
 import { Room, handleCrossContextApi } from './cross-context.js';
 import { handleReports } from './reports.js';
@@ -11,6 +11,7 @@ import { runWeeklyDigest } from './digest.js';
 import { runBlueskyPublish } from './bluesky.js';
 import { handleAtprotoPublic, isAtprotoPublicPath, getDomainDid } from './atproto-oauth.js';
 import { AtprotoPds } from './pds-do.js';
+import { handleFabricRoutes } from './fabric-site.js';
 
 const WEEKLY_DIGEST_CRON = '0 9 * * 1';
 
@@ -45,6 +46,9 @@ export default {
       return handlePdsPublic(request, env, url);
     }
     if (isAtprotoPublicPath(p)) return handleAtprotoPublic(request, env, url);
+    // The Fabric protocol, and Paul's page for it at /admin/fabric.
+    const fabric = await handleFabricRoutes(request, env, url);
+    if (fabric) return fabric;
     if (p === '/admin' || p.startsWith('/admin/') || p === '/api/admin' || p.startsWith('/api/admin/')) {
       return handleAdmin(request, env, ctx, url);
     }

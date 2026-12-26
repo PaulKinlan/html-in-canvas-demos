@@ -297,7 +297,9 @@ html.page-loading body>:not(#site-nav){opacity:0}\
         '<a href="/feed.xml" type="application/rss+xml">' + rssIcon + 'RSS feed (all pages)</a>' +
         '<a href="/elsewhere/feed.xml" type="application/rss+xml">Other people\'s demos RSS</a>' +
         '<a href="/about/">About</a>' +
-        '<a href="https://github.com/PaulKinlan/html-in-canvas-demos">Source on GitHub</a>';
+        '<a href="https://github.com/PaulKinlan/html-in-canvas-demos">Source on GitHub</a>' +
+        '<a href="/_fabric">Suggest a change</a>' +
+        '<a href="https://fabric.stevekrouse.com/protocol">Fabric protocol</a>';
       footerHost.appendChild(footer);
     }
   }
