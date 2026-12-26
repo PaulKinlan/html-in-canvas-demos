@@ -12,6 +12,7 @@ Nothing sent there runs. A change is checked against the live source, stored, an
 | The test: `node --test tools/fabric/test.mjs` | `tools/fabric/test.mjs` |
 
 - **Reading and answering:** `/admin/fabric`, behind the same Cloudflare Access sign-in as `/admin/`. A new change or message is also mailed to `ADMIN_EMAIL`.
+- **Paul's agents:** the MCP tools at `/_fabric/admin/mcp`, with a Cloudflare Access service token. They read messages and changes, reply, and record what became of a change. This is an Access application of its own, so an agent's token opens nothing else under `/admin/`. Its Audience tag is the secret `FABRIC_ACCESS_AUD`, and without it that address is a 404.
 - **Storage:** `fabric_*` tables in the `REPORTS` database. The Worker makes them, so there is no migration. `html-in-canvas-remote` shares that database.
 - **Limits:** 10 changes and 30 messages a day per address, and totals across all senders. Everything is deleted 180 days after its last activity. IP addresses are stored only as salted hashes.
 - **Previews:** `/_fabric` does not work in a branch preview, which is static files only.
