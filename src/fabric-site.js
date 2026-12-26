@@ -37,6 +37,11 @@ const host = (request, env, url) => ({
   asset: (path) => env.ASSETS.fetch(new URL(`/_fabric-source/${path}`, url.origin)),
   peer: request.headers.get('cf-connecting-ip'),
   ownerPath: OWNER_PATH,
+  // For Paul's agents at /_fabric/admin/mcp: an Access application apart from the one on /admin/.
+  access: {
+    ACCESS_TEAM_DOMAIN: `${env.ACCESS_TEAM}.cloudflareaccess.com`,
+    ACCESS_AUD: env.FABRIC_ACCESS_AUD,
+  },
   notify: (subject, text) =>
     sendEmailViaBinding(env, {
       to: env.ADMIN_EMAIL,
@@ -51,8 +56,8 @@ export async function handleFabricRoutes(request, env, url) {
   if (!env.REPORTS) return null;
   if (isFabricPath(url.pathname)) return handleFabric(request, SITE, host(request, env, url));
   // Anyone who isn't signed in gets the admin area's own refusal (src/admin.js).
-  if (url.pathname === OWNER_PATH && (await authenticateAdmin(request, env))) {
-    return fabricOwnerPage(request, SITE, host(request, env, url));
-  }
-  return null;
+  const paul = url.pathname === OWNER_PATH && (await authenticateAdmin(request, env));
+  if (!paul) return null;
+  const who = { role: 'owner', name: paul.email };
+  return fabricOwnerPage(request, SITE, host(request, env, url), who);
 }
