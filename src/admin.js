@@ -327,6 +327,7 @@ function renderAdminDashboard(identity, env) {
     <a href="/">Site</a>
     <a href="/subscribe/">Subscribe page</a>
     <a href="/all/">All demos</a>
+    <a href="/admin/fabric">Fabric</a>
     <button type="button" id="btn-refresh">Refresh</button>
   </nav>
 </header>
