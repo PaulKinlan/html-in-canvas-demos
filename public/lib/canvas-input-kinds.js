@@ -16,6 +16,7 @@ import * as time from './canvas-input-kinds-time.js';
 import * as action from './canvas-input-kinds-action.js';
 import * as pro from './canvas-input-kinds-pro.js';
 import * as more from './canvas-input-kinds-more.js';
+import * as rules from './canvas-input-kinds-rules.js';
 
 /** The kind for an input when the wrapper has no kind attribute. */
 export function kindFor(el) {
@@ -653,5 +654,5 @@ export const kinds = {
     },
   },
   hidden: { frame: false },
-  ...choice.kinds, ...time.kinds, ...action.kinds, ...pro.kinds, ...more.kinds,
+  ...choice.kinds, ...time.kinds, ...action.kinds, ...pro.kinds, ...more.kinds, ...rules.kinds,
 };

@@ -107,6 +107,27 @@ async function probe(h, el) {
     h.querySelector('input:disabled').click(); const still = value();
     h.querySelector('input:not(:disabled):not(:checked)').click();
     return { what, before, after: value(), ok: still === before && value() !== before };
+  } else if (kind === 'some') {
+    what = 'every box unticked, then each clicked in turn';
+    const boxes = [...h.querySelectorAll('input[type=checkbox]')], min = Number(h.dataset.min) || 1, max = Number(h.dataset.max) || boxes.length;
+    const keep = boxes.map((b) => b.checked);
+    for (const b of boxes) if (b.checked) b.click();
+    const none = boxes[0].validationMessage;
+    for (const b of boxes) b.click();
+    const on = boxes.filter((b) => b.checked).length, valid = boxes[0].validity.valid;
+    boxes.forEach((b, i) => { if (b.checked !== keep[i]) { if (b.checked) b.click(); } });
+    boxes.forEach((b, i) => { if (b.checked !== keep[i]) b.click(); });
+    return { what, before: none, after: `${on} of ${boxes.length} ticked`, ok: /^Choose at least/.test(none) && on === max && valid && min <= max };
+  } else if (kind === 'files') {
+    what = 'two files given, then one more, then the second removed';
+    const give = (...names) => { const dt = new DataTransfer(); for (const n of names) dt.items.add(new File([n], n, { type: 'text/plain', lastModified: 1 })); el.files = dt.files; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    const names = () => [...el.files].map((x) => x.name).join(' ');
+    give('a.txt', 'b.txt'); give('c.txt', 'a.txt');
+    const three = names();
+    root.querySelectorAll('figure.file button')[1].click();
+    const two = names();
+    for (const b of [...root.querySelectorAll('figure.file button')].reverse()) b.click();
+    return { what, before: three, after: two, ok: three === 'a.txt b.txt c.txt' && two === 'a.txt c.txt' && el.files.length === 0 };
   } else return null;
   await sleep(60);
   return { what, before, after: value(), ok: value() !== before };

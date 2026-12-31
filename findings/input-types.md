@@ -175,3 +175,22 @@ Things that bit:
 - `margin-right` on a grid item in a fixed-width track doesn't widen the track, so the aisle didn't show. The seats each side are moved with `left`.
 
 Not verified (need the phone): signing with a finger and with a stylus, the duration wheels under a finger, seats of 42 px under a thumb.
+
+## 2026-12-31: weekly run
+
+Two more controls, each with its own page: `/input-types/control-some.html` and `/input-types/control-files.html`. Code in `public/lib/canvas-input-kinds-rules.js`.
+
+| Result | Browser, date | How |
+|---|---|---|
+| A group with `data-min="2" data-max="3"` and one box ticked gave the first checkbox the message "Choose at least 2. One is chosen." A tap on a second box cleared it. A tap on a fourth box left three ticked | Headless Chromium 158.0.8127.88 as a Pixel 7, 2026-12-31 | touch taps |
+| A file input given two files and then one more held all three, in the order chosen. A tap on the second Remove button left the first and third, and focus went to the next Remove button | same | `setInputFiles()`, a touch tap |
+| With `data-max-files="3"`, four files given left three in the input, and the input stayed valid | same | `setInputFiles()` |
+| 7 of 7 live checks pass on the two new pages and on the checkbox and file pages | same | `node tools/input-types/measure.mjs` |
+| `FormControlRange` is not on `window`. `appearance: base-select` is supported and `appearance: base` is not. The colour input has no `alpha` property | Chromium 158.0.8127.88, 2026-12-31 | a script in the test browser |
+
+Things that bit:
+
+- `preventDefault()` in a checkbox's `click` event takes the tick back and sends no `input` or `change`. That is how a tick past the maximum is refused, so no listener sees a tick that didn't happen.
+- A notice ("One was left out") set as a validity message makes the input invalid and stops the form. It's shown beside the label.
+
+Not verified (need the phone): the Android file chooser adding to the list, Remove buttons of 30 px under a thumb, what a screen reader says when a tick is refused (nothing is announced now).

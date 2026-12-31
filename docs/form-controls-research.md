@@ -106,6 +106,20 @@ Built this week, from the list below, each on a page of its own:
 | Signature pad | `file`, given `signature.png` through a `DataTransfer` | `kind="signature"` |
 | Seat map | a `radio` group, taken seats `disabled` | `kind="seats"`, `data-cols`, `data-aisle` |
 
+## Week of 2026-12-31
+
+I searched again for Open UI, the CSS forms work, Chrome's form controls and autofill. Nothing I found was dated this week, or since the last run. What the searches turned up that I hadn't noted:
+
+- Chromium has an [intent to prototype `FormControlRange`](https://groups.google.com/a/chromium.org/g/blink-dev/c/Xg_dfObLp8c) (July 2025): a range over the text inside an input or textarea, so a page can get the rectangles of some of the text and use the Custom Highlight API on it. A drawn field could use it to mark a misspelt word or a search match inside the native input without a copy of the text on top. I measured the test browser (Chromium 158.0.8127.88, 2026-12-31): `'FormControlRange' in window` is false. So it's on the list below.
+- The same run of the test browser: `CSS.supports('appearance', 'base-select')` is true and `CSS.supports('appearance', 'base')` is false. The colour input still has no `alpha` or `colorSpace` property and `#ff000080` still reads back as `#ff0000`.
+
+Built this week, from the list below, each on a page of its own:
+
+| Control | The native input under it | How to ask for it |
+|---|---|---|
+| "At least two, at most three" of a group | checkboxes in a fieldset; the first one carries the validity message | `kind="some"`, `data-min`, `data-max` |
+| A file list where choosing again adds and one file can be removed | `file` with `multiple`; `files` rewritten from a `DataTransfer` | `kind="files"`, `data-max-files` |
+
 ## Ideas this points at, not built yet
 
 - More colour pickers: one that takes colours from an uploaded image, a gradient of two colours, recent colours, alpha.
@@ -115,8 +129,8 @@ Built this week, from the list below, each on a page of its own:
 - A typed-name fallback beside the signature pad, for people who can't draw one.
 
 - A date of birth as three fields over one hidden-from-sight date input, with `bday-day`, `bday-month`, `bday-year`.
-- "At least one of these" for a checkbox group, as a validity rule on the fieldset's wrapper.
 - A colour input with alpha, once Chrome has the `alpha` attribute (see the week of 2026-12-24).
-- A file input that can remove one file from several, by rebuilding `files` from a `DataTransfer`.
 - A two-step sign-in (email, then password) that a password manager still follows.
+- A highlight on part of the text inside a native input (a search match, a misspelt word), once Chrome has `FormControlRange` (see the week of 2026-12-31).
+- Something for a screen reader to hear when a tick past the maximum is refused in the "at least, at most" group.
 - Passkeys with a real server behind `autocomplete="username webauthn"`.
