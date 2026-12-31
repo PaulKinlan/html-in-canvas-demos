@@ -43,7 +43,15 @@ ${options.map(([value, text, on, taken]) => `      <label><input type="radio" na
     </div>
   </fieldset>
 </canvas-input>`;
-const KM = '/lib/canvas-input-kinds-more.js';
+const someOf = (legend, name, options, min, max) => `<canvas-input kind="some" data-min="${min}"${max ? ` data-max="${max}"` : ''}>
+  <fieldset>
+    <legend>${legend}</legend>
+    <div class="options">
+${options.map(([value, text, on]) => `      <label><input type="checkbox" name="${name}" value="${value}"${on ? ' checked' : ''}>${text}</label>`).join('\n')}
+    </div>
+  </fieldset>
+</canvas-input>`;
+const KM = '/lib/canvas-input-kinds-more.js', KR = '/lib/canvas-input-kinds-rules.js';
 const KP = '/lib/canvas-input-kinds-pro.js', WH = '/lib/canvas-input-pickers-wheel.js';
 const GOVUK_NUMBER = 'https://technology.blog.gov.uk/2020/02/24/why-the-gov-uk-design-system-team-changed-the-input-type-for-numbers/';
 const GOVUK_DATES = 'https://design-system.service.gov.uk/patterns/dates/';
@@ -226,7 +234,7 @@ export const TYPES = [
     slug: 'checkbox', group: 'choices', name: 'checkbox', title: 'input type=checkbox, drawn in a canvas',
     intent: `A checkbox is one yes or no that doesn't depend on the others. It can also look half-ticked (<code>indeterminate</code>), which is how "select all" shows that only some are.`,
     limits: [
-      `<code>required</code> means this one box must be ticked. There's no "at least one of these", so that rule is always script.`,
+      `<code>required</code> means this one box must be ticked. There's no "at least one of these", so that rule is always script. <a href="/input-types/control-some.html">At least, at most</a> puts it on the group as a validity message.`,
       `An unticked box sends nothing at all, and <code>indeterminate</code> can only be set from script and isn't sent.`,
       `For years the box could only be restyled by hiding it and drawing a new one. <code>accent-color</code> changes the colour and nothing else.`,
     ],
@@ -237,8 +245,9 @@ export const TYPES = [
   <input type="checkbox" id="p-pay" name="confirm" required data-text="Slide to pay £42.00" data-done="Paid £42.00">
 </canvas-input>`],
       ['Material has filter chips. These are checkboxes whose labels wrap.', checks('chips', 'Dietary needs', 'diet', [['veg', 'Vegetarian', true], ['vegan', 'Vegan'], ['gf', 'Gluten free', true], ['nut', 'No nuts'], ['halal', 'Halal'], ['dairy', 'No dairy']])],
+      ['Food and fitness apps ask you to pick a few interests before they let you in. HTML has no "at least two of these", so the rule is put on the group as a validity message.', someOf('Pick two or three toppings', 'topping', [['ham', 'Ham'], ['mushroom', 'Mushroom', true], ['olive', 'Olives'], ['pepper', 'Peppers'], ['pineapple', 'Pineapple'], ['chilli', 'Chilli']], 2, 3)],
     ],
-    proCode: [[`${KP}#slide`, 'Slide to confirm.'], [`${KP}#chips`, 'The chips.']],
+    proCode: [[`${KP}#slide`, 'Slide to confirm.'], [`${KP}#chips`, 'The chips.'], [`${KR}#some`, 'At least and at most.']],
     more: [
       `<canvas-input>
   <fieldset class="plainset">
@@ -460,7 +469,7 @@ export const TYPES = [
     slug: 'file', group: 'files', name: 'file', title: 'input type=file, drawn in a canvas',
     intent: `<code>file</code> opens the system's chooser (or the camera, with <code>capture</code>) and holds what was picked. <code>accept</code> and <code>multiple</code> shape the choice.`,
     limits: [
-      `The control is a button and a file name, with no preview, no size, no progress and no way to take one file back out of several.`,
+      `The control is a button and a file name, with no preview, no size, no progress and no way to take one file back out of several. <a href="/input-types/control-files.html">The file list</a> adds that way.`,
       `<code>accept</code> filters the chooser and nothing else. A dropped file of the wrong kind is taken (I measured that in the overview's checks).`,
       `Script can't set the value, only <code>files</code> from a <code>DataTransfer</code>, and picking again replaces the list.`,
     ],
@@ -468,8 +477,9 @@ export const TYPES = [
     pro: [
       ['Every profile screen frames a photo in a circle. Choose one, drag it, zoom it. The file stays in the file input and the framed square goes in a hidden input beside it.', f('p-avatar', 'Profile photo', 'type="file" name="photo" accept="image/*"', '', 'avatar')],
       ['Couriers and banks have you sign on the glass. The drawing goes in the file input as a PNG, so the form uploads it like any file.', f('p-sign', 'Sign for the parcel', 'type="file" name="signature" accept="image/png" required', '', 'signature')],
+      ['Mail and chat apps show each attachment with a cross beside it, and adding another keeps the first. The list is written back to the file input each time.', f('p-attach', 'Attachments', 'type="file" name="attachment" multiple', 'Choose twice and both stay.', 'files')],
     ],
-    proCode: [[`${KP}#avatar`, 'Framing the photo.'], [`${KM}#signature`, 'The signature pad.']],
+    proCode: [[`${KP}#avatar`, 'Framing the photo.'], [`${KM}#signature`, 'The signature pad.'], [`${KR}#files`, 'The list that files can be taken out of.']],
     more: [
       f('x-receipt', 'Photo of the receipt', 'type="file" name="receipt" accept="image/*" capture="environment"', '<code>capture</code> asks a phone for the camera.'),
       f('x-cv', 'Your CV', 'type="file" name="cv" accept=".pdf,.docx" data-max-size="5"', 'PDF or Word, up to 5 MB.'),
@@ -881,5 +891,46 @@ export const CONTROLS = [
     ],
     code: [[`${KM}#seats`, 'The seats and the key.']],
     phone: ['Seats this size (42 px) under a thumb', 'A screen reader on the group'],
+  },
+  {
+    slug: 'control-some', name: 'At least, at most', title: 'At least two of a checkbox group, drawn in a canvas', types: ['checkbox'],
+    ask: '<code>kind="some"</code> on <code>&lt;canvas-input&gt;</code> around a fieldset, with <code>data-min</code> and <code>data-max</code>',
+    lede: `Sign-up screens ask you to pick a few interests, and a pizza order allows three toppings. <code>required</code> on a checkbox means that one box, so "at least two of these" is always script. I wanted the rule to live where the browser's own validation would see it.`,
+    from: `Onboarding screens that ask for a few interests, and order forms with a limit on extras.`,
+    kept: `A fieldset of checkboxes that submit as <code>topping=olive&amp;topping=chilli</code>. Under the minimum the first checkbox carries a custom validity message, so the form doesn't submit, <code>form.checkValidity()</code> is false and <code>:invalid</code> matches. Nothing is disabled, so every box can still be reached with Tab.`,
+    how: [
+      `On each <code>change</code> the ticked boxes are counted. Under <code>data-min</code> the message goes on the first checkbox with <code>setCustomValidity()</code>, and it's shown under the group after a submit.`,
+      `At <code>data-max</code>, a tick on one more is cancelled in its <code>click</code> event. The browser takes the tick back itself and sends no <code>input</code> or <code>change</code> for it.`,
+      `The canvas draws the chips from <code>kind="chips"</code>. When the group is full it draws the ones that are off fainter, and they flash when one is refused.`,
+      `The count ("2 of 3") is real text beside the legend.`,
+      `A refused tick says nothing to a screen reader. I haven't decided what it should say, so that's a gap.`,
+    ],
+    take: [['checkbox', 2]],
+    more: [
+      someOf('How should I reach you?', 'reach', [['email', 'Email'], ['text', 'Text message'], ['phone', 'Phone call'], ['post', 'Post']], 1, 0),
+      someOf('Your three favourites', 'genre', [['crime', 'Crime', true], ['scifi', 'Science fiction', true], ['history', 'History', true], ['poetry', 'Poetry'], ['travel', 'Travel'], ['cooking', 'Cooking'], ['nature', 'Nature']], 3, 3),
+    ],
+    code: [[`${KR}#some`, 'The count, the message and the refused tick.']],
+    phone: ['A screen reader on a refused tick'],
+  },
+  {
+    slug: 'control-files', name: 'File list', title: 'A file list you can take a file out of, on input type=file, drawn in a canvas', types: ['file'],
+    ask: '<code>kind="files"</code> on <code>&lt;canvas-input&gt;</code>, with <code>data-max-files</code> on the input',
+    lede: `Mail and chat apps show each attachment with a way to remove it, and adding another keeps the ones you had. A file input with <code>multiple</code> does neither: choosing again replaces the list, and one file can't be taken out. I wanted both without leaving the file input.`,
+    from: `Attachment lists in mail, chat and support forms. On the web it's usually an upload library with its own list and its own request.`,
+    kept: `The file input, with its name, <code>accept</code>, <code>required</code> and <code>multiple</code>. Whatever the list shows is what <code>input.files</code> holds, so the form submits those files and a required input is invalid again when the last one is removed. Adding files still opens the system file chooser, because a canvas has nothing to put in its place.`,
+    how: [
+      `Script can't change <code>files</code> in place, but it can assign the list from a <code>DataTransfer</code>. The kind keeps its own array of <code>File</code> objects and writes it to the input that way.`,
+      `When the person chooses or drops files the input holds only the new ones. The kind puts the earlier ones back in front, leaves out a file with the same name, size and date as one already there, and writes the list back.`,
+      `Each file has a real Remove button named after it ("Remove map.pdf"). It writes the list back without that file and moves focus to the next button.`,
+      `<code>data-max-files</code> on the input leaves out anything past the limit and says so beside the label. That isn't an error, because the input is valid with the files it kept.`,
+      `The drop zone and the thumbnails are the plain file kind's, drawn by the canvas.`,
+    ],
+    take: [['file', 2]],
+    more: [
+      f('c-photos', 'Photos of the damage', 'type="file" name="photo" accept="image/*" multiple required data-max-files="3"', 'Images only, three at most, at least one.', 'files'),
+    ],
+    code: [[`${KR}#files`, 'The kept list and the Remove buttons.'], [`${KR}#files-write`, 'The list written back to the input.']],
+    phone: ['The Android file chooser adding to the list', 'Remove buttons this size under a thumb'],
   },
 ];
